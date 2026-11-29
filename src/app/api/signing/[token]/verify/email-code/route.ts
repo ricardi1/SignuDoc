@@ -37,8 +37,14 @@ export async function POST(request: Request, context: EmailCodeRouteContext) {
   }
 
   try {
+    const body = (await request.json().catch(() => null)) as {
+      channel?: unknown;
+    } | null;
+    const channel =
+      body?.channel === "whatsapp" ? ("whatsapp" as const) : ("email" as const);
+
     return NextResponse.json(
-      await sendSignerEmailCode(token, { database: getDb() }),
+      await sendSignerEmailCode(token, { channel, database: getDb() }),
       { headers: NO_STORE },
     );
   } catch (error) {

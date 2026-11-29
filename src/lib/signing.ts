@@ -1432,9 +1432,11 @@ async function assertSignerChecksPassed(
     throw new SigningVerificationRequiredError({
       emailCodeSentAt: state.emailCodeSentAt,
       envelopeTitle: context.envelope.title,
+      hasPhone: Boolean(state.phone),
       maskedEmail: maskEmailAddress(context.signer.email),
       maskedPhone: state.phone ? maskPhoneNumber(state.phone) : null,
       pending,
+      requireWhatsappOtp: Boolean(state.requireWhatsappOtp),
       required,
       senderName: normalizeSenderName(context.sender),
       whatsappOtpSentAt: state.whatsappOtpSentAt ?? null,
@@ -1454,8 +1456,10 @@ function signerAuditMetadata(context: ResolvedSigningContext) {
 }
 
 export type SignerEmailCodeResult = {
+  channel?: "email" | "whatsapp";
   emailCodeSentAt: number;
   maskedEmail: string;
+  maskedPhone?: string | null;
   /** Seconds until a new code can be sent; 0 when this call sent one. */
   retryAfterSeconds: number;
   /**
@@ -1469,10 +1473,14 @@ function cooldownResult(
   emailCodeSentAt: number,
   now: number,
   maskedEmail: string,
+  channel: "email" | "whatsapp" = "email",
+  maskedPhone: string | null = null,
 ): SignerEmailCodeResult {
   return {
+    channel,
     emailCodeSentAt,
     maskedEmail,
+    maskedPhone,
     retryAfterSeconds: Math.max(
       1,
       emailCodeSentAt + EMAIL_CODE_RESEND_SECONDS - now,
@@ -1481,13 +1489,18 @@ function cooldownResult(
   };
 }
 
-/** Emails the signer a one-time code, when the sender asked for one. */
+/** Sends the signer a one-time 6-digit code via email or WhatsApp. */
 export async function sendSignerEmailCode(
   token: string,
   {
+    channel = "email",
     database = getDb(),
-    emailService = createEmailService(),
-  }: { database?: DbPool; emailService?: EmailService } = {},
+    emailService,
+  }: {
+    channel?: "email" | "whatsapp";
+    database?: DbPool;
+    emailService?: EmailService;
+  } = {},
 ): Promise<SignerEmailCodeResult> {
   const context = await resolveSigningContext(token, { database });
   const state = await getSignerCheckState(context.signer.id!, database);
@@ -1496,6 +1509,15 @@ export async function sendSignerEmailCode(
   if (!state.requireEmailCode) {
     throw new SigningMutationError("Nenhum código é necessário para este link.", 400);
   }
+
+  if (channel === "whatsapp" && !state.phone) {
+    throw new SigningMutationError(
+      "Este signatário não possui número de WhatsApp cadastrado.",
+      400,
+    );
+  }
+
+  const maskedPhone = state.phone ? maskPhoneNumber(state.phone) : null;
 
   if (
     state.emailCodeSentAt !== null &&
@@ -1506,6 +1528,8 @@ export async function sendSignerEmailCode(
       state.emailCodeSentAt,
       now,
       maskEmailAddress(context.signer.email),
+      channel,
+      maskedPhone,
     );
   }
 
@@ -1573,10 +1597,78 @@ export async function sendSignerEmailCode(
       current.emailCodeSentAt,
       now,
       maskEmailAddress(context.signer.email),
+      channel,
+      maskedPhone,
     );
   }
 
   const minutes = Math.round(EMAIL_CODE_TTL_SECONDS / 60);
+
+  if (channel === "whatsapp") {
+    console.log(
+      `[OTP WhatsApp] Enviando código de verificação para ${maskedPhone} (envelope ${context.envelope.id}, signatário ${context.signer.id})`,
+    );
+
+    const deliveryResult = await sendWhatsAppOtpCode({
+      code: issued.code,
+      envelopeTitle: context.envelope.title,
+      expiresMinutes: minutes,
+      phone: state.phone,
+      signerName: context.signer.name,
+    });
+
+    if (!deliveryResult.ok) {
+      console.error(
+        `[OTP WhatsApp] Falha ao entregar código para ${maskedPhone} (envelope ${context.envelope.id}, skipped=${Boolean(deliveryResult.skipped)}). Revertendo cooldown.`,
+      );
+      await database.query(
+        `
+          UPDATE signers
+          SET
+            email_code_hash = NULL,
+            email_code_expires_at = NULL,
+            email_code_sent_at = NULL,
+            email_code_attempts = 0
+          WHERE id = $1 AND email_code_hash = $2
+        `,
+        [context.signer.id, issued.hash],
+      );
+
+      throw new SigningMutationError(
+        deliveryResult.skipped
+          ? "O envio de código via WhatsApp não está configurado neste servidor."
+          : "Não foi possível enviar o código para o seu WhatsApp agora. Tente novamente.",
+        503,
+      );
+    }
+
+    await recordAuditEvent(
+      {
+        actorEmail: context.signer.email,
+        actorType: "system",
+        envelopeId: context.envelope.id,
+        event: "email_sent",
+        metadata: {
+          channel: "whatsapp",
+          recipient: maskedPhone,
+          signerId: context.signer.id,
+          template: "signing_code",
+        },
+      },
+      database,
+    );
+
+    return {
+      channel: "whatsapp",
+      emailCodeSentAt: now,
+      maskedEmail: maskEmailAddress(context.signer.email),
+      maskedPhone,
+      retryAfterSeconds: 0,
+      sent: true,
+    };
+  }
+
+  const resolvedEmailService = emailService ?? createEmailService();
   const textBody = [
     `Olá, ${context.signer.name},`,
     "",
@@ -1596,7 +1688,7 @@ export async function sendSignerEmailCode(
   let delivery: Awaited<ReturnType<EmailService["send"]>>;
 
   try {
-    delivery = await emailService.send({
+    delivery = await resolvedEmailService.send({
       htmlBody: body.htmlBody,
       subject: `Seu código para "${context.envelope.title}"`,
       template: "signing_code",
@@ -1620,20 +1712,28 @@ export async function sendSignerEmailCode(
     throw error;
   }
 
-  await recordEmailSent(
+  await recordAuditEvent(
     {
+      actorEmail: context.signer.email,
+      actorType: "system",
       envelopeId: context.envelope.id,
-      messageId: delivery.messageId,
-      recipient: context.signer.email,
-      signerId: context.signer.id,
-      template: "signing_code",
+      event: "email_sent",
+      metadata: {
+        channel: "email",
+        messageId: delivery.messageId ?? null,
+        recipient: context.signer.email,
+        signerId: context.signer.id,
+        template: "signing_code",
+      },
     },
     database,
   );
 
   return {
+    channel: "email",
     emailCodeSentAt: now,
     maskedEmail: maskEmailAddress(context.signer.email),
+    maskedPhone,
     retryAfterSeconds: 0,
     sent: true,
   };

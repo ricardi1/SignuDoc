@@ -196,9 +196,11 @@ export const approvalSubmissionSchema = z.object({
 export type SigningVerificationState = {
   emailCodeSentAt: number | null;
   envelopeTitle: string;
+  hasPhone?: boolean;
   maskedEmail: string;
   maskedPhone?: string | null;
   pending: Array<"access_code" | "account" | "email_code" | "whatsapp_otp">;
+  requireWhatsappOtp?: boolean;
   required: Array<"access_code" | "account" | "email_code" | "whatsapp_otp">;
   senderName: string;
   whatsappOtpSentAt?: number | null;

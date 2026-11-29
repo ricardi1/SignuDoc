@@ -33,6 +33,17 @@ const METHOD_COPY: Record<Method, { helper: string; label: string }> = {
   },
 };
 
+function formatWhatsappTarget(maskedPhone?: string | null): string {
+  if (!maskedPhone) {
+    return "o WhatsApp cadastrado";
+  }
+
+  const lastFour = maskedPhone.replace(/\D/g, "").slice(-4);
+  return lastFour.length === 4
+    ? `o WhatsApp final ${lastFour}`
+    : `o WhatsApp ${maskedPhone}`;
+}
+
 export function SignerVerificationScreen({
   state,
   token,
@@ -41,6 +52,7 @@ export function SignerVerificationScreen({
   token: string;
 }) {
   const method = state.pending[0]!;
+  const hasPhone = Boolean(state.hasPhone || state.maskedPhone);
   const [code, setCode] = useState("");
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -48,11 +60,13 @@ export function SignerVerificationScreen({
     state.emailCodeSentAt && method === "email_code"
       ? `Um código foi enviado para ${state.maskedEmail}.`
       : state.whatsappOtpSentAt && method === "whatsapp_otp"
-        ? `Um código foi enviado para o WhatsApp ${state.maskedPhone ?? "cadastrado"}.`
+        ? `Código enviado para ${formatWhatsappTarget(state.maskedPhone)}.`
         : null,
   );
   const [isChecking, setIsChecking] = useState(false);
-  const [isSending, setIsSending] = useState(false);
+  const [sendingChannel, setSendingChannel] = useState<
+    "email" | "whatsapp" | null
+  >(null);
   // When the server will send another code, after it says the last one is
   // still in its resend cooldown, and the whole seconds left until then.
   // The seconds come from the clock, not from counting ticks, because a
@@ -72,12 +86,12 @@ export function SignerVerificationScreen({
     }
 
     autoSentWhatsappRef.current = true;
-    void sendCode();
+    void sendCode("whatsapp");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [method, state.whatsappOtpSentAt]);
 
-  async function sendCode() {
-    setIsSending(true);
+  async function sendCode(channel: "email" | "whatsapp") {
+    setSendingChannel(channel);
     setError(null);
 
     try {
@@ -86,12 +100,18 @@ export function SignerVerificationScreen({
           ? `${base}/verify/whatsapp-otp`
           : `${base}/verify/email-code`;
       const response = await fetch(endpoint, {
+        ...(method === "email_code"
+          ? {
+              body: JSON.stringify({ channel }),
+              headers: { "content-type": "application/json" },
+            }
+          : {}),
         method: "POST",
       });
       const payload = (await response.json().catch(() => null)) as {
         error?: string;
         maskedEmail?: string;
-        maskedPhone?: string;
+        maskedPhone?: string | null;
         retryAfterSeconds?: number;
         sent?: boolean;
       } | null;
@@ -102,8 +122,8 @@ export function SignerVerificationScreen({
       }
 
       const destination =
-        method === "whatsapp_otp"
-          ? `o WhatsApp ${payload?.maskedPhone ?? state.maskedPhone ?? "cadastrado"}`
+        channel === "whatsapp"
+          ? formatWhatsappTarget(payload?.maskedPhone ?? state.maskedPhone)
           : (payload?.maskedEmail ?? state.maskedEmail);
 
       if (payload?.sent === false) {
@@ -117,20 +137,20 @@ export function SignerVerificationScreen({
         return;
       }
 
-      if (method === "whatsapp_otp") {
-        setResendAt(Date.now() + 60 * 1000);
-        setResendWait(60);
-      }
+      setResendAt(Date.now() + 60 * 1000);
+      setResendWait(60);
 
       setNotice(
-        notice
-          ? `Um novo código foi enviado para ${destination}. Válido por 10 minutos.`
-          : `Um código foi enviado para ${destination}. Válido por 10 minutos.`,
+        channel === "whatsapp"
+          ? `Código enviado para ${destination}. Válido por 10 minutos.`
+          : notice
+            ? `Um novo código foi enviado para ${destination}. Válido por 10 minutos.`
+            : `Um código foi enviado para ${destination}. Válido por 10 minutos.`,
       );
     } catch {
       setError("Não foi possível enviar o código agora.");
     } finally {
-      setIsSending(false);
+      setSendingChannel(null);
     }
   }
 
@@ -268,37 +288,66 @@ export function SignerVerificationScreen({
                 {error}
               </p>
             ) : null}
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <ShellButton
-                disabled={
-                  (method === "account"
-                    ? code.length === 0
-                    : code.trim().length === 0) ||
-                  (method === "account" && email.trim().length === 0)
-                }
-                loading={isChecking}
-                type="submit"
-              >
-                Continuar
-              </ShellButton>
-              {method === "email_code" || method === "whatsapp_otp" ? (
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                 <ShellButton
-                  disabled={resendWait > 0}
-                  loading={isSending}
-                  onClick={sendCode}
-                  variant="secondary"
+                  disabled={
+                    (method === "account"
+                      ? code.length === 0
+                      : code.trim().length === 0) ||
+                    (method === "account" && email.trim().length === 0)
+                  }
+                  loading={isChecking}
+                  type="submit"
                 >
-                  {!notice
-                    ? method === "whatsapp_otp"
-                      ? isSending
-                        ? "Enviando código para seu WhatsApp..."
-                        : "Enviar código para meu WhatsApp"
-                      : "Enviar código por e-mail"
-                    : resendWait > 0
-                      ? `Reenviar código em ${String(resendWait)}s`
-                      : "Reenviar código"}
+                  Continuar
                 </ShellButton>
-              ) : null}
+
+                {method === "whatsapp_otp" ? (
+                  <ShellButton
+                    disabled={resendWait > 0 || sendingChannel !== null}
+                    loading={sendingChannel === "whatsapp"}
+                    onClick={() => void sendCode("whatsapp")}
+                    variant={code.trim().length === 0 ? "primary" : "secondary"}
+                  >
+                    {!notice
+                      ? sendingChannel === "whatsapp"
+                        ? "Enviando código para seu WhatsApp..."
+                        : "Enviar código por WhatsApp"
+                      : resendWait > 0
+                        ? `Reenviar código em ${String(resendWait)}s`
+                        : "Reenviar código por WhatsApp"}
+                  </ShellButton>
+                ) : null}
+
+                {method === "email_code" && hasPhone ? (
+                  <ShellButton
+                    disabled={resendWait > 0 || sendingChannel !== null}
+                    loading={sendingChannel === "whatsapp"}
+                    onClick={() => void sendCode("whatsapp")}
+                    variant={state.requireWhatsappOtp ? "primary" : "secondary"}
+                  >
+                    {resendWait > 0
+                      ? `WhatsApp (${String(resendWait)}s)`
+                      : "Enviar código por WhatsApp"}
+                  </ShellButton>
+                ) : null}
+
+                {method === "email_code" ? (
+                  <ShellButton
+                    disabled={resendWait > 0 || sendingChannel !== null}
+                    loading={sendingChannel === "email"}
+                    onClick={() => void sendCode("email")}
+                    variant="secondary"
+                  >
+                    {!notice
+                      ? "Enviar código por e-mail"
+                      : resendWait > 0
+                        ? `Reenviar por e-mail em ${String(resendWait)}s`
+                        : "Enviar código por e-mail"}
+                  </ShellButton>
+                ) : null}
+              </div>
             </div>
           </form>
         </section>
