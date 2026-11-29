@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import { formatBrazilDateTimeFromUnix } from "./format-date.ts";
+
 import {
   type DbExecutor,
   type DbPool,
@@ -139,13 +141,6 @@ const TEMPLATE_COLUMNS = `
   created_at AS "createdAt"
 `;
 
-const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-  year: "numeric",
-});
-
 function countLabel(count: number, singular: string): string {
   return `${String(count)} ${count === 1 ? singular : `${singular}s`}`;
 }
@@ -219,7 +214,7 @@ export async function listTemplatesForUser(
   );
 
   return rows.map((row) => ({
-    createdAtLabel: dateFormatter.format(new Date(row.createdAt * 1000)),
+    createdAtLabel: formatBrazilDateTimeFromUnix(row.createdAt),
     fieldCountLabel: countLabel(countFields(row.fields), "campo"),
     id: row.id,
     name: row.name,

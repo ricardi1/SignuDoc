@@ -7,6 +7,7 @@ import {
   signatureMeanings,
   signerStatuses,
 } from "../types/domain.ts";
+import { isValidTaxId, normalizeTaxId } from "../tax-id.ts";
 import {
   emailSchema,
   idSchema,
@@ -21,6 +22,24 @@ export const duplicateSignerEmailMessage =
   "Cada signatário deve ter um endereço de e-mail único.";
 export const duplicateCopyRecipientEmailMessage =
   "Este endereço já é um signatário ou um destinatário em cópia.";
+export const invalidTaxIdMessage = "Informe um CPF ou CNPJ válido.";
+
+export const optionalTaxIdSchema = z
+  .string()
+  .trim()
+  .max(32)
+  .nullable()
+  .transform((value) => {
+    if (value === null || value === "") {
+      return null;
+    }
+    return value;
+  })
+  .refine((value) => value === null || isValidTaxId(value), {
+    message: invalidTaxIdMessage,
+  })
+  .transform((value) => (value === null ? null : normalizeTaxId(value)))
+  .optional();
 
 /** Someone who receives the finished document without signing it. */
 export const copyRecipientSchema = z.object({
@@ -55,6 +74,8 @@ export const draftSignerSchema = z.object({
   // What the signature means, for Part 11 envelopes. Null clears it, and
   // leaving it out keeps the one already saved.
   signatureMeaning: z.enum(signatureMeanings).nullable().optional(),
+  // Optional Brazilian tax ID (CPF or CNPJ).
+  taxId: optionalTaxIdSchema,
 });
 
 export const signerListSchema = z
@@ -142,6 +163,7 @@ export const replaceSignersResponseSchema = z.object({
       signatureMeaning: z.enum(signatureMeanings).nullable(),
       signOrder: z.number().int().positive(),
       signingStep: z.number().int().positive(),
+      taxId: z.string().nullable().optional(),
     }),
   ),
   updatedAt: unixTimestampSchema,

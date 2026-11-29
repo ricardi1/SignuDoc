@@ -20,6 +20,7 @@ import {
   ChevronRightIcon,
 } from "@/components/layout/nav-items";
 import { PublicLegalFooter } from "@/components/layout/public-legal-links";
+import { formatBrazilDate } from "@/lib/format-date";
 import {
   beginDocumentPanGesture,
   clampDocumentZoomLevel,
@@ -561,13 +562,7 @@ export function SigningLiveShell({
   const latestTextValuesRef = useRef(textValues);
   const [drawnSignatureVersion, setDrawnSignatureVersion] = useState(0);
   const [zoomLevel, setZoomLevel] = useState(DEFAULT_DOCUMENT_ZOOM_LEVEL);
-  const [localDateLabel] = useState(() =>
-    new Intl.DateTimeFormat("en-US", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    }).format(new Date()),
-  );
+  const [localDateLabel] = useState(() => formatBrazilDate(new Date()));
   const paperGridRef = useRef<HTMLDivElement | null>(null);
   const documentPanGestureRef = useRef<DocumentPanGesture | null>(null);
 

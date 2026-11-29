@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { type Branding } from "./branding.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
+import { formatBrazilDateFromUnix } from "./format-date.ts";
 import {
   type DbExecutor,
   type DbPool,
@@ -190,6 +191,7 @@ type SigningSignerRow = {
   signingTokenExpiresAt: number | null;
   signingTokenHash: string | null;
   status: "declined" | "notified" | "pending" | "signed";
+  taxId?: string | null;
   userId: string | null;
   turnStartedAt: number | null;
   updatedAt: number;
@@ -639,6 +641,7 @@ async function listSignerRows(
         declined_at AS "declinedAt",
         decline_reason AS "declineReason",
         signature_meaning AS "signatureMeaning",
+        tax_id AS "taxId",
         user_id AS "userId",
         created_at AS "createdAt",
         updated_at AS "updatedAt"
@@ -694,6 +697,7 @@ async function getSignerRowBySigningTokenHash(
         signed_at AS "signedAt",
         declined_at AS "declinedAt",
         decline_reason AS "declineReason",
+        tax_id AS "taxId",
         created_at AS "createdAt",
         updated_at AS "updatedAt"
       FROM signers
@@ -929,18 +933,9 @@ async function buildImageDataUrl(
 
 function formatLocalSigningDate(
   submittedAt: number,
-  timezoneOffsetMinutes: number,
+  _timezoneOffsetMinutes: number,
 ): string {
-  const localDateTime = new Date(
-    submittedAt * 1000 - timezoneOffsetMinutes * 60 * 1000,
-  );
-
-  return new Intl.DateTimeFormat("pt-BR", {
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-    year: "numeric",
-  }).format(localDateTime);
+  return formatBrazilDateFromUnix(submittedAt);
 }
 
 function parsePngDataUrl(dataUrl: string): Uint8Array {

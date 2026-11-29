@@ -7,6 +7,7 @@ import {
   withTransaction,
 } from "./db/connection.ts";
 import { EnvelopeMutationError } from "./envelopes.ts";
+import { formatBrazilDateTimeFromUnix } from "./format-date.ts";
 import {
   deletePendingFile,
   listEnvelopeStorageKeys,
@@ -88,7 +89,7 @@ function currentTime(): number {
 }
 
 function formatDay(timestamp: number): string {
-  return new Date(timestamp * 1000).toISOString().slice(0, 10);
+  return formatBrazilDateTimeFromUnix(timestamp);
 }
 
 function parseReason(reason: unknown, part11: boolean): string | null {

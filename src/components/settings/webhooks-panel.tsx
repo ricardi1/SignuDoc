@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { formatBrazilDateTimeFromUnix } from "@/lib/format-date";
 import type { WebhookEndpoint } from "@/lib/webhooks/endpoints";
 import {
   webhookEventTypes,
@@ -27,17 +28,8 @@ const EVENT_LABELS: Record<WebhookEventType, string> = {
   "signer.viewed": "Signatário abriu",
 };
 
-const timeFormatter = new Intl.DateTimeFormat("en-US", {
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  month: "short",
-});
-
 function formatTime(seconds: number | null) {
-  return seconds === null
-    ? null
-    : timeFormatter.format(new Date(seconds * 1000));
+  return seconds === null ? null : formatBrazilDateTimeFromUnix(seconds);
 }
 
 type ApiPayload = {

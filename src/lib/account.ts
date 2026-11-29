@@ -1,3 +1,4 @@
+import { formatBrazilDateTimeFromUnix } from "./format-date.ts";
 import {
   accountClosureConfirmationPhrase,
   accountClosureRequestSchema,
@@ -272,7 +273,7 @@ async function formatEnvelopeCounts(
 }
 
 function formatRetentionDeadline(timestamp: number): string {
-  return new Date(timestamp * 1000).toISOString().replace(".000Z", " UTC");
+  return formatBrazilDateTimeFromUnix(timestamp);
 }
 
 export async function requestAccountClosure(

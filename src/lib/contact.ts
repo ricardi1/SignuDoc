@@ -1,3 +1,4 @@
+import { formatBrazilDateTime } from "./format-date.ts";
 import { contactFormSchema, type ContactFormInput } from "./schemas/contact.ts";
 import { resolvePublicSupportAddress } from "./public-contact.ts";
 import { createEmailService } from "./services/email.ts";
@@ -33,7 +34,7 @@ export class ContactSubmissionError extends Error {
 }
 
 function formatSubmittedAt(date = new Date()): string {
-  return date.toISOString().replace("T", " ").replace(".000Z", " UTC");
+  return formatBrazilDateTime(date);
 }
 
 function isEmailServiceConfigurationError(error: unknown): boolean {

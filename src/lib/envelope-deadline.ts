@@ -1,3 +1,4 @@
+import { formatBrazilDateTimeFromUnix } from "./format-date.ts";
 import {
   DEFAULT_ENVELOPE_DEADLINE_DAYS,
   MAX_ENVELOPE_DEADLINE_DAYS,
@@ -93,18 +94,7 @@ export function nextSignerLinkExpiresAt(
     : turnStartsAt + SIGNING_LINK_TTL_SECONDS;
 }
 
-const deadlineFormatter = new Intl.DateTimeFormat("pt-BR", {
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  month: "long",
-  timeZone: "UTC",
-  year: "numeric",
-});
-
-/** "December 12, 2026 at 9:20 PM UTC" */
+/** "12/12/2026 21:20" (America/Sao_Paulo) */
 export function formatDeadline(unixTimestamp: number): string {
-  return `${deadlineFormatter
-    .format(new Date(unixTimestamp * 1000))
-    .replace(/[  ]/g, " ")} UTC`;
+  return formatBrazilDateTimeFromUnix(unixTimestamp);
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import type { ApiKeySummary } from "@/lib/api-keys";
+import { formatBrazilDateTimeFromUnix } from "@/lib/format-date";
 
 // API keys for the public API (/api/v1). Administrators only. A new key is
 // shown once, right after it is made, and never again.
@@ -11,16 +12,8 @@ const GENERIC_ERROR_MESSAGE = "Algo deu errado. Tente novamente.";
 const API_DOCS_URL =
   "https://github.com/NYLLON-SOFTWARE/SignuDoc/blob/main/docs/api.md";
 
-const dateFormatter = new Intl.DateTimeFormat("en-US", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-
 function formatDate(seconds: number | null) {
-  return seconds === null
-    ? null
-    : dateFormatter.format(new Date(seconds * 1000));
+  return seconds === null ? null : formatBrazilDateTimeFromUnix(seconds);
 }
 
 // The same checks the server makes when a key is used, so that a key the

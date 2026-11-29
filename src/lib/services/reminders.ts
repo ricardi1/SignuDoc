@@ -1,3 +1,4 @@
+import { formatBrazilDateTimeFromUnix } from "../format-date.ts";
 import { MANUAL_NUDGE_COOLDOWN_SECONDS } from "../types/domain.ts";
 
 export function getManualNudgeAvailableAt(lastNudgedAt: number): number {
@@ -14,14 +15,6 @@ export function isManualNudgeAvailable(
 
   return getManualNudgeAvailableAt(lastNudgedAt) <= nowUnixTimestamp;
 }
-
-const reminderAvailabilityFormatter = new Intl.DateTimeFormat("pt-BR", {
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  month: "long",
-  timeZone: "UTC",
-});
 
 const SECONDS_PER_DAY = 24 * 60 * 60;
 
@@ -88,9 +81,7 @@ export function isAutomaticReminderDue(
   );
 }
 
-/** "November 23 at 6:34 AM UTC" */
+/** "23/11/2026 06:34" (America/Sao_Paulo) */
 export function formatReminderAvailableAt(unixTimestamp: number): string {
-  return `${reminderAvailabilityFormatter
-    .format(new Date(unixTimestamp * 1000))
-    .replace(/[\u202f\u00a0]/g, " ")} UTC`;
+  return formatBrazilDateTimeFromUnix(unixTimestamp);
 }

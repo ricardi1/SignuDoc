@@ -43,6 +43,7 @@ import {
   ENVELOPE_DEADLINE_DAY_OPTIONS,
   ENVELOPE_REMINDER_DAY_OPTIONS,
 } from "@/lib/types/domain";
+import { formatTaxIdLabel } from "@/lib/tax-id";
 import { getSignerPalette } from "./signer-palette";
 
 /** A finished envelope an administrator has scheduled to be deleted. */
@@ -91,6 +92,8 @@ type EnvelopeDetailSigner = {
   statusDateLabel?: string;
   /** Signers who share a step sign at the same time. */
   step?: number;
+  /** Optional Brazilian tax ID (CPF or CNPJ). */
+  taxId?: string | null;
   tint?: string;
 };
 
@@ -954,6 +957,11 @@ export function EnvelopeDetailShell({
                           <p className="truncate text-sm text-(--secondary)">
                             {signer.email}
                           </p>
+                          {signer.taxId ? (
+                            <p className="truncate text-xs text-(--secondary)">
+                              {formatTaxIdLabel(signer.taxId)}
+                            </p>
+                          ) : null}
                         </div>
 
                         <div className="flex items-center gap-2 sm:flex-col sm:items-end sm:gap-1.5">

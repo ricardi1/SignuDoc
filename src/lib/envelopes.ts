@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { type Branding } from "./branding.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
+import { formatBrazilDateTimeFromUnix } from "./format-date.ts";
 import {
   type DbExecutor,
   type DbPool,
@@ -273,6 +274,7 @@ type SignerRow = {
   signingTokenExpiresAt: number | null;
   signingTokenHash: string | null;
   status: SignerRecord["status"];
+  taxId: string | null;
   turnStartedAt: number | null;
   updatedAt: number;
 };
@@ -419,6 +421,8 @@ export type DraftSignerStepSigner = {
   signatureMeaning?: SignatureMeaning | null;
   /** The step of the signing order; signers who share one sign together. */
   step: number;
+  /** Optional Brazilian tax ID (CPF or CNPJ). */
+  taxId?: string | null;
 };
 
 export type DraftSignerStepData = {
@@ -457,6 +461,8 @@ export type EnvelopeDetailSignerView = {
   statusDateLabel?: string;
   /** The step of the signing order; signers who share one sign together. */
   step: number;
+  /** Optional Brazilian tax ID (CPF or CNPJ). */
+  taxId?: string | null;
 };
 
 export type EnvelopeDetailTimelineItem = {
@@ -619,28 +625,6 @@ const TIMELINE_TONE_MAP: Record<
   viewed: "neutral",
   voided: "danger",
 };
-
-const shortDateFormatter = new Intl.DateTimeFormat("pt-BR", {
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-  year: "numeric",
-});
-
-const longDateFormatter = new Intl.DateTimeFormat("pt-BR", {
-  day: "numeric",
-  month: "long",
-  timeZone: "UTC",
-  year: "numeric",
-});
-
-const timelineDateFormatter = new Intl.DateTimeFormat("pt-BR", {
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  month: "short",
-  timeZone: "UTC",
-});
 
 export async function createDraftEnvelope(
   userId: string,
@@ -1018,9 +1002,10 @@ export async function copyEnvelopeToDraft(
               require_email_code,
               signature_meaning,
               signing_step,
-              role
+              role,
+              tax_id
             ) VALUES (
-              $1, $2, $3, $4, $5, 'pending', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $6, $7, $8, $9, $10, $11, $12
+              $1, $2, $3, $4, $5, 'pending', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $6, $7, $8, $9, $10, $11, $12, $13
             )
           `,
           [
@@ -1037,6 +1022,7 @@ export async function copyEnvelopeToDraft(
             signingStepOf(signer),
             // An approver stays an approver in the copy.
             signer.role ?? "signer",
+            signer.taxId ?? null,
           ],
         );
       }
@@ -1199,15 +1185,15 @@ function pluralize(count: number, singular: string, plural = `${singular}s`) {
 }
 
 function formatShortDate(timestamp: number): string {
-  return shortDateFormatter.format(new Date(timestamp * 1000));
+  return formatBrazilDateTimeFromUnix(timestamp);
 }
 
 function formatLongDate(timestamp: number): string {
-  return longDateFormatter.format(new Date(timestamp * 1000));
+  return formatBrazilDateTimeFromUnix(timestamp);
 }
 
 function formatTimelineTimestamp(timestamp: number): string {
-  return timelineDateFormatter.format(new Date(timestamp * 1000));
+  return formatBrazilDateTimeFromUnix(timestamp);
 }
 
 function formatFileSize(sizeBytes: number): string {
@@ -1291,6 +1277,7 @@ async function listSignersForEnvelopeIds(
         declined_at AS "declinedAt",
         decline_reason AS "declineReason",
         signature_meaning AS "signatureMeaning",
+        tax_id AS "taxId",
         created_at AS "createdAt",
         updated_at AS "updatedAt"
       FROM signers
@@ -2315,6 +2302,7 @@ export async function getEnvelopeDetailDataForUser(
         previousSignerName,
       ),
       step,
+      taxId: signer.taxId ?? null,
     };
   });
   // Everyone whose turn it is. A reminder goes to each of them whose last
@@ -2414,6 +2402,7 @@ export async function getDraftSignerStepDataForUser(
         role: signer.role ?? "signer",
         signatureMeaning: checks.get(signer.id)?.signatureMeaning ?? null,
         step: signingStepOf(signer),
+        taxId: signer.taxId ?? null,
       }),
     ),
     status: envelope.status,
@@ -4671,6 +4660,7 @@ export async function replaceDraftEnvelopeSigners(
       signatureMeaning: signer.signatureMeaning,
       signOrder: index + 1,
       signingStep: signingSteps[index]!,
+      taxId: signer.taxId,
     };
   });
 
@@ -4739,7 +4729,8 @@ export async function replaceDraftEnvelopeSigners(
               require_email_code = COALESCE($9, require_email_code),
               signature_meaning = CASE WHEN $10::boolean THEN $11 ELSE signature_meaning END,
               signing_step = $12,
-              role = $13
+              role = $13,
+              tax_id = CASE WHEN $14::boolean THEN $15 ELSE tax_id END
             WHERE id = $5 AND envelope_id = $6
           `,
           [
@@ -4756,6 +4747,8 @@ export async function replaceDraftEnvelopeSigners(
             signer.signatureMeaning ?? null,
             signer.signingStep,
             signer.role,
+            signer.taxId !== undefined,
+            signer.taxId ?? null,
           ],
         );
 
@@ -4797,9 +4790,10 @@ export async function replaceDraftEnvelopeSigners(
               require_email_code,
               signature_meaning,
               signing_step,
-              role
+              role,
+              tax_id
             ) VALUES (
-              $1, $2, $3, $4, $5, 'pending', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $6, $7, $8, $9, $10, $11, $12
+              $1, $2, $3, $4, $5, 'pending', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $6, $7, $8, $9, $10, $11, $12, $13
             )
           `,
           [
@@ -4815,6 +4809,7 @@ export async function replaceDraftEnvelopeSigners(
             signer.signatureMeaning ?? null,
             signer.signingStep,
             signer.role,
+            signer.taxId ?? null,
           ],
         );
       }
@@ -4889,6 +4884,7 @@ export async function replaceDraftEnvelopeSigners(
         signatureMeaning: checks.get(signer.id)?.signatureMeaning ?? null,
         signOrder: signer.signOrder,
         signingStep: signingStepOf(signer),
+        taxId: signer.taxId ?? null,
       }),
     ),
     updatedAt,

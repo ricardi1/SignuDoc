@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { formatBrazilDateTimeFromUnix } from "@/lib/format-date";
 import type { SystemAuditEvent } from "@/lib/services/system-audit";
 import {
   SESSION_IDLE_CHOICES,
@@ -529,10 +530,7 @@ export function SecurityPanel({
                     </span>
                   </p>
                   <p className="text-xs text-(--tertiary)">
-                    {new Date(event.createdAt * 1000)
-                      .toISOString()
-                      .replace("T", " ")
-                      .replace(/\.\d{3}Z$/, " UTC")}
+                    {formatBrazilDateTimeFromUnix(event.createdAt)}
                     {event.actorEmail ? ` · ${event.actorEmail}` : ""}
                     {event.ipAddress ? ` · ${event.ipAddress}` : ""}
                   </p>

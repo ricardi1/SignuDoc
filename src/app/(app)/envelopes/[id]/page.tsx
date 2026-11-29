@@ -11,13 +11,7 @@ import {
 } from "@/lib/envelope-access";
 import { getScheduledEnvelopeDeletion } from "@/lib/envelope-deletion";
 import { getEnvelopeDetailDataForUser } from "@/lib/envelopes";
-
-const deletionDateFormatter = new Intl.DateTimeFormat("en-US", {
-  day: "numeric",
-  month: "long",
-  timeZone: "UTC",
-  year: "numeric",
-});
+import { formatBrazilDateTimeFromUnix } from "@/lib/format-date";
 
 type EnvelopeDetailPageProps = {
   params: Promise<{
@@ -66,9 +60,7 @@ export default async function EnvelopeDetailPage({
 
     scheduledDeletion = scheduled
       ? {
-          deleteOnLabel: deletionDateFormatter.format(
-            new Date(scheduled.deleteAfter * 1000),
-          ),
+          deleteOnLabel: formatBrazilDateTimeFromUnix(scheduled.deleteAfter),
           // Why is for administrators; the sender is told who asked.
           reason: canDeleteFinished ? scheduled.reason : null,
           requestedByEmail: scheduled.requestedByEmail,

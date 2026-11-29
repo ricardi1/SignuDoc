@@ -10,6 +10,8 @@ import {
 import type { FieldRecord } from "../schemas/field.ts";
 import type { SignerRecord } from "../schemas/signer.ts";
 import { buildSignatureManifestation } from "../signature-meanings.ts";
+import { formatBrazilDateTimeFromUnix } from "../format-date.ts";
+import { formatTaxIdLabel } from "../tax-id.ts";
 import { hasSharedSigningStep, signingStepOf } from "../signing-steps.ts";
 import { describeSignerCorrectedEvent } from "./audit.ts";
 import { isCapturedMessageId } from "./captured-email.ts";
@@ -198,9 +200,7 @@ function formatAuditTimestamp(timestamp: number | null | undefined): string {
     return "—";
   }
 
-  const value = new Date(timestamp * 1000);
-
-  return value.toISOString().replace(".000Z", " UTC");
+  return `${formatBrazilDateTimeFromUnix(timestamp)} (BRT)`;
 }
 
 function chunkLongWord(
@@ -1849,9 +1849,10 @@ function buildAuditLines(input: {
     const actionLabel = getSignerCertificateActionLabel(input.envelope, signer);
     const step = signingStepOf(signer);
     const roleLabel = signer.role === "approver" ? " | Aprovador" : "";
+    const taxIdLabel = signer.taxId ? ` | ${formatTaxIdLabel(signer.taxId)}` : "";
     const signerLabel = input.redactForRecipients
-      ? `${step}. ${signer.name}${roleLabel} | ${actionLabel}`
-      : `${step}. ${signer.name} <${signer.email}>${roleLabel} | ${actionLabel}`;
+      ? `${step}. ${signer.name}${taxIdLabel}${roleLabel} | ${actionLabel}`
+      : `${step}. ${signer.name} <${signer.email}>${taxIdLabel}${roleLabel} | ${actionLabel}`;
 
     pushParagraph(signerLabel, input.fonts.regular, bodyFontSize);
 

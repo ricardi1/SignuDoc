@@ -14,10 +14,12 @@ import type { DraftSignerStepData } from "@/lib/envelopes";
 import {
   duplicateCopyRecipientEmailMessage,
   duplicateSignerEmailMessage,
+  invalidTaxIdMessage,
   type ReplaceSignersResponse,
 } from "@/lib/schemas/signer";
 import { SIGNATURE_MEANING_DETAILS } from "@/lib/signature-meanings";
 import { moveListedSigner, removeListedSigner } from "@/lib/signing-steps";
+import { formatTaxId, isValidTaxId } from "@/lib/tax-id";
 import {
   DEFAULT_MAX_SIGNERS_PER_ENVELOPE,
   MAX_COPY_RECIPIENTS_PER_ENVELOPE,
@@ -36,7 +38,8 @@ type SignersShellProps = {
   record?: DraftSignerStepData;
 };
 
-type SignerField = "email" | "name";
+type SignerField = "email" | "name" | "taxId";
+type CopyRecipientField = "email" | "name";
 
 type SignerChecks = {
   /** A new code typed by the sender. Empty means "no change". */
@@ -58,6 +61,7 @@ type ShellSigner = SignerChecks & {
   /** An approver approves or rejects, with no fields of their own. */
   role: "approver" | "signer";
   signerId?: string;
+  taxId: string;
   touched: Record<SignerField, boolean>;
   /**
    * Signs at the same time as the signer above, in the same step of the
@@ -70,6 +74,7 @@ type SignerErrors = {
   accessCode?: string;
   email?: string;
   name?: string;
+  taxId?: string;
 };
 
 /** Someone who gets the finished document without signing it. */
@@ -78,7 +83,7 @@ type ShellCopyRecipient = {
   localId: string;
   name: string;
   recipientId?: string;
-  touched: Record<SignerField, boolean>;
+  touched: Record<CopyRecipientField, boolean>;
 };
 
 type InitialModel = {
@@ -105,9 +110,11 @@ function createSigner(
     role: overrides?.role ?? "signer",
     signatureMeaning: overrides?.signatureMeaning ?? null,
     signerId: overrides?.signerId,
+    taxId: overrides?.taxId ? formatTaxId(overrides.taxId) : "",
     touched: {
       email: overrides?.touched?.email ?? false,
       name: overrides?.touched?.name ?? false,
+      taxId: overrides?.touched?.taxId ?? false,
     },
     withPrevious: overrides?.withPrevious ?? false,
   };
@@ -185,7 +192,8 @@ function buildInitialModel(record?: DraftSignerStepData): InitialModel {
       role: signer.role,
       signatureMeaning: signer.signatureMeaning ?? null,
       signerId: signer.id,
-      touched: { email: true, name: true },
+      taxId: signer.taxId ?? "",
+      touched: { email: true, name: true, taxId: Boolean(signer.taxId) },
       withPrevious: index > 0 && sorted[index - 1]?.step === signer.step,
     }),
   );
@@ -283,6 +291,12 @@ function buildSignerErrors(signers: readonly ShellSigner[]) {
       signerErrors.accessCode = "Use entre 4 e 64 caracteres";
     }
 
+    const normalizedTaxId = signer.taxId.trim();
+
+    if (normalizedTaxId.length > 0 && !isValidTaxId(normalizedTaxId)) {
+      signerErrors.taxId = invalidTaxIdMessage;
+    }
+
     errorsBySignerId[signer.localId] = signerErrors;
   }
 
@@ -290,7 +304,9 @@ function buildSignerErrors(signers: readonly ShellSigner[]) {
 }
 
 function hasSignerErrors(errors: SignerErrors) {
-  return Boolean(errors.name || errors.email || errors.accessCode);
+  return Boolean(
+    errors.name || errors.email || errors.accessCode || errors.taxId,
+  );
 }
 
 function reorderSigners(
@@ -335,6 +351,7 @@ function buildSignerRequest(
       signatureMeaning: signer.signatureMeaning,
       signOrder: index + 1,
       signingStep: steps[index],
+      taxId: signer.taxId.trim().length > 0 ? signer.taxId.trim() : null,
     })),
   };
 }
@@ -386,8 +403,10 @@ function SignerCard({
   signer,
   step,
   stepSize,
+  taxIdError,
 }: {
   accessCodeError?: string;
+  taxIdError?: string;
   part11Mode?: boolean;
   /** Who signs in the step before this signer's, as "Signer 2". */
   previousStepLabel: string | null;
@@ -595,6 +614,37 @@ function SignerCard({
               {emailError ?? " "}
             </span>
           </label>
+
+          <label className="grid auto-rows-min gap-1.5 md:col-span-2">
+            <span className="text-[0.8125rem] font-semibold text-(--secondary)">
+              CPF/CNPJ{" "}
+              <span className="font-normal text-(--secondary)">(opcional)</span>
+            </span>
+            <input
+              aria-invalid={taxIdError ? true : undefined}
+              aria-label={`CPF/CNPJ do signatário ${order}`}
+              className="field-input"
+              disabled={disabled}
+              inputMode="numeric"
+              maxLength={18}
+              onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                onChange("taxId", formatTaxId(event.target.value))
+              }
+              onBlur={() => onBlur("taxId")}
+              placeholder="000.000.000-00 ou 00.000.000/0000-00"
+              type="text"
+              value={signer.taxId}
+            />
+            <span
+              aria-live="polite"
+              className={`min-h-4 text-xs font-semibold text-(--danger) ${
+                taxIdError ? "" : "invisible"
+              }`}
+              role={taxIdError ? "alert" : undefined}
+            >
+              {taxIdError ?? " "}
+            </span>
+          </label>
         </div>
 
         {part11Mode ? (
@@ -731,8 +781,8 @@ function CopyRecipientCard({
   emailError?: string;
   index: number;
   nameError?: string;
-  onBlur: (field: SignerField) => void;
-  onChange: (field: SignerField, value: string) => void;
+  onBlur: (field: CopyRecipientField) => void;
+  onChange: (field: CopyRecipientField, value: string) => void;
   onRemove: () => void;
   recipient: ShellCopyRecipient;
 }) {
@@ -972,7 +1022,7 @@ export function SignersShell({
     );
   }
 
-  function handleCopyRecipientBlur(localId: string, field: SignerField) {
+  function handleCopyRecipientBlur(localId: string, field: CopyRecipientField) {
     setCopyRecipients((current) =>
       current.map((recipient) =>
         recipient.localId === localId
@@ -1139,6 +1189,10 @@ export function SignersShell({
                 showAllErrors || signer.touched.email
                   ? signerErrors.email
                   : undefined;
+              const taxIdError =
+                showAllErrors || signer.touched.taxId
+                  ? signerErrors.taxId
+                  : undefined;
 
               return (
                 <SignerCard
@@ -1180,6 +1234,7 @@ export function SignersShell({
                       (step) => step === (signingSteps[index] ?? index + 1),
                     ).length
                   }
+                  taxIdError={taxIdError}
                 />
               );
             })}

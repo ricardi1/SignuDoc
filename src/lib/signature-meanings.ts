@@ -1,3 +1,4 @@
+import { formatBrazilDateTimeFromUnix } from "./format-date.ts";
 import { signatureMeanings, type SignatureMeaning } from "./types/domain.ts";
 
 // What a Part 11 signature means (21 CFR 11.50(a)(3)), in words for the
@@ -50,10 +51,7 @@ export function buildSignatureManifestation(signer: {
     return null;
   }
 
-  const signedAt = new Date(signer.signedAt * 1000)
-    .toISOString()
-    .replace(/\.\d{3}Z$/, " UTC")
-    .replace("T", " ");
+  const signedAt = formatBrazilDateTimeFromUnix(signer.signedAt);
 
   return `Assinado por ${signer.name} | ${signedAt} | Significado: ${SIGNATURE_MEANING_DETAILS[signer.signatureMeaning].label}`;
 }

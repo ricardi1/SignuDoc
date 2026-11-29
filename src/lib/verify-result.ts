@@ -2,6 +2,8 @@
 // database imports so the Verify form can format verdicts directly on the
 // client while unit tests cover the exact wording in Node.
 
+import { formatBrazilDateTimeFromUnix } from "./format-date.ts";
+
 export type VerifyFileKind = "signed-document" | "certificate";
 
 export type VerifyEnvelopeStatus = "completed" | "declined" | "voided";
@@ -37,12 +39,6 @@ export type VerifyVerdict = {
   tone: "danger" | "success";
 };
 
-const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
-  dateStyle: "long",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
-
 const STATUS_WORDS: Record<VerifyEnvelopeStatus, string> = {
   completed: "concluído",
   declined: "recusado",
@@ -50,7 +46,7 @@ const STATUS_WORDS: Record<VerifyEnvelopeStatus, string> = {
 };
 
 function formatUtcTimestamp(timestamp: number): string {
-  return `${dateFormatter.format(new Date(timestamp * 1000))} UTC`;
+  return formatBrazilDateTimeFromUnix(timestamp);
 }
 
 export function formatVerifyVerdict(result: VerifyResult): VerifyVerdict {
