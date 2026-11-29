@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { PDFDocument, type PDFImage, type PDFPage, rgb } from "pdf-lib";
+import QRCode from "qrcode";
 
 import {
   auditEventRecordSchema,
@@ -16,6 +17,7 @@ import { hasSharedSigningStep, signingStepOf } from "../signing-steps.ts";
 import { describeSignerCorrectedEvent } from "./audit.ts";
 import { isCapturedMessageId } from "./captured-email.ts";
 import { canonicalJson } from "../utils/canonical-json.ts";
+import { resolveAppUrl, type EnvSource } from "../utils/env.ts";
 import { normalizedRectToPdfRect } from "../utils/pdf-coords.ts";
 import { embedTextFaces, type TextFace } from "./pdf-fonts.ts";
 import {
@@ -2294,7 +2296,24 @@ function getSignerCertificateActionLabel(
   }
 }
 
-function appendAuditTrailPages(input: {
+function resolveVerifyUrl(env: EnvSource = process.env): string {
+  let baseUrl: string | undefined;
+
+  try {
+    baseUrl = resolveAppUrl(env);
+  } catch {
+    baseUrl = undefined;
+  }
+
+  const normalizedBase = (baseUrl ?? "http://localhost:3000").replace(
+    /\/+$/,
+    "",
+  );
+
+  return `${normalizedBase}/verify`;
+}
+
+async function appendAuditTrailPages(input: {
   auditEvents: AuditEventRecord[];
   auditFingerprint?: string | null;
   completedAt: number;
@@ -2308,6 +2327,7 @@ function appendAuditTrailPages(input: {
   redactForRecipients?: boolean;
   signedPdfSha256?: string | null;
   signers: SignerRecord[];
+  verifyUrl?: string;
 }) {
   const templatePage = input.pdfDocument.getPageCount()
     ? input.pdfDocument.getPage(0)
@@ -2356,6 +2376,89 @@ function appendAuditTrailPages(input: {
 
     cursorY -= lineHeight;
     cursorY -= line.gapAfter ?? 0;
+  }
+
+  // Verification QR Code footer block — drawn strictly BEFORE PAdES sealing.
+  const verifyUrl = input.verifyUrl ?? resolveVerifyUrl();
+  const qrSize = 70;
+  const qrGap = 14;
+  const topSpacing = 18;
+  const headingSize = 10;
+  const bodySize = 9.25;
+  const textMaxWidth = Math.max(120, maxWidth - qrSize - qrGap);
+  const headingLines = wrapText(
+    input.fonts.bold,
+    headingSize,
+    textMaxWidth,
+    "Verificação de autenticidade",
+  );
+  const bodyLines = wrapText(
+    input.fonts.regular,
+    bodySize,
+    textMaxWidth,
+    `Verifique a autenticidade deste documento escaneando o QR Code ou acessando ${verifyUrl}`,
+  );
+  const textBlockHeight =
+    headingLines.length * (headingSize * lineHeightMultiplier) +
+    4 +
+    bodyLines.length * (bodySize * lineHeightMultiplier);
+  const blockContentHeight = Math.max(qrSize, textBlockHeight);
+  const totalBlockHeight = topSpacing + 12 + blockContentHeight;
+
+  if (cursorY - totalBlockHeight < margin) {
+    page = input.pdfDocument.addPage([pageSize.width, pageSize.height]);
+    cursorY = pageSize.height - margin;
+  } else {
+    cursorY -= topSpacing;
+  }
+
+  page.drawLine({
+    color: rgb(0.82, 0.84, 0.87),
+    end: { x: pageSize.width - margin, y: cursorY },
+    start: { x: margin, y: cursorY },
+    thickness: 0.75,
+  });
+
+  cursorY -= 12;
+
+  const qrPngBuffer = await QRCode.toBuffer(verifyUrl, {
+    errorCorrectionLevel: "M",
+    margin: 1,
+    type: "png",
+    width: 210,
+  });
+  const qrImage = await input.pdfDocument.embedPng(qrPngBuffer);
+
+  page.drawImage(qrImage, {
+    height: qrSize,
+    width: qrSize,
+    x: margin,
+    y: cursorY - qrSize,
+  });
+
+  const textX = margin + qrSize + qrGap;
+  let textCursorY = cursorY - Math.max(0, (qrSize - textBlockHeight) / 2);
+
+  for (const line of headingLines) {
+    line.font.drawText(page, line.text, {
+      color: rgb(0.14, 0.14, 0.14),
+      size: line.size,
+      x: textX,
+      y: textCursorY - line.size,
+    });
+    textCursorY -= line.size * lineHeightMultiplier;
+  }
+
+  textCursorY -= 4;
+
+  for (const line of bodyLines) {
+    line.font.drawText(page, line.text, {
+      color: rgb(0.24, 0.26, 0.3),
+      size: line.size,
+      x: textX,
+      y: textCursorY - line.size,
+    });
+    textCursorY -= line.size * lineHeightMultiplier;
   }
 }
 
@@ -2440,6 +2543,7 @@ export async function renderEnvelopeCertificatePdf(
 ): Promise<Uint8Array> {
   assertTerminalEnvelope(input.envelope, "Certificados");
 
+  const verifyUrl = resolveVerifyUrl();
   const pdfDocument = await PDFDocument.create();
   const faces = await embedTextFaces(
     pdfDocument,
@@ -2448,6 +2552,7 @@ export async function renderEnvelopeCertificatePdf(
       input.signers,
       input.auditEvents,
       input.copyRecipients ?? [],
+      verifyUrl,
     ],
     { bold: true, certificate: true },
   );
@@ -2456,7 +2561,7 @@ export async function renderEnvelopeCertificatePdf(
     Math.floor(Date.now() / 1000),
   );
 
-  appendAuditTrailPages({
+  await appendAuditTrailPages({
     auditEvents: input.redactForRecipients
       ? input.auditEvents.map(redactAuditEventForRecipients)
       : input.auditEvents,
@@ -2471,6 +2576,7 @@ export async function renderEnvelopeCertificatePdf(
     redactForRecipients: input.redactForRecipients,
     signedPdfSha256: input.signedPdfSha256,
     signers: input.signers,
+    verifyUrl,
   });
   pdfDocument.setTitle(`Certificado de auditoria: ${input.envelope.title}`);
   pdfDocument.setProducer("SignuDoc");
@@ -2661,7 +2767,7 @@ export async function renderFinalizedEnvelopePdf(
   }
 
   if (input.includeAuditTrail) {
-    appendAuditTrailPages({
+    await appendAuditTrailPages({
       auditEvents: stripCompletedAuditEvents(input.auditEvents),
       completedAt: input.completedAt,
       copyRecipients: input.copyRecipients,
