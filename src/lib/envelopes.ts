@@ -234,6 +234,7 @@ type SendDraftEnvelopeOptions = {
     copyRecipients: readonly ExpectedRecipient[];
     signers: readonly ExpectedRecipient[];
   };
+  onLinksIssued?: (linksBySignerId: Map<string, string>) => void;
 };
 
 export const draftRecipientsChangedMessage =
@@ -2902,7 +2903,11 @@ export async function sendDraftEnvelope(
   userId: string,
   envelopeId: string,
   input: SendDraftEnvelopeInput,
-  { database = getDb(), expectedRecipients }: SendDraftEnvelopeOptions = {},
+  {
+    database = getDb(),
+    expectedRecipients,
+    onLinksIssued,
+  }: SendDraftEnvelopeOptions = {},
 ): Promise<SendDraftEnvelopeResult> {
   const envelope = await getEnvelopeByIdForUser(userId, envelopeId, database);
 
@@ -3166,6 +3171,14 @@ export async function sendDraftEnvelope(
         issuedAt: sentAt,
       }),
     );
+  }
+
+  if (onLinksIssued) {
+    const urls = new Map<string, string>();
+    for (const [signerId, link] of issuedLinks) {
+      urls.set(signerId, link.url);
+    }
+    onLinksIssued(urls);
   }
 
   try {

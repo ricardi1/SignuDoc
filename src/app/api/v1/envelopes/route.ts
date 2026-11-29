@@ -25,11 +25,41 @@ import {
 } from "@/lib/services/pending-uploads";
 import { createStorageService } from "@/lib/services/storage";
 import { MAX_UPLOAD_SIZE_BYTES } from "@/lib/types/domain";
+import {
+  handleWorkspaceV1CreateEnvelope,
+  handleWorkspaceV1ListEnvelopes,
+} from "@/lib/api/workspace-v1";
+import {
+  authenticateWorkspaceApiKey,
+  readBearerApiKey,
+  WORKSPACE_API_KEY_PREFIX,
+} from "@/lib/workspace-api-keys";
 
 // GET lists the key's envelopes, newest first. POST creates one from a PDF
 // with its signers and fields, and sends it too if asked. See docs/api.md.
 
 export async function GET(request: Request) {
+  const bearer = readBearerApiKey(request.headers);
+  const url = new URL(request.url);
+
+  if (
+    bearer?.startsWith(WORKSPACE_API_KEY_PREFIX) ||
+    url.searchParams.has("external_id")
+  ) {
+    const auth = await authenticateWorkspaceApiKey(request);
+
+    if (!auth) {
+      return apiError(
+        401,
+        "unauthorized",
+        'Envie uma chave de API válida como "Authorization: Bearer sk_live_…".',
+        { "www-authenticate": 'Bearer realm="signudoc"' },
+      );
+    }
+
+    return handleWorkspaceV1ListEnvelopes(request, auth);
+  }
+
   return handleApi(
     request,
     "read",
@@ -68,6 +98,45 @@ export async function GET(request: Request) {
 type SourcePdf = { body: Uint8Array; contentType: string; filename: string };
 
 export async function POST(request: Request) {
+  const contentType = request.headers.get("content-type") ?? "";
+  const bearer = readBearerApiKey(request.headers);
+
+  if (
+    contentType.toLowerCase().includes("application/json") &&
+    bearer?.startsWith(WORKSPACE_API_KEY_PREFIX)
+  ) {
+    const auth = await authenticateWorkspaceApiKey(request);
+
+    if (!auth) {
+      return apiError(
+        401,
+        "unauthorized",
+        'Envie uma chave de API válida como "Authorization: Bearer sk_live_…".',
+        { "www-authenticate": 'Bearer realm="signudoc"' },
+      );
+    }
+
+    const raw = await readBodyWithin(
+      request,
+      Math.ceil(MAX_UPLOAD_SIZE_BYTES * 1.4) + 256 * 1024,
+    );
+
+    if (!raw) {
+      return bodyTooLarge();
+    }
+
+    const parsedBody = parseJson(new TextDecoder().decode(raw));
+    if (parsedBody === undefined) {
+      return apiError(
+        400,
+        "invalid_request",
+        "O corpo da requisição não é um JSON válido.",
+      );
+    }
+
+    return handleWorkspaceV1CreateEnvelope(auth, parsedBody);
+  }
+
   return handleApi(
     request,
     "write",

@@ -1,5 +1,10 @@
 import { afterCommit, type DbExecutor } from "../db/connection.ts";
 import type { AuditEventType } from "../types/domain.ts";
+import {
+  dispatchWorkspaceWebhooks,
+  WORKSPACE_WEBHOOK_EVENTS,
+  type WorkspaceWebhookEvent,
+} from "../webhooks.ts";
 import { scheduleWebhookDrain } from "./deliver.ts";
 import { webhookEventForAuditEvent } from "./events.ts";
 
@@ -119,6 +124,15 @@ export async function enqueueWebhookDeliveries(
   if (queued > 0 && input.event !== "sent") {
     afterCommit(database, () => {
       drainScheduler();
+    });
+  }
+
+  if (
+    (WORKSPACE_WEBHOOK_EVENTS as readonly string[]).includes(type)
+  ) {
+    const workspaceEvent = type as WorkspaceWebhookEvent;
+    afterCommit(database, () => {
+      void dispatchWorkspaceWebhooks(workspaceEvent, input.envelopeId);
     });
   }
 

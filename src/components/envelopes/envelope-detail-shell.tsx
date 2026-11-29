@@ -60,6 +60,7 @@ type EnvelopeDetailShellProps = {
   /** An administrator may delete a finished envelope. */
   canDeleteFinished?: boolean;
   envelopeId: string;
+  externalId?: string | null;
   initialState?: "error" | "not-found";
   /**
    * Who sent it, when an administrator or a teammate is looking at another
@@ -168,6 +169,7 @@ const timelineToneClasses: Record<TimelineTone, string> = {
 export function EnvelopeDetailShell({
   canDeleteFinished = false,
   envelopeId,
+  externalId,
   initialState,
   ownerLabel,
   ownerListView = "all",
@@ -660,6 +662,14 @@ export function EnvelopeDetailShell({
                 {record.signatureTypeLabel ? (
                   <span className="pill pill-neutral">
                     {record.signatureTypeLabel}
+                  </span>
+                ) : null}
+                {externalId ? (
+                  <span
+                    className="rounded-full bg-(--surface-subtle) px-2.5 py-0.5 font-mono text-xs text-(--tertiary)"
+                    title="Identificador externo (API)"
+                  >
+                    ID Externo: {externalId}
                   </span>
                 ) : null}
               </div>

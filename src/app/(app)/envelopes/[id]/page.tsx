@@ -4,7 +4,7 @@ import {
 } from "@/components/envelopes/envelope-detail-shell";
 import { isAdminUser } from "@/lib/auth/admin";
 import { getAuthSession } from "@/lib/auth/server";
-import { getDb } from "@/lib/db/connection";
+import { getDb, queryOne } from "@/lib/db/connection";
 import {
   formatEnvelopeOwner,
   resolveEnvelopeViewerAccess,
@@ -31,6 +31,7 @@ export default async function EnvelopeDetailPage({
   let ownerLabel: string | undefined;
   let ownerListView: "all" | "team" = "all";
   let scheduledDeletion: EnvelopeDeletionNotice | undefined;
+  let externalId: string | null = null;
 
   try {
     const session = await getAuthSession();
@@ -42,6 +43,14 @@ export default async function EnvelopeDetailPage({
     detailRecord = access
       ? await getEnvelopeDetailDataForUser(access.ownerUserId, id, getDb())
       : null;
+    if (detailRecord) {
+      const extRow = await queryOne<{ externalId: string | null }>(
+        getDb(),
+        `SELECT external_id AS "externalId" FROM envelopes WHERE id = $1 LIMIT 1`,
+        [id],
+      );
+      externalId = extRow?.externalId ?? null;
+    }
     initialState = detailRecord ? undefined : "not-found";
     ownerLabel =
       access && !access.viewerIsOwner ? formatEnvelopeOwner(access) : undefined;
@@ -74,6 +83,7 @@ export default async function EnvelopeDetailPage({
     <EnvelopeDetailShell
       canDeleteFinished={canDeleteFinished}
       envelopeId={id}
+      externalId={externalId}
       initialState={initialState}
       key={id}
       ownerLabel={ownerLabel}
