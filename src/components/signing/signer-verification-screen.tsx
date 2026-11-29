@@ -23,13 +23,13 @@ const METHOD_COPY: Record<Method, { helper: string; label: string }> = {
   },
   email_code: {
     helper:
-      "Enviamos um código de 6 dígitos por e-mail para o endereço para o qual este documento foi enviado.",
-    label: "Código do seu e-mail",
+      "Digite o código numérico de 6 dígitos enviado para confirmar sua identidade. Válido por 10 minutos.",
+    label: "Código de verificação (6 dígitos)",
   },
   whatsapp_otp: {
     helper:
-      "Enviaremos um código numérico de 6 dígitos para o seu WhatsApp cadastrado. O código expira em 10 minutos.",
-    label: "Código do seu WhatsApp",
+      "Digite o código numérico de 6 dígitos enviado para confirmar sua identidade. Válido por 10 minutos.",
+    label: "Código de verificação (6 dígitos)",
   },
 };
 
@@ -58,10 +58,10 @@ export function SignerVerificationScreen({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(
     state.emailCodeSentAt && method === "email_code"
-      ? `Um código foi enviado para ${state.maskedEmail}.`
-      : state.whatsappOtpSentAt && method === "whatsapp_otp"
+      ? state.requireWhatsappOtp && hasPhone
         ? `Código enviado para ${formatWhatsappTarget(state.maskedPhone)}.`
-        : null,
+        : `Um código foi enviado para ${state.maskedEmail}.`
+      : null,
   );
   const [isChecking, setIsChecking] = useState(false);
   const [sendingChannel, setSendingChannel] = useState<
@@ -78,8 +78,10 @@ export function SignerVerificationScreen({
 
   useEffect(() => {
     if (
-      method !== "whatsapp_otp" ||
-      state.whatsappOtpSentAt ||
+      method !== "email_code" ||
+      !state.requireWhatsappOtp ||
+      !hasPhone ||
+      state.emailCodeSentAt ||
       autoSentWhatsappRef.current
     ) {
       return;
@@ -88,24 +90,16 @@ export function SignerVerificationScreen({
     autoSentWhatsappRef.current = true;
     void sendCode("whatsapp");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [method, state.whatsappOtpSentAt]);
+  }, [method, state.requireWhatsappOtp, hasPhone, state.emailCodeSentAt]);
 
   async function sendCode(channel: "email" | "whatsapp") {
     setSendingChannel(channel);
     setError(null);
 
     try {
-      const endpoint =
-        method === "whatsapp_otp"
-          ? `${base}/verify/whatsapp-otp`
-          : `${base}/verify/email-code`;
-      const response = await fetch(endpoint, {
-        ...(method === "email_code"
-          ? {
-              body: JSON.stringify({ channel }),
-              headers: { "content-type": "application/json" },
-            }
-          : {}),
+      const response = await fetch(`${base}/verify/email-code`, {
+        body: JSON.stringify({ channel }),
+        headers: { "content-type": "application/json" },
         method: "POST",
       });
       const payload = (await response.json().catch(() => null)) as {
@@ -303,29 +297,16 @@ export function SignerVerificationScreen({
                   Continuar
                 </ShellButton>
 
-                {method === "whatsapp_otp" ? (
-                  <ShellButton
-                    disabled={resendWait > 0 || sendingChannel !== null}
-                    loading={sendingChannel === "whatsapp"}
-                    onClick={() => void sendCode("whatsapp")}
-                    variant={code.trim().length === 0 ? "primary" : "secondary"}
-                  >
-                    {!notice
-                      ? sendingChannel === "whatsapp"
-                        ? "Enviando código para seu WhatsApp..."
-                        : "Enviar código por WhatsApp"
-                      : resendWait > 0
-                        ? `Reenviar código em ${String(resendWait)}s`
-                        : "Reenviar código por WhatsApp"}
-                  </ShellButton>
-                ) : null}
-
                 {method === "email_code" && hasPhone ? (
                   <ShellButton
                     disabled={resendWait > 0 || sendingChannel !== null}
                     loading={sendingChannel === "whatsapp"}
                     onClick={() => void sendCode("whatsapp")}
-                    variant={state.requireWhatsappOtp ? "primary" : "secondary"}
+                    variant={
+                      state.requireWhatsappOtp && code.trim().length === 0
+                        ? "primary"
+                        : "secondary"
+                    }
                   >
                     {resendWait > 0
                       ? `WhatsApp (${String(resendWait)}s)`
@@ -340,11 +321,9 @@ export function SignerVerificationScreen({
                     onClick={() => void sendCode("email")}
                     variant="secondary"
                   >
-                    {!notice
-                      ? "Enviar código por e-mail"
-                      : resendWait > 0
-                        ? `Reenviar por e-mail em ${String(resendWait)}s`
-                        : "Enviar código por e-mail"}
+                    {resendWait > 0
+                      ? `E-mail (${String(resendWait)}s)`
+                      : "Enviar código por e-mail"}
                   </ShellButton>
                 ) : null}
               </div>

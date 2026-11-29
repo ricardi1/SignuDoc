@@ -1506,7 +1506,10 @@ export async function sendSignerEmailCode(
   const state = await getSignerCheckState(context.signer.id!, database);
   const now = Math.floor(Date.now() / 1000);
 
-  if (!state.requireEmailCode) {
+  const needsOtp =
+    state.requireEmailCode || Boolean(state.requireWhatsappOtp && state.phone);
+
+  if (!needsOtp) {
     throw new SigningMutationError("Nenhum código é necessário para este link.", 400);
   }
 

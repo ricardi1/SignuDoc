@@ -113,13 +113,13 @@ export function requiredSignerChecks(
       Pick<SignerCheckState, "accountUserId" | "phone" | "requireWhatsappOtp">
     >,
 ): SignerCheckMethod[] {
+  const needsOtp =
+    state.requireEmailCode || Boolean(state.requireWhatsappOtp && state.phone);
+
   return [
     ...(state.accessCodeHash ? (["access_code"] as const) : []),
     ...(state.accountUserId ? (["account"] as const) : []),
-    ...(state.requireEmailCode ? (["email_code"] as const) : []),
-    ...(state.requireWhatsappOtp && state.phone
-      ? (["whatsapp_otp"] as const)
-      : []),
+    ...(needsOtp ? (["email_code"] as const) : []),
   ];
 }
 
