@@ -106,7 +106,7 @@ export const auditEventTypes = [
  * it, with no fields of their own. Copy recipients are kept apart (role
  * 'cc') and are never in the signing order.
  */
-export const recipientRoles = ["signer", "approver"] as const;
+export const recipientRoles = ["signer", "approver", "witness"] as const;
 
 /**
  * What a signature means, for Part 11 envelopes (21 CFR 11.50(a)(3)). The

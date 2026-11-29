@@ -93,6 +93,7 @@ export async function sendWhatsAppSigningInvitation(
   input: {
     envelopeTitle: string;
     isApprover?: boolean;
+    isWitness?: boolean;
     phone: string | null | undefined;
     senderName: string;
     signerName: string;
@@ -100,7 +101,11 @@ export async function sendWhatsAppSigningInvitation(
   },
   env: EnvSource = process.env,
 ): Promise<WhatsAppSendResult> {
-  const action = input.isApprover ? "revisar e aprovar" : "assinar";
+  const action = input.isApprover
+    ? "revisar e aprovar"
+    : input.isWitness
+      ? "assinar como testemunha"
+      : "assinar";
   const text = [
     `Olá, ${input.signerName}!`,
     `${input.senderName} enviou o documento "${input.envelopeTitle}" para você ${action}.`,

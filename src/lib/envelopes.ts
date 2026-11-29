@@ -8,6 +8,10 @@ import {
   type TagRecord,
 } from "./folders-tags.ts";
 import { formatBrazilDateTimeFromUnix } from "./format-date.ts";
+import {
+  listAttachmentsForEnvelope,
+  replaceDraftSignerAttachments,
+} from "./signer-attachments.ts";
 import { sendWhatsAppSigningInvitation } from "./whatsapp.ts";
 import {
   type DbExecutor,
@@ -438,6 +442,8 @@ export type DraftSignerStepSigner = {
   taxId?: string | null;
   /** Optional Brazilian WhatsApp phone number. */
   phone?: string | null;
+  /** Optional attachment requests for this signer/witness. */
+  attachments?: Array<{ id: string; label: string; required: boolean }>;
 };
 
 export type DraftSignerStepData = {
@@ -501,7 +507,21 @@ export type EnvelopeDetailDeadline = {
   expiresAtLabel: string | null;
 };
 
+export type EnvelopeDetailAttachmentView = {
+  fileName: string | null;
+  fileSize: number | null;
+  id: string;
+  label: string;
+  required: boolean;
+  sha256Hash: string | null;
+  signerId: string;
+  signerName: string;
+  uploadedAtLabel: string | null;
+};
+
 export type EnvelopeDetailData = {
+  /** Attachments requested from / uploaded by signers. */
+  attachments?: readonly EnvelopeDetailAttachmentView[];
   /** People who get a copy of the finished document without signing. */
   copyRecipients: readonly CopyRecipientRecord[];
   createdAtLabel: string;
@@ -1306,7 +1326,7 @@ async function listSignersForEnvelopeIds(
       FROM signers
       WHERE envelope_id IN (${placeholders})
         -- Everyone in the signing order: signers and approvers.
-        AND role IN ('signer', 'approver')
+        AND role IN ('signer', 'approver', 'witness')
       ORDER BY envelope_id ASC, sign_order ASC, id ASC
     `,
     envelopeIds,
@@ -2278,12 +2298,14 @@ export async function getEnvelopeDetailDataForUser(
     auditEvents,
     copyRecipients,
     organizationsByEnvelope,
+    envelopeAttachments,
   ] = await Promise.all([
     listSignersForEnvelopeIds([envelopeId], database),
     listFieldsForEnvelopeIds([envelopeId], database),
     listAuditEventsForEnvelope(envelopeId, database),
     listCopyRecipientsForEnvelopeId(envelopeId, database),
     listEnvelopeOrganizations([envelopeId], database),
+    listAttachmentsForEnvelope(envelopeId, database),
   ]);
   const organization = organizationsByEnvelope.get(envelopeId) ?? {
     folder: null,
@@ -2389,7 +2411,23 @@ export async function getEnvelopeDetailDataForUser(
     };
   }
 
+  const signerNameById = new Map(signers.map((s) => [s.id, s.name]));
+
   return {
+    attachments: envelopeAttachments.map((att) => ({
+      fileName: att.fileName,
+      fileSize: att.fileSize,
+      id: att.id,
+      label: att.label,
+      required: att.required,
+      sha256Hash: att.sha256Hash,
+      signerId: att.signerId,
+      signerName: signerNameById.get(att.signerId) ?? "Signatário",
+      uploadedAtLabel:
+        att.uploadedAt !== null
+          ? formatBrazilDateTimeFromUnix(att.uploadedAt)
+          : null,
+    })),
     copyRecipients,
     createdAtLabel: formatLongDate(envelope.createdAt),
     deadline:
@@ -2431,7 +2469,10 @@ export async function getDraftSignerStepDataForUser(
     return null;
   }
 
-  const checks = await listSignerCheckSettings(envelopeId, database);
+  const [checks, envelopeAttachments] = await Promise.all([
+    listSignerCheckSettings(envelopeId, database),
+    listAttachmentsForEnvelope(envelopeId, database),
+  ]);
 
   return {
     copyRecipients: await listCopyRecipientsForEnvelopeId(envelopeId, database),
@@ -2440,6 +2481,13 @@ export async function getDraftSignerStepDataForUser(
     part11Mode: (await readStoredSettings(database))?.part11Mode ?? false,
     signers: (await listSignersForEnvelopeId(envelopeId, database)).map(
       (signer) => ({
+        attachments: envelopeAttachments
+          .filter((att) => att.signerId === signer.id)
+          .map((att) => ({
+            id: att.id,
+            label: att.label,
+            required: att.required,
+          })),
         email: signer.email,
         hasAccessCode: checks.get(signer.id)?.hasAccessCode ?? false,
         id: signer.id,
@@ -3522,6 +3570,7 @@ export async function sendDraftEnvelope(
       await sendWhatsAppSigningInvitation({
         envelopeTitle: envelope.title,
         isApprover: signer.role === "approver",
+        isWitness: signer.role === "witness",
         phone: signer.phone,
         senderName: input.senderName,
         signerName: signer.name,
@@ -4257,7 +4306,7 @@ async function voidSentEnvelopeOnce(
     // in the audit trail shown. Then the void starts again from what is
     // there now.
     const statusesNow = await tx.query<{ id: string; status: string }>(
-      `SELECT id, status FROM signers WHERE envelope_id = $1 AND role IN ('signer', 'approver')`,
+      `SELECT id, status FROM signers WHERE envelope_id = $1 AND role IN ('signer', 'approver', 'witness')`,
       [envelopeId],
     );
 
@@ -4749,6 +4798,8 @@ export async function replaceDraftEnvelopeSigners(
       signingStep: signingSteps[index]!,
       taxId: signer.taxId,
       phone: signer.phone,
+      attachments:
+        signer.role === "approver" ? [] : (signer.attachments ?? []),
     };
   });
 
@@ -4940,6 +4991,15 @@ export async function replaceDraftEnvelopeSigners(
       );
     }
 
+    await replaceDraftSignerAttachments(
+      envelopeId,
+      nextSigners.map((signer) => ({
+        attachments: signer.attachments,
+        signerId: signer.id,
+      })),
+      tx,
+    );
+
     await tx.query(
       fieldsInvalidated
         ? `
@@ -4956,7 +5016,10 @@ export async function replaceDraftEnvelopeSigners(
     );
   }, database);
 
-  const checks = await listSignerCheckSettings(envelopeId, database);
+  const [checks, savedAttachments] = await Promise.all([
+    listSignerCheckSettings(envelopeId, database),
+    listAttachmentsForEnvelope(envelopeId, database),
+  ]);
 
   return replaceSignersResponseSchema.parse({
     copyRecipients: nextCopyRecipients.map(({ email, id, name }) => ({
@@ -4968,6 +5031,13 @@ export async function replaceDraftEnvelopeSigners(
     redirectPath: `/envelopes/${envelopeId}/prepare`,
     signers: (await listSignersForEnvelopeId(envelopeId, database)).map(
       (signer) => ({
+        attachments: savedAttachments
+          .filter((att) => att.signerId === signer.id)
+          .map((att) => ({
+            id: att.id,
+            label: att.label,
+            required: att.required,
+          })),
         email: signer.email,
         hasAccessCode: checks.get(signer.id)?.hasAccessCode ?? false,
         id: signer.id,

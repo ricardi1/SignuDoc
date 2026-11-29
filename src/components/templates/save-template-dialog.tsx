@@ -22,7 +22,7 @@ type SaveTemplateDialogProps = {
   signers: readonly {
     id: string;
     name: string;
-    role?: "approver" | "signer";
+    role?: "approver" | "signer" | "witness";
   }[];
 };
 

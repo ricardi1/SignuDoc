@@ -355,7 +355,7 @@ async function listSignersForEnvelope(
       FROM signers
       WHERE envelope_id = $1
         -- The signing order: signers and approvers, never copy recipients.
-        AND role IN ('signer', 'approver')
+        AND role IN ('signer', 'approver', 'witness')
       ORDER BY sign_order ASC, id ASC
     `,
     [envelopeId],

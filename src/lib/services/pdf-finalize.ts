@@ -1704,7 +1704,16 @@ function drawSignatureManifestation(
   });
 }
 
+export type CertificateAttachment = {
+  fileName: string;
+  label: string;
+  sha256Hash: string;
+  signerName: string;
+  uploadedAt: number;
+};
+
 function buildAuditLines(input: {
+  attachments?: readonly CertificateAttachment[];
   auditEvents: AuditEventRecord[];
   auditFingerprint?: string | null;
   completedAt: number;
@@ -1850,7 +1859,12 @@ function buildAuditLines(input: {
   for (const signer of input.signers) {
     const actionLabel = getSignerCertificateActionLabel(input.envelope, signer);
     const step = signingStepOf(signer);
-    const roleLabel = signer.role === "approver" ? " | Aprovador" : "";
+    const roleLabel =
+      signer.role === "approver"
+        ? " | Aprovador"
+        : signer.role === "witness"
+          ? " | Testemunha"
+          : "";
     const taxIdLabel = signer.taxId ? ` | ${formatTaxIdLabel(signer.taxId)}` : "";
     const signerLabel = input.redactForRecipients
       ? `${step}. ${signer.name}${taxIdLabel}${roleLabel} | ${actionLabel}`
@@ -1889,6 +1903,31 @@ function buildAuditLines(input: {
           : `Rejeitado por ${who} em ${formatAuditTimestamp(approver.declinedAt)}${
               approver.declineReason ? `: ${approver.declineReason}` : ""
             }`,
+        input.fonts.regular,
+        bodyFontSize,
+      );
+    }
+  }
+
+  if (input.attachments && input.attachments.length > 0) {
+    pushParagraph(
+      "Documentos anexados pelos signatários",
+      input.fonts.bold,
+      sectionFontSize,
+      {
+        gapAfter: 4,
+        gapBefore: 10,
+      },
+    );
+
+    for (const att of input.attachments) {
+      pushParagraph(
+        `${att.label} (${att.fileName}) | Enviado por ${att.signerName} em ${formatAuditTimestamp(att.uploadedAt)}`,
+        input.fonts.regular,
+        bodyFontSize,
+      );
+      pushParagraph(
+        `   SHA-256: ${att.sha256Hash}`,
         input.fonts.regular,
         bodyFontSize,
       );
@@ -2354,6 +2393,7 @@ function resolveVerifyUrl(env: EnvSource = process.env): string {
 }
 
 async function appendAuditTrailPages(input: {
+  attachments?: readonly CertificateAttachment[];
   auditEvents: AuditEventRecord[];
   auditFingerprint?: string | null;
   completedAt: number;
@@ -2382,6 +2422,7 @@ async function appendAuditTrailPages(input: {
   const maxWidth = pageSize.width - margin * 2;
   const lineHeightMultiplier = 1.24;
   const lines = buildAuditLines({
+    attachments: input.attachments,
     auditEvents: input.auditEvents,
     auditFingerprint: input.auditFingerprint,
     completedAt: input.completedAt,
@@ -2506,6 +2547,7 @@ async function appendAuditTrailPages(input: {
 export type CertificateCopyRecipient = { email: string; name: string };
 
 type CertificateInput = {
+  attachments?: readonly CertificateAttachment[];
   auditEvents: AuditEventRecord[];
   copyRecipients?: readonly CertificateCopyRecipient[];
   envelope: EnvelopeRecord;
@@ -2602,6 +2644,7 @@ export async function renderEnvelopeCertificatePdf(
   );
 
   await appendAuditTrailPages({
+    attachments: input.attachments,
     auditEvents: input.redactForRecipients
       ? input.auditEvents.map(redactAuditEventForRecipients)
       : input.auditEvents,
@@ -2823,6 +2866,7 @@ export async function renderFinalizedEnvelopePdf(
 
 export async function finalizeEnvelope(
   input: {
+    attachments?: readonly CertificateAttachment[];
     auditEvents: AuditEventRecord[];
     copyRecipients?: readonly CertificateCopyRecipient[];
     envelope: EnvelopeRecord;
@@ -2891,6 +2935,7 @@ export async function finalizeEnvelope(
 
     certificate = await storeEnvelopeCertificatePdf(
       {
+        attachments: input.attachments,
         auditEvents: input.auditEvents,
         certificate: {
           bucketName: input.sourcePdf.bucketName,
@@ -2911,6 +2956,7 @@ export async function finalizeEnvelope(
     );
     recipientCertificate = await storeRecipientEnvelopeCertificatePdf(
       {
+        attachments: input.attachments,
         auditEvents: input.auditEvents,
         certificate: {
           bucketName: input.sourcePdf.bucketName,

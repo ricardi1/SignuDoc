@@ -65,7 +65,7 @@ type ReviewSigner = {
   name: string;
   order: number;
   /** An approver approves or rejects, with no fields. */
-  role?: "approver" | "signer";
+  role?: "approver" | "signer" | "witness";
   /** Signers who share a step sign at the same time. */
   step?: number;
   tint?: string;

@@ -113,7 +113,7 @@ type PersistedReminder = {
   signerName: string;
   signerPhone: string | null;
   /** An approver is reminded to approve, not to sign. */
-  signerRole: "approver" | "signer";
+  signerRole: "approver" | "signer" | "witness";
   senderName: string;
   userId: string;
 };
@@ -256,7 +256,7 @@ function buildReminderEmail(input: {
   senderName: string;
   signerEmail: string;
   signerName: string;
-  signerRole?: "approver" | "signer";
+  signerRole?: "approver" | "signer" | "witness";
   signingUrl: string;
 }) {
   const automatic = input.kind === "automatic";
@@ -560,7 +560,12 @@ async function persistReminder(
       signerId: persistedSigner.id,
       signerName: persistedSigner.name,
       signerPhone: persistedSigner.phone ?? null,
-      signerRole: persistedSigner.role === "approver" ? "approver" : "signer",
+      signerRole:
+        persistedSigner.role === "approver"
+          ? "approver"
+          : persistedSigner.role === "witness"
+            ? "witness"
+            : "signer",
       userId: persistedEnvelope.userId,
     };
   }, database);

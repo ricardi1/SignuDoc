@@ -5,6 +5,12 @@ import { type Branding } from "./branding.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
 import { formatBrazilDateFromUnix } from "./format-date.ts";
 import {
+  listAttachmentsForEnvelope,
+  listAttachmentsForSigner,
+  saveUploadedSignerAttachment,
+  type SignerAttachmentRecord,
+} from "./signer-attachments.ts";
+import {
   sendWhatsAppEnvelopeCompleted,
   sendWhatsAppOtpCode,
   sendWhatsAppSigningInvitation,
@@ -196,7 +202,7 @@ type SigningSignerRow = {
   lastNotifiedAt: number | null;
   lastNudgedAt: number | null;
   name: string;
-  role: "approver" | "signer";
+  role: "approver" | "signer" | "witness";
   signOrder: number;
   signingStep: number | null;
   signatureMeaning:
@@ -675,7 +681,7 @@ async function listSignerRows(
       WHERE envelope_id = $1
         -- Copy recipients are not part of the signing order. Approvers
         -- are, and move it on exactly as signers do.
-        AND role IN ('signer', 'approver')
+        AND role IN ('signer', 'approver', 'witness')
       ORDER BY sign_order ASC, id ASC
     `,
     [envelopeId],
@@ -2494,7 +2500,23 @@ export async function getSigningPayloadForToken(
       })),
   );
 
+  const signerAttachments = await listAttachmentsForSigner(
+    context.signer.id!,
+    database,
+  );
+
   return signingPayloadSchema.parse({
+    attachments: signerAttachments.map((att) => ({
+      fileName: att.fileName,
+      fileSize: att.fileSize,
+      id: att.id,
+      label: att.label,
+      mimeType: att.mimeType,
+      required: att.required,
+      sha256Hash: att.sha256Hash,
+      uploadedAt: att.uploadedAt,
+      uploadUrl: `/api/signing/${encodeURIComponent(token)}/attachments/${encodeURIComponent(att.id)}`,
+    })),
     consentUrl: getSigningConsentUrl(token),
     fieldFitUrl: getSigningFieldFitUrl(token),
     consentedAt: checkState.consentedAt,
@@ -2539,7 +2561,11 @@ export async function getSigningPayloadForToken(
       id: context.signer.id,
       name: context.signer.name,
       order: context.signer.signOrder,
-      role: isApprover(context.signer) ? "approver" : "signer",
+      role: isApprover(context.signer)
+        ? "approver"
+        : context.signer.role === "witness"
+          ? "witness"
+          : "signer",
     },
     ...(isApprover(context.signer)
       ? { approveUrl: getSigningApproveUrl(token) }
@@ -2548,6 +2574,41 @@ export async function getSigningPayloadForToken(
     submitUrl: getSigningSubmitUrl(token),
     visibleFields,
   });
+}
+
+export async function uploadSignerAttachmentForToken(
+  token: string,
+  attachmentId: string,
+  file: {
+    body: Uint8Array;
+    fileName: string;
+    mimeType: string;
+  },
+  {
+    database = getDb(),
+    storageService = createStorageService(),
+    verifiedMethods = [],
+  }: {
+    database?: DbPool;
+    storageService?: StorageService;
+    verifiedMethods?: readonly SignerCheckMethod[];
+  } = {},
+): Promise<SignerAttachmentRecord> {
+  const context = await resolveSigningContext(token, { database });
+
+  await assertSignerChecksPassed(context, verifiedMethods, database);
+
+  return saveUploadedSignerAttachment(
+    {
+      attachmentId,
+      body: file.body,
+      envelopeId: context.envelope.id,
+      fileName: file.fileName,
+      mimeType: file.mimeType,
+      signerId: context.signer.id!,
+    },
+    { database, storageService },
+  );
 }
 
 /**
@@ -3174,6 +3235,22 @@ async function submitSigningOnce(
   } = buildSignerSubmission(context, parsedInput, submittedAt);
 
   await assertTypedValuesFitTheirFields(context, fieldUpdates);
+
+  const requiredAttachments = await listAttachmentsForSigner(
+    currentSignerId,
+    database,
+  );
+  const missingAttachment = requiredAttachments.find(
+    (att) => att.required && att.uploadedAt === null,
+  );
+
+  if (missingAttachment) {
+    throw new SigningMutationError(
+      `Envie o documento obrigatório "${missingAttachment.label}" antes de concluir.`,
+      400,
+    );
+  }
+
   const presentedTokenHash = hashOpaqueToken(token);
 
   let signingStatePersisted = false;
@@ -3196,7 +3273,7 @@ async function submitSigningOnce(
       email: string;
       id: string;
       name: string;
-      role: "approver" | "signer";
+      role: "approver" | "signer" | "witness";
       url: string;
     }[] = [];
 
@@ -3387,7 +3464,7 @@ async function submitSigningOnce(
           const activatedNextSigner = await queryOne<{
             email: string;
             name: string;
-            role: "approver" | "signer";
+            role: "approver" | "signer" | "witness";
           }>(
             tx,
             `
@@ -3401,7 +3478,7 @@ async function submitSigningOnce(
                 updated_at = $5
               WHERE id = $6
                 AND envelope_id = $7
-                AND role IN ('signer', 'approver')
+                AND role IN ('signer', 'approver', 'witness')
                 AND status = 'pending'
               RETURNING name, email, role
             `,
@@ -3498,6 +3575,7 @@ async function submitSigningOnce(
             await sendWhatsAppSigningInvitation({
               envelopeTitle: context.envelope.title,
               isApprover: nextSignerDelivery.role === "approver",
+              isWitness: nextSignerDelivery.role === "witness",
               phone: nextSignerRecord.phone,
               senderName: normalizeSenderName(context.sender),
               signerName: nextSignerDelivery.name,
@@ -3586,7 +3664,7 @@ async function submitSigningOnce(
           `
             SELECT id FROM signers
             WHERE envelope_id = $1
-              AND role IN ('signer', 'approver')
+              AND role IN ('signer', 'approver', 'witness')
               AND id <> $2
               AND status <> 'signed'
             LIMIT 1
@@ -3613,8 +3691,30 @@ async function submitSigningOnce(
         // a second submission at the same time waits, then stops above.
         finalArtifactsStored = true;
 
+        const envelopeAttachments = await listAttachmentsForEnvelope(
+          context.envelope.id,
+          tx,
+        );
+        const signerNameById = new Map(
+          completedSigners.map((s) => [s.id, s.name]),
+        );
+
         const artifacts = await finalizeEnvelope(
           {
+            attachments: envelopeAttachments
+              .filter(
+                (att) =>
+                  att.uploadedAt !== null &&
+                  att.fileName !== null &&
+                  att.sha256Hash !== null,
+              )
+              .map((att) => ({
+                fileName: att.fileName!,
+                label: att.label,
+                sha256Hash: att.sha256Hash!,
+                signerName: signerNameById.get(att.signerId) ?? "Signatário",
+                uploadedAt: att.uploadedAt!,
+              })),
             auditEvents,
             copyRecipients,
             envelope: context.envelope,
@@ -4060,7 +4160,7 @@ async function declineSigningOnce(
     const statusesNow = await tx.query<{ id: string; status: string }>(
       `
         SELECT id, status FROM signers
-        WHERE envelope_id = $1 AND role IN ('signer', 'approver') AND id <> $2
+        WHERE envelope_id = $1 AND role IN ('signer', 'approver', 'witness') AND id <> $2
       `,
       [context.envelope.id, currentSignerId],
     );

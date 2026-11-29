@@ -313,7 +313,7 @@ export async function issueEmbedLink(
       tx,
       `
         SELECT status FROM signers
-        WHERE id = $1 AND envelope_id = $2 AND role IN ('signer', 'approver')
+        WHERE id = $1 AND envelope_id = $2 AND role IN ('signer', 'approver', 'witness')
         FOR UPDATE
       `,
       [input.signerId, input.envelopeId],

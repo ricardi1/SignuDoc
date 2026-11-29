@@ -107,11 +107,27 @@ export const signingPayloadSchema = z.object({
     id: idSchema,
     name: nameSchema,
     order: z.number().int().positive(),
-    // An approver approves or rejects; there are no fields to fill in.
-    role: z.enum(["signer", "approver"]).optional(),
+    // An approver approves or rejects; a witness signs as a witness.
+    role: z.enum(["signer", "approver", "witness"]).optional(),
   }),
   /** Where an approver's approval is sent. */
   approveUrl: z.string().trim().min(1).optional(),
+  /** Requested attachments for the current signer (PDF, JPG, PNG up to 10 MB). */
+  attachments: z
+    .array(
+      z.object({
+        fileName: z.string().nullable(),
+        fileSize: z.number().nullable(),
+        id: idSchema,
+        label: z.string(),
+        mimeType: z.string().nullable(),
+        required: z.boolean(),
+        sha256Hash: z.string().nullable(),
+        uploadedAt: unixTimestampSchema.nullable(),
+        uploadUrl: z.string().trim().min(1),
+      }),
+    )
+    .optional(),
   /** Whether the sender requested optional GPS geolocation at signing time. */
   requestGeolocation: z.boolean().optional(),
   state: z.literal("ready"),

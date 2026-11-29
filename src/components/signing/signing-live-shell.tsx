@@ -1,6 +1,12 @@
 "use client";
 
-import { DownloadIcon, MapPinIcon } from "lucide-react";
+import {
+  CheckCircle2Icon,
+  DownloadIcon,
+  MapPinIcon,
+  PaperclipIcon,
+  UploadIcon,
+} from "lucide-react";
 import Image from "next/image";
 import {
   type PointerEvent as ReactPointerEvent,
@@ -569,6 +575,13 @@ export function SigningLiveShell({
     status: "granted" | "denied" | "unavailable" | "skipped";
   } | null>(null);
   const [isRequestingGeo, setIsRequestingGeo] = useState(false);
+  const [attachments, setAttachments] = useState(
+    () => record.attachments ?? [],
+  );
+  const [uploadingAttachmentId, setUploadingAttachmentId] = useState<
+    string | null
+  >(null);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [localDateLabel] = useState(() => formatBrazilDate(new Date()));
   const paperGridRef = useRef<HTMLDivElement | null>(null);
   const documentPanGestureRef = useRef<DocumentPanGesture | null>(null);
@@ -662,10 +675,14 @@ export function SigningLiveShell({
   const tooLongFields = record.currentSignerFields.filter(
     (field) => field.type === "text" && tooLongAnswers[field.id] !== undefined,
   );
+  const hasMissingRequiredAttachment = attachments.some(
+    (att) => att.required && att.uploadedAt === null,
+  );
   const canFinish =
     remainingFields === 0 &&
     invalidNumberCount === 0 &&
-    tooLongFields.length === 0;
+    tooLongFields.length === 0 &&
+    !hasMissingRequiredAttachment;
   const isInvalidEntry = (field: SigningCurrentField) =>
     hasInvalidNumber(field, textValues) ||
     (field.type === "text" && tooLongAnswers[field.id] !== undefined);
@@ -1260,6 +1277,165 @@ export function SigningLiveShell({
                     </button>
                   </div>
                 ) : null}
+              </div>
+            ) : null}
+
+            {attachments.length > 0 ? (
+              <div className="panel space-y-3 rounded-2xl p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <PaperclipIcon
+                      aria-hidden="true"
+                      className="size-4 text-(--accent)"
+                    />
+                    <h2 className="text-sm font-extrabold text-(--fg)">
+                      Documentos Solicitados
+                    </h2>
+                  </div>
+                  {hasMissingRequiredAttachment ? (
+                    <span className="pill pill-danger">
+                      Envie os anexos obrigatórios para concluir
+                    </span>
+                  ) : (
+                    <span className="pill pill-success">
+                      Anexos obrigatórios enviados
+                    </span>
+                  )}
+                </div>
+
+                {attachmentError ? (
+                  <p
+                    className="notice notice-danger text-xs"
+                    role="alert"
+                  >
+                    {attachmentError}
+                  </p>
+                ) : null}
+
+                <ul className="space-y-2.5">
+                  {attachments.map((att) => {
+                    const isUploading = uploadingAttachmentId === att.id;
+                    const isUploaded = att.uploadedAt !== null;
+
+                    return (
+                      <li
+                        className="well flex flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                        key={att.id}
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-bold text-(--fg)">
+                              {att.label}
+                            </p>
+                            <span
+                              className={`pill text-[0.7rem] ${
+                                isUploaded
+                                  ? "pill-success"
+                                  : att.required
+                                    ? "pill-danger"
+                                    : "pill-neutral"
+                              }`}
+                            >
+                              {isUploaded
+                                ? "Enviado"
+                                : att.required
+                                  ? "Obrigatório"
+                                  : "Opcional"}
+                            </span>
+                          </div>
+                          {att.fileName ? (
+                            <p className="flex items-center gap-1.5 truncate text-xs text-(--secondary)">
+                              <CheckCircle2Icon
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0 text-(--success)"
+                              />
+                              <span className="truncate">{att.fileName}</span>
+                            </p>
+                          ) : (
+                            <p className="text-xs text-(--tertiary)">
+                              PDF, JPG ou PNG (máx. 10 MB)
+                            </p>
+                          )}
+                        </div>
+
+                        <label className="btn-quiet inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs">
+                          <UploadIcon aria-hidden="true" className="size-3.5" />
+                          <span>
+                            {isUploading
+                              ? "Enviando..."
+                              : isUploaded
+                                ? "Substituir arquivo"
+                                : "Enviar arquivo"}
+                          </span>
+                          <input
+                            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                            className="sr-only"
+                            disabled={isUploading || isSubmitting}
+                            onChange={async (event) => {
+                              const file = event.target.files?.[0];
+                              event.target.value = "";
+                              if (!file) return;
+
+                              if (file.size > 10 * 1024 * 1024) {
+                                setAttachmentError(
+                                  "O anexo excede o limite máximo de 10 MB.",
+                                );
+                                return;
+                              }
+
+                              setUploadingAttachmentId(att.id);
+                              setAttachmentError(null);
+
+                              try {
+                                const formData = new FormData();
+                                formData.append("file", file);
+                                const response = await fetch(att.uploadUrl, {
+                                  body: formData,
+                                  method: "POST",
+                                });
+                                const payload = (await response
+                                  .json()
+                                  .catch(() => null)) as {
+                                  attachment?: {
+                                    fileName: string | null;
+                                    fileSize: number | null;
+                                    mimeType: string | null;
+                                    sha256Hash: string | null;
+                                    uploadedAt: number | null;
+                                  };
+                                  error?: string;
+                                } | null;
+
+                                if (!response.ok || !payload?.attachment) {
+                                  setAttachmentError(
+                                    payload?.error ??
+                                      "Não foi possível enviar o anexo.",
+                                  );
+                                  return;
+                                }
+
+                                setAttachments((current) =>
+                                  current.map((entry) =>
+                                    entry.id === att.id
+                                      ? { ...entry, ...payload.attachment }
+                                      : entry,
+                                  ),
+                                );
+                              } catch {
+                                setAttachmentError(
+                                  "Não foi possível enviar o anexo agora.",
+                                );
+                              } finally {
+                                setUploadingAttachmentId(null);
+                              }
+                            }}
+                            type="file"
+                          />
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             ) : null}
 

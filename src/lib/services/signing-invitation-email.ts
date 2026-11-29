@@ -10,7 +10,7 @@ type SigningInvitationEmailInput = {
   /** The envelope's deadline, when it has one. */
   expiresAt?: number | null;
   /** An approver is asked to approve, not to sign. A signer by default. */
-  role?: "approver" | "signer";
+  role?: "approver" | "signer" | "witness";
   senderName: string;
   signerEmail: string;
   signerName: string;
@@ -28,7 +28,7 @@ export function buildDeadlineLine(
 
 /** What the person is asked to do, in the invitation and the reminders. */
 export function describeRequestedAction(
-  role: "approver" | "signer" = "signer",
+  role: "approver" | "signer" | "witness" = "signer",
 ) {
   return role === "approver"
     ? {
@@ -37,12 +37,19 @@ export function describeRequestedAction(
         noun: "aprovação",
         verb: "aprovar",
       }
-    : {
-        accountLine: "assinar",
-        linkText: "Revisar e assinar o documento",
-        noun: "assinatura",
-        verb: "assinar",
-      };
+    : role === "witness"
+      ? {
+          accountLine: "assinar como testemunha",
+          linkText: "Revisar e assinar o documento como testemunha",
+          noun: "assinatura como testemunha",
+          verb: "assinar como testemunha",
+        }
+      : {
+          accountLine: "assinar",
+          linkText: "Revisar e assinar o documento",
+          noun: "assinatura",
+          verb: "assinar",
+        };
 }
 
 export function buildSigningInvitationEmail(

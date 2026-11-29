@@ -89,7 +89,7 @@ type EnvelopeDetailSigner = {
   name: string;
   order: number;
   /** An approver's "signed" is shown as approved, "declined" as rejected. */
-  role?: "approver" | "signer";
+  role?: "approver" | "signer" | "witness";
   status: SignerStatus;
   statusDateLabel?: string;
   /** Signers who share a step sign at the same time. */
@@ -965,8 +965,17 @@ export function EnvelopeDetailShell({
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0">
-                          <p className="truncate text-[0.9375rem] font-bold text-(--fg)">
-                            {signer.name}
+                          <p className="flex flex-wrap items-center gap-1.5 truncate text-[0.9375rem] font-bold text-(--fg)">
+                            <span className="truncate">{signer.name}</span>
+                            {signer.role === "approver" ? (
+                              <span className="pill pill-neutral text-[0.6875rem]">
+                                Aprovador
+                              </span>
+                            ) : signer.role === "witness" ? (
+                              <span className="pill pill-neutral text-[0.6875rem]">
+                                Testemunha
+                              </span>
+                            ) : null}
                           </p>
                           <p className="truncate text-sm text-(--secondary)">
                             {signer.email}
@@ -1039,6 +1048,49 @@ export function EnvelopeDetailShell({
               );
             })}
           </ol>
+
+          {record.attachments && record.attachments.length > 0 ? (
+            <div className="mt-6">
+              <h3 className="text-[0.9375rem] font-extrabold text-(--fg)">
+                Anexos dos signatários
+              </h3>
+              <ul className="mt-3 space-y-2">
+                {record.attachments.map((att) => (
+                  <li
+                    className="well flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    key={att.id}
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="truncate text-sm font-bold text-(--fg)">
+                        {att.label}
+                        {att.required ? "" : " (opcional)"}
+                      </p>
+                      <p className="truncate text-xs text-(--secondary)">
+                        {att.signerName}
+                        {att.fileName ? ` · ${att.fileName}` : " · Aguardando envio"}
+                        {att.uploadedAtLabel
+                          ? ` · Enviado em ${att.uploadedAtLabel}`
+                          : ""}
+                      </p>
+                    </div>
+                    {att.uploadedAtLabel ? (
+                      <a
+                        className="btn-quiet shrink-0 text-xs"
+                        href={`/api/envelopes/${encodeURIComponent(envelopeId)}/attachments/${encodeURIComponent(att.id)}`}
+                      >
+                        <DownloadIcon aria-hidden="true" className="size-3.5" />
+                        Baixar anexo
+                      </a>
+                    ) : (
+                      <span className="pill pill-neutral shrink-0 text-xs">
+                        Pendente
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
 
           {record.copyRecipients && record.copyRecipients.length > 0 ? (
             <div className="mt-6">

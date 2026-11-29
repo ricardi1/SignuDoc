@@ -60,12 +60,20 @@ type SignerChecks = {
   signatureMeaning: SignatureMeaning | null;
 };
 
+type ShellSignerAttachment = {
+  id?: string;
+  label: string;
+  localId: string;
+  required: boolean;
+};
+
 type ShellSigner = SignerChecks & {
+  attachments: ShellSignerAttachment[];
   email: string;
   localId: string;
   name: string;
-  /** An approver approves or rejects, with no fields of their own. */
-  role: "approver" | "signer";
+  /** Signer, approver (no fields), or witness. */
+  role: "approver" | "signer" | "witness";
   signerId?: string;
   phone: string;
   taxId: string;
@@ -108,6 +116,7 @@ function createSigner(
 ): ShellSigner {
   return {
     accessCode: "",
+    attachments: overrides?.attachments ?? [],
     email: overrides?.email ?? "",
     hasAccessCode: overrides?.hasAccessCode ?? false,
     localId,
@@ -195,6 +204,12 @@ function buildInitialModel(record?: DraftSignerStepData): InitialModel {
     [];
   const signers = sorted.map((signer, index) =>
     createSigner(signer.id, {
+      attachments: (signer.attachments ?? []).map((att) => ({
+        id: att.id,
+        label: att.label,
+        localId: att.id,
+        required: att.required,
+      })),
       email: signer.email,
       hasAccessCode: signer.hasAccessCode,
       name: signer.name,
@@ -368,6 +383,16 @@ function buildSignerRequest(
               (signer.removeAccessCode || !signer.wantsAccessCode)
             ? null
             : undefined,
+      attachments:
+        signer.role === "approver"
+          ? []
+          : signer.attachments
+              .filter((att) => att.label.trim().length > 0)
+              .map((att) => ({
+                ...(att.id ? { id: att.id } : {}),
+                label: att.label.trim(),
+                required: att.required,
+              })),
       email: signer.email,
       id: signer.signerId,
       name: signer.name,
@@ -421,6 +446,7 @@ function SignerCard({
   nameError,
   onChange,
   onBlur,
+  onAttachmentsChange,
   onChecksChange,
   onMove,
   onRemove,
@@ -448,6 +474,7 @@ function SignerCard({
   step: number;
   /** How many signers are in that step. */
   stepSize: number;
+  onAttachmentsChange: (attachments: ShellSignerAttachment[]) => void;
   onTogetherChange: (together: boolean) => void;
   onRoleChange: (role: ShellSigner["role"]) => void;
   onChecksChange: (patch: Partial<SignerChecks>) => void;
@@ -515,7 +542,11 @@ function SignerCard({
                 style={{ backgroundColor: palette.color }}
               />
               Signatário {order}
-              {signer.role === "approver" && !part11Mode ? " · Aprovador" : ""}
+              {signer.role === "approver" && !part11Mode
+                ? " · Aprovador"
+                : signer.role === "witness" && !part11Mode
+                  ? " · Testemunha"
+                  : ""}
               {showStep ? ` · Etapa ${String(step)}` : ""}
             </span>
             <p className="text-[0.8125rem] leading-5 text-(--secondary)">
@@ -529,14 +560,21 @@ function SignerCard({
                   disabled={disabled}
                   onChange={(event: ChangeEvent<HTMLSelectElement>) =>
                     onRoleChange(
-                      event.target.value === "approver" ? "approver" : "signer",
+                      event.target.value === "approver"
+                        ? "approver"
+                        : event.target.value === "witness"
+                          ? "witness"
+                          : "signer",
                     )
                   }
                   value={signer.role}
                 >
-                  <option value="signer">Assina o documento</option>
+                  <option value="signer">Signatário (assina o documento)</option>
                   <option value="approver">
-                    Aprova ou rejeita o documento (sem campos)
+                    Aprovador (aprova ou recusa, sem campos)
+                  </option>
+                  <option value="witness">
+                    Testemunha (assina como testemunha)
                   </option>
                 </select>
               </label>
@@ -750,6 +788,104 @@ function SignerCard({
               </span>
             ) : null}
           </label>
+        ) : null}
+
+        {signer.role !== "approver" ? (
+          <div className="grid gap-3 rounded-2xl bg-white p-4 text-sm text-(--fg) sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-bold text-(--fg)">
+                  Documentos solicitados (anexos){" "}
+                  <span className="font-normal text-(--secondary)">
+                    (opcional)
+                  </span>
+                </p>
+                <p className="text-[0.8125rem] leading-5 text-(--secondary)">
+                  Peça documentos complementares (ex.: RG, CNH, comprovante de
+                  residência) em PDF, JPG ou PNG até 10 MB.
+                </p>
+              </div>
+              <button
+                className="btn-quiet text-xs"
+                disabled={disabled || signer.attachments.length >= 10}
+                onClick={() =>
+                  onAttachmentsChange([
+                    ...signer.attachments,
+                    {
+                      label: "",
+                      localId: `att-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+                      required: true,
+                    },
+                  ])
+                }
+                type="button"
+              >
+                + Solicitar anexo
+              </button>
+            </div>
+
+            {signer.attachments.length > 0 ? (
+              <ul className="space-y-2">
+                {signer.attachments.map((att, attIndex) => (
+                  <li
+                    className="flex flex-wrap items-center gap-2 rounded-xl bg-(--surface) p-2.5"
+                    key={att.localId}
+                  >
+                    <input
+                      aria-label={`Nome do anexo ${attIndex + 1} do signatário ${order}`}
+                      className="field-input min-h-9 min-w-[12rem] flex-1 py-1 text-sm"
+                      disabled={disabled}
+                      maxLength={120}
+                      onChange={(event) =>
+                        onAttachmentsChange(
+                          signer.attachments.map((entry) =>
+                            entry.localId === att.localId
+                              ? { ...entry, label: event.target.value }
+                              : entry,
+                          ),
+                        )
+                      }
+                      placeholder="ex.: RG ou CNH"
+                      type="text"
+                      value={att.label}
+                    />
+                    <label className="flex items-center gap-1.5 text-xs font-semibold text-(--secondary)">
+                      <input
+                        checked={att.required}
+                        className="size-4 accent-(--accent)"
+                        disabled={disabled}
+                        onChange={(event) =>
+                          onAttachmentsChange(
+                            signer.attachments.map((entry) =>
+                              entry.localId === att.localId
+                                ? { ...entry, required: event.target.checked }
+                                : entry,
+                            ),
+                          )
+                        }
+                        type="checkbox"
+                      />
+                      Obrigatório
+                    </label>
+                    <button
+                      className="btn-quiet btn-quiet-danger px-2 py-1 text-xs"
+                      disabled={disabled}
+                      onClick={() =>
+                        onAttachmentsChange(
+                          signer.attachments.filter(
+                            (entry) => entry.localId !== att.localId,
+                          ),
+                        )
+                      }
+                      type="button"
+                    >
+                      Remover
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         ) : null}
 
         <fieldset className="grid gap-3 rounded-2xl bg-white p-4 text-sm text-(--fg) sm:p-5">
@@ -1013,7 +1149,7 @@ export function SignersShell({
 
   function handleSignerChecksChange(
     signerLocalId: string,
-    patch: Partial<SignerChecks & Pick<ShellSigner, "role">>,
+    patch: Partial<SignerChecks & Pick<ShellSigner, "attachments" | "role">>,
   ) {
     clearSubmitError();
     setSigners((currentSigners) =>
@@ -1276,6 +1412,9 @@ export function SignersShell({
                   }
                   onBlur={(field) => handleSignerBlur(signer.localId, field)}
                   accessCodeError={errorsBySignerId[signer.localId]?.accessCode}
+                  onAttachmentsChange={(attachments) =>
+                    handleSignerChecksChange(signer.localId, { attachments })
+                  }
                   onChecksChange={(patch) =>
                     handleSignerChecksChange(signer.localId, patch)
                   }

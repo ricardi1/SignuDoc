@@ -98,6 +98,17 @@ export const draftSignerSchema = z.object({
   taxId: optionalTaxIdSchema,
   // Optional Brazilian WhatsApp phone number (normalized with DDI 55).
   phone: optionalPhoneSchema,
+  // Optional attachment requests for this signer/witness.
+  attachments: z
+    .array(
+      z.object({
+        id: idSchema.optional(),
+        label: z.string().trim().min(1, "Informe o nome do documento solicitado.").max(120),
+        required: z.boolean().default(true),
+      }),
+    )
+    .max(10)
+    .optional(),
 });
 
 export const signerListSchema = z
@@ -187,6 +198,15 @@ export const replaceSignersResponseSchema = z.object({
       signingStep: z.number().int().positive(),
       taxId: z.string().nullable().optional(),
       phone: z.string().nullable().optional(),
+      attachments: z
+        .array(
+          z.object({
+            id: idSchema,
+            label: z.string(),
+            required: z.boolean(),
+          }),
+        )
+        .optional(),
     }),
   ),
   updatedAt: unixTimestampSchema,
