@@ -44,6 +44,7 @@ import {
   ENVELOPE_REMINDER_DAY_OPTIONS,
 } from "@/lib/types/domain";
 import { EnvelopeOrganizationPicker } from "@/components/organization/envelope-organization-picker";
+import { formatBrazilPhone } from "@/lib/phone";
 import { formatTaxIdLabel } from "@/lib/tax-id";
 import { getSignerPalette } from "./signer-palette";
 
@@ -95,6 +96,8 @@ type EnvelopeDetailSigner = {
   step?: number;
   /** Optional Brazilian tax ID (CPF or CNPJ). */
   taxId?: string | null;
+  /** Optional Brazilian WhatsApp phone number. */
+  phone?: string | null;
   tint?: string;
 };
 
@@ -971,6 +974,11 @@ export function EnvelopeDetailShell({
                           {signer.taxId ? (
                             <p className="truncate text-xs text-(--secondary)">
                               {formatTaxIdLabel(signer.taxId)}
+                            </p>
+                          ) : null}
+                          {signer.phone ? (
+                            <p className="truncate text-xs text-(--secondary)">
+                              WhatsApp: {formatBrazilPhone(signer.phone)}
                             </p>
                           ) : null}
                         </div>

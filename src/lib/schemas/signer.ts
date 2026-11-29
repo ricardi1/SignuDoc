@@ -7,6 +7,7 @@ import {
   signatureMeanings,
   signerStatuses,
 } from "../types/domain.ts";
+import { isValidBrazilPhone, normalizeBrazilPhone } from "../phone.ts";
 import { isValidTaxId, normalizeTaxId } from "../tax-id.ts";
 import {
   emailSchema,
@@ -23,6 +24,25 @@ export const duplicateSignerEmailMessage =
 export const duplicateCopyRecipientEmailMessage =
   "Este endereço já é um signatário ou um destinatário em cópia.";
 export const invalidTaxIdMessage = "Informe um CPF ou CNPJ válido.";
+export const invalidPhoneMessage =
+  "Informe um número de WhatsApp válido com DDD (ex.: (11) 99999-9999).";
+
+export const optionalPhoneSchema = z
+  .string()
+  .trim()
+  .max(32)
+  .nullable()
+  .transform((value) => {
+    if (value === null || value === "") {
+      return null;
+    }
+    return value;
+  })
+  .refine((value) => value === null || isValidBrazilPhone(value), {
+    message: invalidPhoneMessage,
+  })
+  .transform((value) => (value === null ? null : normalizeBrazilPhone(value)))
+  .optional();
 
 export const optionalTaxIdSchema = z
   .string()
@@ -76,6 +96,8 @@ export const draftSignerSchema = z.object({
   signatureMeaning: z.enum(signatureMeanings).nullable().optional(),
   // Optional Brazilian tax ID (CPF or CNPJ).
   taxId: optionalTaxIdSchema,
+  // Optional Brazilian WhatsApp phone number (normalized with DDI 55).
+  phone: optionalPhoneSchema,
 });
 
 export const signerListSchema = z
@@ -164,6 +186,7 @@ export const replaceSignersResponseSchema = z.object({
       signOrder: z.number().int().positive(),
       signingStep: z.number().int().positive(),
       taxId: z.string().nullable().optional(),
+      phone: z.string().nullable().optional(),
     }),
   ),
   updatedAt: unixTimestampSchema,

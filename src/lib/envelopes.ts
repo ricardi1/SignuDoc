@@ -8,6 +8,7 @@ import {
   type TagRecord,
 } from "./folders-tags.ts";
 import { formatBrazilDateTimeFromUnix } from "./format-date.ts";
+import { sendWhatsAppSigningInvitation } from "./whatsapp.ts";
 import {
   type DbExecutor,
   type DbPool,
@@ -280,6 +281,7 @@ type SignerRow = {
   signingTokenHash: string | null;
   status: SignerRecord["status"];
   taxId: string | null;
+  phone?: string | null;
   turnStartedAt: number | null;
   updatedAt: number;
 };
@@ -430,6 +432,8 @@ export type DraftSignerStepSigner = {
   step: number;
   /** Optional Brazilian tax ID (CPF or CNPJ). */
   taxId?: string | null;
+  /** Optional Brazilian WhatsApp phone number. */
+  phone?: string | null;
 };
 
 export type DraftSignerStepData = {
@@ -470,6 +474,8 @@ export type EnvelopeDetailSignerView = {
   step: number;
   /** Optional Brazilian tax ID (CPF or CNPJ). */
   taxId?: string | null;
+  /** Optional Brazilian WhatsApp phone number. */
+  phone?: string | null;
 };
 
 export type EnvelopeDetailTimelineItem = {
@@ -1012,9 +1018,10 @@ export async function copyEnvelopeToDraft(
               signature_meaning,
               signing_step,
               role,
-              tax_id
+              tax_id,
+              phone
             ) VALUES (
-              $1, $2, $3, $4, $5, 'pending', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $6, $7, $8, $9, $10, $11, $12, $13
+              $1, $2, $3, $4, $5, 'pending', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $6, $7, $8, $9, $10, $11, $12, $13, $14
             )
           `,
           [
@@ -1032,6 +1039,7 @@ export async function copyEnvelopeToDraft(
             // An approver stays an approver in the copy.
             signer.role ?? "signer",
             signer.taxId ?? null,
+            signer.phone ?? null,
           ],
         );
       }
@@ -1287,6 +1295,7 @@ async function listSignersForEnvelopeIds(
         decline_reason AS "declineReason",
         signature_meaning AS "signatureMeaning",
         tax_id AS "taxId",
+        phone,
         created_at AS "createdAt",
         updated_at AS "updatedAt"
       FROM signers
@@ -2333,6 +2342,7 @@ export async function getEnvelopeDetailDataForUser(
       ),
       step,
       taxId: signer.taxId ?? null,
+      phone: signer.phone ?? null,
     };
   });
   // Everyone whose turn it is. A reminder goes to each of them whose last
@@ -2435,6 +2445,7 @@ export async function getDraftSignerStepDataForUser(
         signatureMeaning: checks.get(signer.id)?.signatureMeaning ?? null,
         step: signingStepOf(signer),
         taxId: signer.taxId ?? null,
+        phone: signer.phone ?? null,
       }),
     ),
     status: envelope.status,
@@ -3478,6 +3489,33 @@ export async function sendDraftEnvelope(
       },
       database,
     );
+  }
+
+  for (const signer of firstSigners) {
+    if (!signer.phone) {
+      continue;
+    }
+
+    const signingUrl = issuedLinks.get(signer.id)?.url;
+    if (!signingUrl) {
+      continue;
+    }
+
+    try {
+      await sendWhatsAppSigningInvitation({
+        envelopeTitle: envelope.title,
+        isApprover: signer.role === "approver",
+        phone: signer.phone,
+        senderName: input.senderName,
+        signerName: signer.name,
+        signingUrl,
+      });
+    } catch (error) {
+      console.error(
+        `[WhatsApp] Falha ao enviar convite inicial do envelope ${envelopeId} para ${signer.email}:`,
+        error,
+      );
+    }
   }
 
   // Only now that the invitations are out is the envelope really sent.
@@ -4693,6 +4731,7 @@ export async function replaceDraftEnvelopeSigners(
       signOrder: index + 1,
       signingStep: signingSteps[index]!,
       taxId: signer.taxId,
+      phone: signer.phone,
     };
   });
 
@@ -4762,7 +4801,8 @@ export async function replaceDraftEnvelopeSigners(
               signature_meaning = CASE WHEN $10::boolean THEN $11 ELSE signature_meaning END,
               signing_step = $12,
               role = $13,
-              tax_id = CASE WHEN $14::boolean THEN $15 ELSE tax_id END
+              tax_id = CASE WHEN $14::boolean THEN $15 ELSE tax_id END,
+              phone = CASE WHEN $16::boolean THEN $17 ELSE phone END
             WHERE id = $5 AND envelope_id = $6
           `,
           [
@@ -4781,6 +4821,8 @@ export async function replaceDraftEnvelopeSigners(
             signer.role,
             signer.taxId !== undefined,
             signer.taxId ?? null,
+            signer.phone !== undefined,
+            signer.phone ?? null,
           ],
         );
 
@@ -4823,9 +4865,10 @@ export async function replaceDraftEnvelopeSigners(
               signature_meaning,
               signing_step,
               role,
-              tax_id
+              tax_id,
+              phone
             ) VALUES (
-              $1, $2, $3, $4, $5, 'pending', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $6, $7, $8, $9, $10, $11, $12, $13
+              $1, $2, $3, $4, $5, 'pending', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, $6, $7, $8, $9, $10, $11, $12, $13, $14
             )
           `,
           [
@@ -4842,6 +4885,7 @@ export async function replaceDraftEnvelopeSigners(
             signer.signingStep,
             signer.role,
             signer.taxId ?? null,
+            signer.phone ?? null,
           ],
         );
       }
@@ -4917,6 +4961,7 @@ export async function replaceDraftEnvelopeSigners(
         signOrder: signer.signOrder,
         signingStep: signingStepOf(signer),
         taxId: signer.taxId ?? null,
+        phone: signer.phone ?? null,
       }),
     ),
     updatedAt,

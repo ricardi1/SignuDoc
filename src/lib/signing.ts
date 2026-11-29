@@ -5,6 +5,10 @@ import { type Branding } from "./branding.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
 import { formatBrazilDateFromUnix } from "./format-date.ts";
 import {
+  sendWhatsAppEnvelopeCompleted,
+  sendWhatsAppSigningInvitation,
+} from "./whatsapp.ts";
+import {
   type DbExecutor,
   type DbPool,
   getDb,
@@ -192,6 +196,7 @@ type SigningSignerRow = {
   signingTokenHash: string | null;
   status: "declined" | "notified" | "pending" | "signed";
   taxId?: string | null;
+  phone?: string | null;
   userId: string | null;
   turnStartedAt: number | null;
   updatedAt: number;
@@ -642,6 +647,7 @@ async function listSignerRows(
         decline_reason AS "declineReason",
         signature_meaning AS "signatureMeaning",
         tax_id AS "taxId",
+        phone,
         user_id AS "userId",
         created_at AS "createdAt",
         updated_at AS "updatedAt"
@@ -698,6 +704,7 @@ async function getSignerRowBySigningTokenHash(
         declined_at AS "declinedAt",
         decline_reason AS "declineReason",
         tax_id AS "taxId",
+        phone,
         created_at AS "createdAt",
         updated_at AS "updatedAt"
       FROM signers
@@ -1335,6 +1342,25 @@ async function sendCompletionEmails(input: {
       );
     } catch (error) {
       failures.push(error);
+    }
+  }
+
+  for (const signer of input.signers) {
+    if (!signer.phone) {
+      continue;
+    }
+
+    try {
+      await sendWhatsAppEnvelopeCompleted({
+        envelopeTitle: input.envelopeTitle,
+        phone: signer.phone,
+        signerName: signer.name,
+      });
+    } catch (error) {
+      console.error(
+        `[WhatsApp] Falha ao enviar aviso de conclusão do envelope ${input.envelopeId} para ${signer.email}:`,
+        error,
+      );
     }
   }
 
@@ -3127,6 +3153,28 @@ async function submitSigningOnce(
             `Failed to send next signer invitation for envelope ${context.envelope.id} to ${nextSignerDelivery.email}:`,
             error,
           );
+        }
+
+        const nextSignerRecord = context.signers.find(
+          (entry) => entry.id === nextSignerDelivery.id,
+        );
+
+        if (nextSignerRecord?.phone) {
+          try {
+            await sendWhatsAppSigningInvitation({
+              envelopeTitle: context.envelope.title,
+              isApprover: nextSignerDelivery.role === "approver",
+              phone: nextSignerRecord.phone,
+              senderName: normalizeSenderName(context.sender),
+              signerName: nextSignerDelivery.name,
+              signingUrl: nextSignerDelivery.url,
+            });
+          } catch (error) {
+            console.error(
+              `[WhatsApp] Falha ao enviar convite da próxima etapa do envelope ${context.envelope.id} para ${nextSignerDelivery.email}:`,
+              error,
+            );
+          }
         }
       }
 

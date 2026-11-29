@@ -14,9 +14,15 @@ import type { DraftSignerStepData } from "@/lib/envelopes";
 import {
   duplicateCopyRecipientEmailMessage,
   duplicateSignerEmailMessage,
+  invalidPhoneMessage,
   invalidTaxIdMessage,
   type ReplaceSignersResponse,
 } from "@/lib/schemas/signer";
+import {
+  formatBrazilPhone,
+  isValidBrazilPhone,
+  normalizeBrazilPhone,
+} from "@/lib/phone";
 import { SIGNATURE_MEANING_DETAILS } from "@/lib/signature-meanings";
 import { moveListedSigner, removeListedSigner } from "@/lib/signing-steps";
 import { formatTaxId, isValidTaxId } from "@/lib/tax-id";
@@ -38,7 +44,7 @@ type SignersShellProps = {
   record?: DraftSignerStepData;
 };
 
-type SignerField = "email" | "name" | "taxId";
+type SignerField = "email" | "name" | "phone" | "taxId";
 type CopyRecipientField = "email" | "name";
 
 type SignerChecks = {
@@ -61,6 +67,7 @@ type ShellSigner = SignerChecks & {
   /** An approver approves or rejects, with no fields of their own. */
   role: "approver" | "signer";
   signerId?: string;
+  phone: string;
   taxId: string;
   touched: Record<SignerField, boolean>;
   /**
@@ -74,6 +81,7 @@ type SignerErrors = {
   accessCode?: string;
   email?: string;
   name?: string;
+  phone?: string;
   taxId?: string;
 };
 
@@ -110,10 +118,12 @@ function createSigner(
     role: overrides?.role ?? "signer",
     signatureMeaning: overrides?.signatureMeaning ?? null,
     signerId: overrides?.signerId,
+    phone: overrides?.phone ? formatBrazilPhone(overrides.phone) : "",
     taxId: overrides?.taxId ? formatTaxId(overrides.taxId) : "",
     touched: {
       email: overrides?.touched?.email ?? false,
       name: overrides?.touched?.name ?? false,
+      phone: overrides?.touched?.phone ?? false,
       taxId: overrides?.touched?.taxId ?? false,
     },
     withPrevious: overrides?.withPrevious ?? false,
@@ -192,8 +202,14 @@ function buildInitialModel(record?: DraftSignerStepData): InitialModel {
       role: signer.role,
       signatureMeaning: signer.signatureMeaning ?? null,
       signerId: signer.id,
+      phone: signer.phone ?? "",
       taxId: signer.taxId ?? "",
-      touched: { email: true, name: true, taxId: Boolean(signer.taxId) },
+      touched: {
+        email: true,
+        name: true,
+        phone: Boolean(signer.phone),
+        taxId: Boolean(signer.taxId),
+      },
       withPrevious: index > 0 && sorted[index - 1]?.step === signer.step,
     }),
   );
@@ -297,6 +313,12 @@ function buildSignerErrors(signers: readonly ShellSigner[]) {
       signerErrors.taxId = invalidTaxIdMessage;
     }
 
+    const normalizedPhone = signer.phone.trim();
+
+    if (normalizedPhone.length > 0 && !isValidBrazilPhone(normalizedPhone)) {
+      signerErrors.phone = invalidPhoneMessage;
+    }
+
     errorsBySignerId[signer.localId] = signerErrors;
   }
 
@@ -305,7 +327,11 @@ function buildSignerErrors(signers: readonly ShellSigner[]) {
 
 function hasSignerErrors(errors: SignerErrors) {
   return Boolean(
-    errors.name || errors.email || errors.accessCode || errors.taxId,
+    errors.name ||
+      errors.email ||
+      errors.accessCode ||
+      errors.taxId ||
+      errors.phone,
   );
 }
 
@@ -351,6 +377,10 @@ function buildSignerRequest(
       signatureMeaning: signer.signatureMeaning,
       signOrder: index + 1,
       signingStep: steps[index],
+      phone:
+        signer.phone.trim().length > 0
+          ? normalizeBrazilPhone(signer.phone)
+          : null,
       taxId: signer.taxId.trim().length > 0 ? signer.taxId.trim() : null,
     })),
   };
@@ -403,9 +433,11 @@ function SignerCard({
   signer,
   step,
   stepSize,
+  phoneError,
   taxIdError,
 }: {
   accessCodeError?: string;
+  phoneError?: string;
   taxIdError?: string;
   part11Mode?: boolean;
   /** Who signs in the step before this signer's, as "Signer 2". */
@@ -615,7 +647,7 @@ function SignerCard({
             </span>
           </label>
 
-          <label className="grid auto-rows-min gap-1.5 md:col-span-2">
+          <label className="grid auto-rows-min gap-1.5">
             <span className="text-[0.8125rem] font-semibold text-(--secondary)">
               CPF/CNPJ{" "}
               <span className="font-normal text-(--secondary)">(opcional)</span>
@@ -643,6 +675,37 @@ function SignerCard({
               role={taxIdError ? "alert" : undefined}
             >
               {taxIdError ?? " "}
+            </span>
+          </label>
+
+          <label className="grid auto-rows-min gap-1.5">
+            <span className="text-[0.8125rem] font-semibold text-(--secondary)">
+              WhatsApp{" "}
+              <span className="font-normal text-(--secondary)">(opcional)</span>
+            </span>
+            <input
+              aria-invalid={phoneError ? true : undefined}
+              aria-label={`WhatsApp do signatário ${order}`}
+              className="field-input"
+              disabled={disabled}
+              inputMode="tel"
+              maxLength={15}
+              onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                onChange("phone", formatBrazilPhone(event.target.value))
+              }
+              onBlur={() => onBlur("phone")}
+              placeholder="(11) 99999-9999"
+              type="tel"
+              value={signer.phone}
+            />
+            <span
+              aria-live="polite"
+              className={`min-h-4 text-xs font-semibold text-(--danger) ${
+                phoneError ? "" : "invisible"
+              }`}
+              role={phoneError ? "alert" : undefined}
+            >
+              {phoneError ?? " "}
             </span>
           </label>
         </div>
@@ -1193,6 +1256,10 @@ export function SignersShell({
                 showAllErrors || signer.touched.taxId
                   ? signerErrors.taxId
                   : undefined;
+              const phoneError =
+                showAllErrors || signer.touched.phone
+                  ? signerErrors.phone
+                  : undefined;
 
               return (
                 <SignerCard
@@ -1234,6 +1301,7 @@ export function SignersShell({
                       (step) => step === (signingSteps[index] ?? index + 1),
                     ).length
                   }
+                  phoneError={phoneError}
                   taxIdError={taxIdError}
                 />
               );

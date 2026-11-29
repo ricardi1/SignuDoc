@@ -18,6 +18,7 @@ import {
 } from "./schemas/envelope.ts";
 import { type SignerRecord } from "./schemas/signer.ts";
 import { getBranding } from "./settings.ts";
+import { sendWhatsAppSigningReminder } from "./whatsapp.ts";
 import {
   lockEnvelopeAuditChain,
   recordAuditEvent,
@@ -66,6 +67,7 @@ type ReminderSignerRow = {
   lastNotifiedAt: number | null;
   lastNudgedAt: number | null;
   name: string;
+  phone?: string | null;
   role: string;
   signOrder: number;
   signingTokenExpiresAt: number | null;
@@ -109,6 +111,7 @@ type PersistedReminder = {
   signerEmail: string;
   signerId: string;
   signerName: string;
+  signerPhone: string | null;
   /** An approver is reminded to approve, not to sign. */
   signerRole: "approver" | "signer";
   senderName: string;
@@ -224,6 +227,7 @@ async function getCurrentSignerForEnvelope(
         envelope_id AS "envelopeId",
         name,
         email,
+        phone,
         role,
         sign_order AS "signOrder",
         status,
@@ -555,6 +559,7 @@ async function persistReminder(
       signerEmail: persistedSigner.email,
       signerId: persistedSigner.id,
       signerName: persistedSigner.name,
+      signerPhone: persistedSigner.phone ?? null,
       signerRole: persistedSigner.role === "approver" ? "approver" : "signer",
       userId: persistedEnvelope.userId,
     };
@@ -680,6 +685,24 @@ async function deliverReminder(
     },
     database,
   );
+
+  if (persisted.signerPhone) {
+    try {
+      await sendWhatsAppSigningReminder({
+        envelopeTitle: persisted.envelopeTitle,
+        isApprover: persisted.signerRole === "approver",
+        phone: persisted.signerPhone,
+        senderName: persisted.senderName,
+        signerName: persisted.signerName,
+        signingUrl: persisted.issuedLink.url,
+      });
+    } catch (error) {
+      console.error(
+        `[WhatsApp] Falha ao enviar lembrete do envelope ${persisted.envelopeId} para ${persisted.signerEmail}:`,
+        error,
+      );
+    }
+  }
 }
 
 export async function sendManualEnvelopeNudge(
