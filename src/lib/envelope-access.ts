@@ -1,4 +1,5 @@
 import { type DbExecutor, getDb, queryOne } from "./db/connection.ts";
+import { assertUserCanAccessWorkspace, canUserAccessWorkspace } from "./workspaces.ts";
 
 // Whose envelope a signed-in account is looking at. Its sender sees it, as
 // before. Someone on a team with the sender sees it once it has been sent,
@@ -28,6 +29,7 @@ type AccessRow = {
   sharesTeam: boolean;
   status: string;
   viewerRole: string | null;
+  workspaceId: string | null;
 };
 
 /**
@@ -68,6 +70,7 @@ export async function resolveEnvelopeViewerAccess(
         owner.email AS "ownerEmail",
         owner.name AS "ownerName",
         e.status,
+        e.workspace_id AS "workspaceId",
         (SELECT role FROM public."user" WHERE id = $2) AS "viewerRole",
         ${sharesTeamCondition("$2", "e")} AS "sharesTeam"
       FROM envelopes e
@@ -78,6 +81,10 @@ export async function resolveEnvelopeViewerAccess(
   );
 
   if (!row) {
+    return null;
+  }
+
+  if (!(await canUserAccessWorkspace(viewerUserId, row.workspaceId, database))) {
     return null;
   }
 
@@ -108,4 +115,26 @@ export function formatEnvelopeOwner(
   const name = access.ownerName?.trim();
 
   return name ? `${name} (${access.ownerEmail})` : access.ownerEmail;
+}
+
+/**
+ * Throws WorkspaceError (403) if the envelope exists and belongs to a workspace
+ * the viewer is not a member of (unless the viewer is a global administrator).
+ */
+export async function assertUserCanAccessEnvelopeWorkspace(
+  viewerUserId: string,
+  envelopeId: string,
+  database: DbExecutor = getDb(),
+): Promise<void> {
+  const row = await queryOne<{ workspaceId: string | null }>(
+    database,
+    `SELECT workspace_id AS "workspaceId" FROM envelopes WHERE id = $1 LIMIT 1`,
+    [envelopeId],
+  );
+
+  if (!row) {
+    return;
+  }
+
+  await assertUserCanAccessWorkspace(viewerUserId, row.workspaceId, database);
 }

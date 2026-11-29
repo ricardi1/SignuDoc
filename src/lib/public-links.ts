@@ -19,6 +19,7 @@ import { issueSigningLink } from "./services/signing-links.ts";
 import { isValidTaxId, normalizeTaxId } from "./tax-id.ts";
 import { createDraftFromTemplate } from "./templates.ts";
 import { DEFAULT_ENVELOPE_DEADLINE_DAYS } from "./types/domain.ts";
+import { canUserAccessWorkspace } from "./workspaces.ts";
 
 export type PublicSigningLinkRecord = {
   createdAt: number;
@@ -155,14 +156,21 @@ export async function getPublicLinkForTemplate(
   templateId: string,
   database: DbExecutor = getDb(),
 ): Promise<PublicSigningLinkRecord | null> {
-  const template = await queryOne<{ id: string }>(
+  const template = await queryOne<{ id: string; workspaceId: string | null }>(
     database,
-    `SELECT id FROM templates WHERE id = $1 AND user_id = $2`,
+    `SELECT id, workspace_id AS "workspaceId" FROM templates WHERE id = $1 AND user_id = $2`,
     [templateId, userId],
   );
 
   if (!template) {
     throw new PublicLinkError("Modelo não encontrado.", 404);
+  }
+
+  if (!(await canUserAccessWorkspace(userId, template.workspaceId, database))) {
+    throw new PublicLinkError(
+      "Você não tem permissão para acessar modelos deste departamento.",
+      403,
+    );
   }
 
   const row = await queryOne<PublicLinkRow>(
@@ -197,14 +205,26 @@ export async function upsertPublicLinkForTemplate(
   database: DbExecutor = getDb(),
 ): Promise<PublicSigningLinkRecord> {
   const parsed = upsertPublicLinkSchema.parse(input);
-  const template = await queryOne<{ id: string; name: string; roles: unknown }>(
+  const template = await queryOne<{
+    id: string;
+    name: string;
+    roles: unknown;
+    workspaceId: string | null;
+  }>(
     database,
-    `SELECT id, name, roles FROM templates WHERE id = $1 AND user_id = $2`,
+    `SELECT id, name, roles, workspace_id AS "workspaceId" FROM templates WHERE id = $1 AND user_id = $2`,
     [templateId, userId],
   );
 
   if (!template) {
     throw new PublicLinkError("Modelo não encontrado.", 404);
+  }
+
+  if (!(await canUserAccessWorkspace(userId, template.workspaceId, database))) {
+    throw new PublicLinkError(
+      "Você não tem permissão para gerenciar links públicos deste departamento.",
+      403,
+    );
   }
 
   if (Array.isArray(template.roles) && template.roles.length !== 1) {
@@ -254,8 +274,8 @@ export async function upsertPublicLinkForTemplate(
     `
       INSERT INTO public_signing_links (
         id, template_id, slug, is_active, max_submissions, submissions_count,
-        expires_at, folder_id, created_by, created_at
-      ) VALUES ($1, $2, $3, $4, $5, 0, $6, $7, $8, $9)
+        expires_at, folder_id, created_by, created_at, workspace_id
+      ) VALUES ($1, $2, $3, $4, $5, 0, $6, $7, $8, $9, $10)
     `,
     [
       id,
@@ -267,6 +287,7 @@ export async function upsertPublicLinkForTemplate(
       parsed.folderId ?? null,
       userId,
       createdAt,
+      template.workspaceId,
     ],
   );
 
@@ -365,7 +386,9 @@ export async function submitPublicLinkBySlug(
   const parsed = publicLinkSubmissionSchema.parse(input);
 
   // Atomically verify active/not-expired/below-limit and reserve a submission slot.
-  const claimed = await queryOne<PublicLinkRow & { templateName: string }>(
+  const claimed = await queryOne<
+    PublicLinkRow & { templateName: string; workspaceId: string | null }
+  >(
     database,
     `
       UPDATE public_signing_links l
@@ -387,7 +410,8 @@ export async function submitPublicLinkBySlug(
         l.folder_id AS "folderId",
         l.created_by AS "createdBy",
         l.created_at AS "createdAt",
-        t.name AS "templateName"
+        t.name AS "templateName",
+        COALESCE(l.workspace_id, t.workspace_id) AS "workspaceId"
     `,
     [slug],
   );
@@ -412,7 +436,7 @@ export async function submitPublicLinkBySlug(
         ],
         title: `${claimed.templateName} - ${parsed.name}`.slice(0, 160),
       },
-      { database },
+      { database, skipWorkspaceCheck: true },
     );
 
     const now = Math.floor(Date.now() / 1000);
@@ -450,10 +474,18 @@ export async function submitPublicLinkBySlug(
             updated_at = $1,
             expires_at = $2,
             public_link_id = $3,
-            folder_id = COALESCE($4, folder_id)
-          WHERE id = $5
+            folder_id = COALESCE($4, folder_id),
+            workspace_id = COALESCE($5, workspace_id)
+          WHERE id = $6
         `,
-        [now, expiresAt, claimed.id, claimed.folderId, draft.envelopeId],
+        [
+          now,
+          expiresAt,
+          claimed.id,
+          claimed.folderId,
+          claimed.workspaceId,
+          draft.envelopeId,
+        ],
       );
 
       await tx.query(

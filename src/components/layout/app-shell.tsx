@@ -9,6 +9,7 @@ import {
   primaryNavItems,
   type ShellNavItem,
 } from "@/components/layout/nav-items";
+import { WorkspaceSwitcher } from "@/components/layout/workspace-switcher";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,8 +21,10 @@ import {
 import { authClient } from "@/lib/auth/client";
 import { cn } from "@/lib/cn";
 import { getInitials } from "@/lib/initials";
+import type { WorkspaceSummary } from "@/lib/workspaces";
 
 type AppShellProps = {
+  activeWorkspace?: WorkspaceSummary;
   children: ReactNode;
   /** Shown to the administrator until email can reach signers. */
   showEmailSetupNotice?: boolean;
@@ -29,15 +32,18 @@ type AppShellProps = {
     email: string;
     name: string;
   };
+  workspaces?: WorkspaceSummary[];
 };
 
 type ShellSection =
   "documents" | "new-envelope" | "settings" | "templates" | "workspace";
 
 export function AppShell({
+  activeWorkspace,
   children,
   showEmailSetupNotice = false,
   user,
+  workspaces = [],
 }: AppShellProps) {
   const pathname = usePathname() ?? "/dashboard";
   const router = useRouter();
@@ -69,8 +75,14 @@ export function AppShell({
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-30 bg-[rgba(243,244,248,0.86)] backdrop-blur-md">
         <div className="page-width flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3 sm:py-4">
-          <div className="flex min-w-0 items-center gap-7">
+          <div className="flex min-w-0 items-center gap-4 sm:gap-7">
             <Brand href="/" />
+            {activeWorkspace ? (
+              <WorkspaceSwitcher
+                activeWorkspace={activeWorkspace}
+                workspaces={workspaces}
+              />
+            ) : null}
             <nav
               aria-label="Área de trabalho"
               className="hidden items-center gap-1 md:flex"

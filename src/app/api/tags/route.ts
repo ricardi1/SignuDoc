@@ -8,6 +8,7 @@ import {
   listTags,
   OrganizationMutationError,
 } from "@/lib/folders-tags";
+import { resolveActiveWorkspaceFromRequest } from "@/lib/workspace-context";
 
 const noStore = { "cache-control": "private, no-store" };
 
@@ -19,7 +20,13 @@ export async function GET(request: Request) {
   }
 
   try {
-    const tags = await listTags(getDb());
+    const database = getDb();
+    const { activeWorkspace } = await resolveActiveWorkspaceFromRequest(
+      sessionResult.user.id,
+      request,
+      database,
+    );
+    const tags = await listTags(database, activeWorkspace.id);
     return NextResponse.json({ tags }, { headers: noStore, status: 200 });
   } catch {
     return NextResponse.json(
@@ -39,7 +46,13 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as unknown;
 
   try {
-    const tag = await createTag(body, getDb());
+    const database = getDb();
+    const { activeWorkspace } = await resolveActiveWorkspaceFromRequest(
+      sessionResult.user.id,
+      request,
+      database,
+    );
+    const tag = await createTag(body, database, activeWorkspace.id);
     return NextResponse.json({ tag }, { headers: noStore, status: 201 });
   } catch (error) {
     if (error instanceof ZodError) {

@@ -19,6 +19,7 @@ import {
   type TagRecord,
 } from "@/lib/folders-tags";
 import { listTeamsForUser } from "@/lib/teams";
+import { resolveActiveWorkspaceFromCookies } from "@/lib/workspace-context";
 
 /** Envelopes on one page of the dashboard. */
 const DASHBOARD_PAGE_SIZE = 48;
@@ -81,13 +82,21 @@ export default async function DashboardPage({
   let folders: FolderRecord[] = [];
   let tags: TagRecord[] = [];
 
+  let activeWorkspaceId: string | undefined;
+
   try {
     if (session) {
+      const workspaceContext = await resolveActiveWorkspaceFromCookies(
+        session.user.id,
+        database,
+      );
+      activeWorkspaceId = workspaceContext.activeWorkspace.id;
+
       const [isAdmin, teams, loadedFolders, loadedTags] = await Promise.all([
         isAdminUser(session.user.id, database),
         listTeamsForUser(session.user.id, database),
-        listFolders(database),
-        listTags(database),
+        listFolders(database, activeWorkspaceId),
+        listTags(database, activeWorkspaceId),
       ]);
 
       folders = loadedFolders;
@@ -104,6 +113,7 @@ export default async function DashboardPage({
       limit: DASHBOARD_PAGE_SIZE,
       page,
       ...(search ? { search } : {}),
+      ...(activeWorkspaceId ? { workspaceId: activeWorkspaceId } : {}),
     };
 
     result = !session

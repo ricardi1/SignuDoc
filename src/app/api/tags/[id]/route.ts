@@ -26,7 +26,7 @@ export async function PATCH(request: Request, context: TagRouteContext) {
   const body = (await request.json().catch(() => null)) as unknown;
 
   try {
-    const tag = await updateTag(id, body, getDb());
+    const tag = await updateTag(id, body, getDb(), sessionResult.user.id);
     return NextResponse.json({ tag }, { headers: noStore, status: 200 });
   } catch (error) {
     if (error instanceof ZodError) {
@@ -60,7 +60,7 @@ export async function DELETE(request: Request, context: TagRouteContext) {
   const { id } = await context.params;
 
   try {
-    await deleteTag(id, getDb());
+    await deleteTag(id, getDb(), sessionResult.user.id);
     return NextResponse.json({ ok: true }, { headers: noStore, status: 200 });
   } catch (error) {
     if (error instanceof OrganizationMutationError) {

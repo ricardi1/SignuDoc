@@ -10,6 +10,7 @@ import {
   queryOne,
   withTransaction,
 } from "./db/connection.ts";
+import { canUserAccessWorkspace } from "./workspaces.ts";
 
 export const ORGANIZATION_COLOR_PRESETS = [
   "#4f46e5",
@@ -101,6 +102,7 @@ function buildInClause(count: number, startAt = 1): string {
 
 export async function listFolders(
   database: DbExecutor = getDb(),
+  workspaceId?: string,
 ): Promise<FolderRecord[]> {
   const rows = await queryMany<{
     color: string;
@@ -109,15 +111,27 @@ export async function listFolders(
     name: string;
   }>(
     database,
-    `
-      SELECT
-        id,
-        name,
-        color,
-        created_at AS "createdAt"
-      FROM folders
-      ORDER BY lower(name) ASC, created_at ASC
-    `,
+    workspaceId
+      ? `
+          SELECT
+            id,
+            name,
+            color,
+            created_at AS "createdAt"
+          FROM folders
+          WHERE workspace_id = $1
+          ORDER BY lower(name) ASC, created_at ASC
+        `
+      : `
+          SELECT
+            id,
+            name,
+            color,
+            created_at AS "createdAt"
+          FROM folders
+          ORDER BY lower(name) ASC, created_at ASC
+        `,
+    workspaceId ? [workspaceId] : [],
   );
 
   return rows.map((row) => ({
@@ -131,6 +145,7 @@ export async function listFolders(
 export async function createFolder(
   input: unknown,
   database: DbExecutor = getDb(),
+  workspaceId?: string,
 ): Promise<FolderRecord> {
   const parsed = createFolderSchema.parse(input);
   const id = randomUUID();
@@ -138,10 +153,10 @@ export async function createFolder(
 
   await database.query(
     `
-      INSERT INTO folders (id, name, color, created_at)
-      VALUES ($1, $2, $3, $4)
+      INSERT INTO folders (id, name, color, created_at, workspace_id)
+      VALUES ($1, $2, $3, $4, $5)
     `,
-    [id, parsed.name, parsed.color, createdAt],
+    [id, parsed.name, parsed.color, createdAt, workspaceId ?? null],
   );
 
   return {
@@ -156,6 +171,7 @@ export async function updateFolder(
   id: string,
   input: unknown,
   database: DbExecutor = getDb(),
+  actorUserId?: string,
 ): Promise<FolderRecord> {
   const parsed = updateFolderSchema.parse(input);
   const existing = await queryOne<{
@@ -163,10 +179,11 @@ export async function updateFolder(
     createdAt: number;
     id: string;
     name: string;
+    workspaceId: string | null;
   }>(
     database,
     `
-      SELECT id, name, color, created_at AS "createdAt"
+      SELECT id, name, color, created_at AS "createdAt", workspace_id AS "workspaceId"
       FROM folders
       WHERE id = $1
     `,
@@ -175,6 +192,16 @@ export async function updateFolder(
 
   if (!existing) {
     throw new OrganizationMutationError("Pasta não encontrada.", 404);
+  }
+
+  if (
+    actorUserId &&
+    !(await canUserAccessWorkspace(actorUserId, existing.workspaceId, database))
+  ) {
+    throw new OrganizationMutationError(
+      "Você não tem permissão para editar pastas deste departamento.",
+      403,
+    );
   }
 
   const nextName = parsed.name ?? existing.name;
@@ -200,18 +227,37 @@ export async function updateFolder(
 export async function deleteFolder(
   id: string,
   database: DbExecutor = getDb(),
+  actorUserId?: string,
 ): Promise<void> {
-  const result = await database.query(`DELETE FROM folders WHERE id = $1`, [
-    id,
-  ]);
+  const existing = await queryOne<{
+    id: string;
+    workspaceId: string | null;
+  }>(
+    database,
+    `SELECT id, workspace_id AS "workspaceId" FROM folders WHERE id = $1`,
+    [id],
+  );
 
-  if ((result.rowCount ?? 0) === 0) {
+  if (!existing) {
     throw new OrganizationMutationError("Pasta não encontrada.", 404);
   }
+
+  if (
+    actorUserId &&
+    !(await canUserAccessWorkspace(actorUserId, existing.workspaceId, database))
+  ) {
+    throw new OrganizationMutationError(
+      "Você não tem permissão para excluir pastas deste departamento.",
+      403,
+    );
+  }
+
+  await database.query(`DELETE FROM folders WHERE id = $1`, [id]);
 }
 
 export async function listTags(
   database: DbExecutor = getDb(),
+  workspaceId?: string,
 ): Promise<TagRecord[]> {
   const rows = await queryMany<{
     color: string;
@@ -220,15 +266,27 @@ export async function listTags(
     name: string;
   }>(
     database,
-    `
-      SELECT
-        id,
-        name,
-        color,
-        created_at AS "createdAt"
-      FROM tags
-      ORDER BY lower(name) ASC, created_at ASC
-    `,
+    workspaceId
+      ? `
+          SELECT
+            id,
+            name,
+            color,
+            created_at AS "createdAt"
+          FROM tags
+          WHERE workspace_id = $1
+          ORDER BY lower(name) ASC, created_at ASC
+        `
+      : `
+          SELECT
+            id,
+            name,
+            color,
+            created_at AS "createdAt"
+          FROM tags
+          ORDER BY lower(name) ASC, created_at ASC
+        `,
+    workspaceId ? [workspaceId] : [],
   );
 
   return rows.map((row) => ({
@@ -242,6 +300,7 @@ export async function listTags(
 export async function createTag(
   input: unknown,
   database: DbExecutor = getDb(),
+  workspaceId?: string,
 ): Promise<TagRecord> {
   const parsed = createTagSchema.parse(input);
   const id = randomUUID();
@@ -249,10 +308,10 @@ export async function createTag(
 
   await database.query(
     `
-      INSERT INTO tags (id, name, color, created_at)
-      VALUES ($1, $2, $3, $4)
+      INSERT INTO tags (id, name, color, created_at, workspace_id)
+      VALUES ($1, $2, $3, $4, $5)
     `,
-    [id, parsed.name, parsed.color, createdAt],
+    [id, parsed.name, parsed.color, createdAt, workspaceId ?? null],
   );
 
   return {
@@ -267,6 +326,7 @@ export async function updateTag(
   id: string,
   input: unknown,
   database: DbExecutor = getDb(),
+  actorUserId?: string,
 ): Promise<TagRecord> {
   const parsed = updateTagSchema.parse(input);
   const existing = await queryOne<{
@@ -274,10 +334,11 @@ export async function updateTag(
     createdAt: number;
     id: string;
     name: string;
+    workspaceId: string | null;
   }>(
     database,
     `
-      SELECT id, name, color, created_at AS "createdAt"
+      SELECT id, name, color, created_at AS "createdAt", workspace_id AS "workspaceId"
       FROM tags
       WHERE id = $1
     `,
@@ -286,6 +347,16 @@ export async function updateTag(
 
   if (!existing) {
     throw new OrganizationMutationError("Etiqueta não encontrada.", 404);
+  }
+
+  if (
+    actorUserId &&
+    !(await canUserAccessWorkspace(actorUserId, existing.workspaceId, database))
+  ) {
+    throw new OrganizationMutationError(
+      "Você não tem permissão para editar etiquetas deste departamento.",
+      403,
+    );
   }
 
   const nextName = parsed.name ?? existing.name;
@@ -311,12 +382,32 @@ export async function updateTag(
 export async function deleteTag(
   id: string,
   database: DbExecutor = getDb(),
+  actorUserId?: string,
 ): Promise<void> {
-  const result = await database.query(`DELETE FROM tags WHERE id = $1`, [id]);
+  const existing = await queryOne<{
+    id: string;
+    workspaceId: string | null;
+  }>(
+    database,
+    `SELECT id, workspace_id AS "workspaceId" FROM tags WHERE id = $1`,
+    [id],
+  );
 
-  if ((result.rowCount ?? 0) === 0) {
+  if (!existing) {
     throw new OrganizationMutationError("Etiqueta não encontrada.", 404);
   }
+
+  if (
+    actorUserId &&
+    !(await canUserAccessWorkspace(actorUserId, existing.workspaceId, database))
+  ) {
+    throw new OrganizationMutationError(
+      "Você não tem permissão para excluir etiquetas deste departamento.",
+      403,
+    );
+  }
+
+  await database.query(`DELETE FROM tags WHERE id = $1`, [id]);
 }
 
 export async function listEnvelopeOrganizations(
@@ -430,14 +521,27 @@ export async function setEnvelopeOrganization(
   database: DbPool = getDb(),
 ): Promise<EnvelopeOrganization> {
   const parsed = updateEnvelopeOrganizationSchema.parse(input);
-  const envelope = await queryOne<{ id: string; userId: string }>(
+  const envelope = await queryOne<{
+    id: string;
+    userId: string;
+    workspaceId: string | null;
+  }>(
     database,
-    `SELECT id, user_id AS "userId" FROM envelopes WHERE id = $1`,
+    `SELECT id, user_id AS "userId", workspace_id AS "workspaceId" FROM envelopes WHERE id = $1`,
     [envelopeId],
   );
 
   if (!envelope) {
     throw new OrganizationMutationError("Envelope não encontrado.", 404);
+  }
+
+  if (
+    !(await canUserAccessWorkspace(userId, envelope.workspaceId, database))
+  ) {
+    throw new OrganizationMutationError(
+      "Você não tem permissão para acessar envelopes deste departamento.",
+      403,
+    );
   }
 
   if (envelope.userId !== userId) {

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { getDb } from "@/lib/db/connection";
 import { buildReportsCsv, getReportsDataForUser } from "@/lib/reports";
+import { resolveActiveWorkspaceFromRequest } from "@/lib/workspace-context";
 
 const noStore = { "cache-control": "private, no-store" };
 
@@ -20,10 +21,16 @@ export async function GET(request: Request) {
   const format = url.searchParams.get("format");
 
   try {
+    const database = getDb();
+    const { activeWorkspace } = await resolveActiveWorkspaceFromRequest(
+      session.user.id,
+      request,
+      database,
+    );
     const report = await getReportsDataForUser(
       session.user.id,
-      { from, to },
-      getDb(),
+      { from, to, workspaceId: activeWorkspace.id },
+      database,
     );
 
     if (format === "csv") {

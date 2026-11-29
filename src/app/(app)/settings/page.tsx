@@ -1,6 +1,7 @@
 import { OrganizationSettings } from "@/components/settings/organization-settings";
 import { SettingsShell } from "@/components/settings/settings-shell";
 import { UpdatesPanel } from "@/components/settings/updates-panel";
+import { WorkspacesPanel } from "@/components/settings/workspaces-panel";
 import { isAdminUser } from "@/lib/auth/admin";
 import { accountClosureBlock } from "@/lib/account";
 import { getAuthSession } from "@/lib/auth/server";
@@ -13,16 +14,23 @@ import {
 } from "@/lib/settings";
 import { userHasPassword, usesTwoFactor } from "@/lib/sign-in-security";
 import { getUpdateStatus } from "@/lib/software-update";
+import { isAnyWorkspaceAdmin } from "@/lib/workspaces";
 
 export default async function SettingsPage() {
   const session = await getAuthSession();
-  const [isAdmin, settings, closureBlockedReason, hasPassword] =
-    await Promise.all([
-      session ? isAdminUser(session.user.id) : false,
-      getSettings(),
-      session ? accountClosureBlock(session.user).catch(() => null) : null,
-      session ? userHasPassword(session.user.id) : false,
-    ]);
+  const [
+    isAdmin,
+    canManageWorkspaces,
+    settings,
+    closureBlockedReason,
+    hasPassword,
+  ] = await Promise.all([
+    session ? isAdminUser(session.user.id) : false,
+    session ? isAnyWorkspaceAdmin(session.user.id) : false,
+    getSettings(),
+    session ? accountClosureBlock(session.user).catch(() => null) : null,
+    session ? userHasPassword(session.user.id) : false,
+  ]);
   const sso = readSsoConfig();
 
   return (
@@ -40,6 +48,9 @@ export default async function SettingsPage() {
           ssoProviderName: sso?.name ?? null,
         }}
       />
+      {canManageWorkspaces ? (
+        <WorkspacesPanel isGlobalAdmin={isAdmin} />
+      ) : null}
       {isAdmin ? (
         <OrganizationSettings
           // Read fresh, not from the short-lived cache, so the form never

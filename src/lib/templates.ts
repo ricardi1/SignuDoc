@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { formatBrazilDateTimeFromUnix } from "./format-date.ts";
+import { canUserAccessWorkspace } from "./workspaces.ts";
 
 import {
   type DbExecutor,
@@ -99,6 +100,7 @@ type TemplateRow = {
   roles: unknown;
   sourcePdfFilename: string;
   sourcePdfKey: string;
+  workspaceId: string | null;
 };
 
 export type TemplateListItem = {
@@ -138,6 +140,7 @@ const TEMPLATE_COLUMNS = `
   fields,
   source_pdf_key AS "sourcePdfKey",
   source_pdf_filename AS "sourcePdfFilename",
+  workspace_id AS "workspaceId",
   created_at AS "createdAt"
 `;
 
@@ -190,27 +193,47 @@ async function getTemplateRow(
   userId: string,
   templateId: string,
   database: DbExecutor,
+  { skipWorkspaceCheck = false }: { skipWorkspaceCheck?: boolean } = {},
 ): Promise<TemplateRow | null> {
-  return queryOne<TemplateRow>(
+  const row = await queryOne<TemplateRow>(
     database,
     `SELECT ${TEMPLATE_COLUMNS} FROM templates WHERE id = $1 AND user_id = $2`,
     [templateId, userId],
   );
+
+  if (row && !skipWorkspaceCheck) {
+    if (!(await canUserAccessWorkspace(userId, row.workspaceId, database))) {
+      throw new TemplateError(
+        "Você não tem permissão para acessar modelos deste departamento.",
+        403,
+      );
+    }
+  }
+
+  return row;
 }
 
 export async function listTemplatesForUser(
   userId: string,
   database: DbExecutor = getDb(),
+  workspaceId?: string,
 ): Promise<TemplateListItem[]> {
   const rows = await queryMany<TemplateRow>(
     database,
-    `
-      SELECT ${TEMPLATE_COLUMNS}
-      FROM templates
-      WHERE user_id = $1
-      ORDER BY created_at DESC, id ASC
-    `,
-    [userId],
+    workspaceId
+      ? `
+          SELECT ${TEMPLATE_COLUMNS}
+          FROM templates
+          WHERE user_id = $1 AND workspace_id = $2
+          ORDER BY created_at DESC, id ASC
+        `
+      : `
+          SELECT ${TEMPLATE_COLUMNS}
+          FROM templates
+          WHERE user_id = $1
+          ORDER BY created_at DESC, id ASC
+        `,
+    workspaceId ? [userId, workspaceId] : [userId],
   );
 
   return rows.map((row) => ({
@@ -573,9 +596,14 @@ export async function saveEnvelopeAsTemplate(
             page_count,
             roles,
             fields,
+            workspace_id,
             created_at,
             updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10, $10)
+          ) VALUES (
+            $1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb,
+            (SELECT workspace_id FROM envelopes WHERE id = $11),
+            $10, $10
+          )
         `,
         [
           templateId,
@@ -588,6 +616,7 @@ export async function saveEnvelopeAsTemplate(
           JSON.stringify(roles),
           JSON.stringify(fields),
           now,
+          envelopeId,
         ],
       );
     }, database);
@@ -611,11 +640,14 @@ export async function createDraftFromTemplate(
   input: unknown,
   {
     database = getDb(),
+    skipWorkspaceCheck = false,
     storageService = createStorageService(),
-  }: TemplateOptions = {},
+  }: TemplateOptions & { skipWorkspaceCheck?: boolean } = {},
 ): Promise<DraftFromTemplate> {
   const parsedInput = useTemplateSchema.parse(input);
-  const template = await getTemplateRow(userId, templateId, database);
+  const template = await getTemplateRow(userId, templateId, database, {
+    skipWorkspaceCheck,
+  });
 
   if (!template) {
     throw new TemplateError("Modelo não encontrado.", 404);
@@ -662,6 +694,7 @@ export async function createDraftFromTemplate(
         filename: template.sourcePdfFilename,
       },
       title: parsedInput.title,
+      workspaceId: template.workspaceId,
     },
     { database, storageService },
   );
@@ -732,10 +765,13 @@ export async function deleteTemplate(
     storageService = createStorageService(),
   }: TemplateOptions = {},
 ): Promise<void> {
-  const template = await queryOne<{ sourcePdfKey: string }>(
+  const template = await queryOne<{
+    sourcePdfKey: string;
+    workspaceId: string | null;
+  }>(
     database,
     `
-      SELECT source_pdf_key AS "sourcePdfKey"
+      SELECT source_pdf_key AS "sourcePdfKey", workspace_id AS "workspaceId"
       FROM templates
       WHERE id = $1 AND user_id = $2
     `,
@@ -744,6 +780,13 @@ export async function deleteTemplate(
 
   if (!template) {
     throw new TemplateError("Modelo não encontrado.", 404);
+  }
+
+  if (!(await canUserAccessWorkspace(userId, template.workspaceId, database))) {
+    throw new TemplateError(
+      "Você não tem permissão para excluir modelos deste departamento.",
+      403,
+    );
   }
 
   // The document goes first and the template only once it is gone. If

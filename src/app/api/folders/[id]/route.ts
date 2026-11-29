@@ -26,7 +26,7 @@ export async function PATCH(request: Request, context: FolderRouteContext) {
   const body = (await request.json().catch(() => null)) as unknown;
 
   try {
-    const folder = await updateFolder(id, body, getDb());
+    const folder = await updateFolder(id, body, getDb(), sessionResult.user.id);
     return NextResponse.json({ folder }, { headers: noStore, status: 200 });
   } catch (error) {
     if (error instanceof ZodError) {
@@ -60,7 +60,7 @@ export async function DELETE(request: Request, context: FolderRouteContext) {
   const { id } = await context.params;
 
   try {
-    await deleteFolder(id, getDb());
+    await deleteFolder(id, getDb(), sessionResult.user.id);
     return NextResponse.json({ ok: true }, { headers: noStore, status: 200 });
   } catch (error) {
     if (error instanceof OrganizationMutationError) {

@@ -142,9 +142,11 @@ export async function getReportsDataForUser(
   {
     from = "",
     to = "",
+    workspaceId,
   }: {
     from?: string;
     to?: string;
+    workspaceId?: string;
   } = {},
   database: DbExecutor = getDb(),
 ): Promise<ReportsData> {
@@ -154,6 +156,11 @@ export async function getReportsDataForUser(
 
   const conditions: string[] = [];
   const params: unknown[] = [];
+
+  if (workspaceId) {
+    params.push(workspaceId);
+    conditions.push(`workspace_id = $${params.length}`);
+  }
 
   if (!isAdminScope) {
     params.push(userId);

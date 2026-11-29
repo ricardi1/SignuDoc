@@ -168,6 +168,7 @@ type CreateDraftEnvelopeInput = {
     filename: string;
   };
   title: string;
+  workspaceId?: string | null;
 };
 
 type SendDraftEnvelopeInput = {
@@ -742,9 +743,11 @@ export async function createDraftEnvelope(
             declined_at,
             voided_at,
             created_at,
-            updated_at
+            updated_at,
+            workspace_id
           ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+            COALESCE($18, (SELECT id FROM workspaces WHERE slug = 'geral' LIMIT 1))
           )
         `,
         [
@@ -765,6 +768,7 @@ export async function createDraftEnvelope(
           envelope.voidedAt,
           envelope.createdAt,
           envelope.updatedAt,
+          input.workspaceId ?? null,
         ],
       );
 
@@ -971,9 +975,11 @@ export async function copyEnvelopeToDraft(
             declined_at,
             voided_at,
             created_at,
-            updated_at
+            updated_at,
+            workspace_id
           ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+            (SELECT workspace_id FROM envelopes WHERE id = $18)
           )
         `,
         [
@@ -994,6 +1000,7 @@ export async function copyEnvelopeToDraft(
           copied.voidedAt,
           copied.createdAt,
           copied.updatedAt,
+          sourceEnvelopeId,
         ],
       );
 
@@ -2117,6 +2124,12 @@ async function listEnvelopes(
   const values: unknown[] = [viewerUserId];
   const clauses = [envelopeListScopeClause(scope)];
   let nextParamIndex = values.length + 1;
+
+  if (parsedFilters.workspaceId) {
+    clauses.push(`workspace_id = $${String(nextParamIndex)}`);
+    values.push(parsedFilters.workspaceId);
+    nextParamIndex += 1;
+  }
 
   if (parsedFilters.status) {
     clauses.push(`status = $${String(nextParamIndex)}`);

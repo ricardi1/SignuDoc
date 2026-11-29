@@ -8,6 +8,7 @@ import {
   listFolders,
   OrganizationMutationError,
 } from "@/lib/folders-tags";
+import { resolveActiveWorkspaceFromRequest } from "@/lib/workspace-context";
 
 const noStore = { "cache-control": "private, no-store" };
 
@@ -19,7 +20,13 @@ export async function GET(request: Request) {
   }
 
   try {
-    const folders = await listFolders(getDb());
+    const database = getDb();
+    const { activeWorkspace } = await resolveActiveWorkspaceFromRequest(
+      sessionResult.user.id,
+      request,
+      database,
+    );
+    const folders = await listFolders(database, activeWorkspace.id);
     return NextResponse.json({ folders }, { headers: noStore, status: 200 });
   } catch {
     return NextResponse.json(
@@ -39,7 +46,13 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as unknown;
 
   try {
-    const folder = await createFolder(body, getDb());
+    const database = getDb();
+    const { activeWorkspace } = await resolveActiveWorkspaceFromRequest(
+      sessionResult.user.id,
+      request,
+      database,
+    );
+    const folder = await createFolder(body, database, activeWorkspace.id);
     return NextResponse.json({ folder }, { headers: noStore, status: 201 });
   } catch (error) {
     if (error instanceof ZodError) {

@@ -4,6 +4,7 @@ import { ReportsShell } from "@/components/reports/reports-shell";
 import { getAuthSession } from "@/lib/auth/server";
 import { getDb } from "@/lib/db/connection";
 import { getReportsDataForUser, type ReportsData } from "@/lib/reports";
+import { resolveActiveWorkspaceFromCookies } from "@/lib/workspace-context";
 
 export const metadata: Metadata = {
   title: "Relatórios",
@@ -28,10 +29,15 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
 
   try {
     if (session) {
+      const database = getDb();
+      const { activeWorkspace } = await resolveActiveWorkspaceFromCookies(
+        session.user.id,
+        database,
+      );
       data = await getReportsDataForUser(
         session.user.id,
-        { from, to },
-        getDb(),
+        { from, to, workspaceId: activeWorkspace.id },
+        database,
       );
       initialState = "default";
     }

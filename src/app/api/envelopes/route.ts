@@ -27,6 +27,7 @@ import {
 } from "@/lib/services/storage";
 import { isPendingUploadKey } from "@/lib/services/storage-keys";
 import { MAX_REQUEST_BODY_BYTES } from "@/lib/types/domain";
+import { resolveActiveWorkspaceFromRequest } from "@/lib/workspace-context";
 
 export async function POST(request: Request) {
   const sessionResult = await requireVerifiedSenderSession(request);
@@ -61,14 +62,21 @@ export async function POST(request: Request) {
   }
 
   try {
+    const database = getDb();
+    const { activeWorkspace } = await resolveActiveWorkspaceFromRequest(
+      session.user.id,
+      request,
+      database,
+    );
     const result = await createDraftEnvelope(
       session.user.id,
       {
         sourcePdf: await draftRequest.readSourcePdf(),
         title: draftRequest.title,
+        workspaceId: activeWorkspace.id,
       },
       {
-        database: getDb(),
+        database,
       },
     );
 

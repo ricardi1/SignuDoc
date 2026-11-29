@@ -107,6 +107,7 @@ export const manualNudgeResponseSchema = z.object({
 export const envelopeListFiltersSchema = z.object({
   status: envelopeStatusSchema.optional(),
   search: optionalTrimmedString(160),
+  workspaceId: optionalTrimmedString(160),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(20),
 });
