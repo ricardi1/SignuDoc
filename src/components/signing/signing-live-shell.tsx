@@ -498,11 +498,14 @@ function describeProviderProblem(
 
 export function SigningLiveShell({
   embedOrigin = null,
+  onComplete,
   record,
   signatureProblem = null,
 }: {
   /** The site framing an embedded signing page, told when it is done. */
   embedOrigin?: string | null;
+  /** Optional callback for In-Person mode instead of navigating to /done. */
+  onComplete?: () => void;
   record: SigningPayload;
   signatureProblem?: ProviderSignatureProblem | null;
 }) {
@@ -915,6 +918,11 @@ export function SigningLiveShell({
       }
 
       leavingOnPurposeRef.current = true;
+      if (onComplete) {
+        onComplete();
+        return;
+      }
+
       window.location.assign(payload?.redirectPath ?? fallbackRedirectPath);
     } catch {
       setSubmitError(defaultSubmitErrorMessage);

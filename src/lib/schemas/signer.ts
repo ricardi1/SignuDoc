@@ -229,6 +229,8 @@ export const signerRecordSchema = draftSignerSchema.extend({
     .enum(["granted", "denied", "unavailable", "skipped"])
     .nullable()
     .optional(),
+  signedInPerson: z.boolean().optional(),
+  inPersonHostId: z.string().nullable().optional(),
   createdAt: unixTimestampSchema,
   updatedAt: unixTimestampSchema,
 });

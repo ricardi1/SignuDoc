@@ -217,6 +217,8 @@ type SigningSignerRow = {
   geoLng?: number | null;
   geoAccuracy?: number | null;
   geoStatus?: "granted" | "denied" | "unavailable" | "skipped" | null;
+  signedInPerson?: boolean;
+  inPersonHostId?: string | null;
   userId: string | null;
   turnStartedAt: number | null;
   updatedAt: number;
@@ -674,6 +676,8 @@ async function listSignerRows(
         geo_lng AS "geoLng",
         geo_accuracy AS "geoAccuracy",
         geo_status AS "geoStatus",
+        signed_in_person AS "signedInPerson",
+        in_person_host_id AS "inPersonHostId",
         user_id AS "userId",
         created_at AS "createdAt",
         updated_at AS "updatedAt"
@@ -1090,6 +1094,7 @@ function buildSignedAuditEvent(input: {
   embedded?: { apiKeyName: string | null; origin: string | null } | null;
   envelopeId: string;
   geolocation?: GeolocationSubmission | null;
+  inPerson?: { hostEmail: string; hostName: string } | null;
   part11?: Part11SignatureRecord | null;
   providerSignature?: ProviderSignatureEvidence | null;
   signatureMethods: readonly string[];
@@ -1121,6 +1126,7 @@ function buildSignedAuditEvent(input: {
       signatureMethods: [...input.signatureMethods],
       timezoneOffsetMinutes: input.timezoneOffsetMinutes,
       ...(input.geolocation ? { geolocation: input.geolocation } : {}),
+      ...(input.inPerson ? { inPerson: input.inPerson } : {}),
       ...(input.embedded ? { embedded: input.embedded } : {}),
       ...(input.part11 ? { part11: input.part11 } : {}),
       ...(input.providerSignature
@@ -3285,11 +3291,27 @@ async function submitSigningOnce(
       });
     }
 
+    let inPersonEvidence: { hostEmail: string; hostName: string } | null = null;
+    if (context.signer.signedInPerson && context.signer.inPersonHostId) {
+      const host = await queryOne<{ email: string; name: string | null }>(
+        database,
+        `SELECT email, name FROM public."user" WHERE id = $1`,
+        [context.signer.inPersonHostId],
+      );
+      if (host) {
+        inPersonEvidence = {
+          hostEmail: host.email,
+          hostName: host.name?.trim() || host.email,
+        };
+      }
+    }
+
     const signedAuditEvent = buildSignedAuditEvent({
       authMethods: signerChecks.passed,
       embedded,
       envelopeId: context.envelope.id,
       geolocation: parsedInput.geolocation ?? null,
+      inPerson: inPersonEvidence,
       part11: part11Signature,
       providerSignature: providerSignature?.evidence ?? null,
       signatureMethods: [

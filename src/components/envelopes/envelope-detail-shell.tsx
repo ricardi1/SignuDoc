@@ -1014,6 +1014,46 @@ export function EnvelopeDetailShell({
                               {signer.statusDateLabel}
                             </p>
                           ) : null}
+                          {(isOwnEnvelope || canDeleteFinished) &&
+                          activeRecord.status === "sent" &&
+                          (signer.status === "waiting" ||
+                            signer.status === "pending") ? (
+                            <button
+                              className="btn-quiet inline-flex items-center gap-1.5 text-xs"
+                              onClick={async () => {
+                                setActionError(null);
+                                try {
+                                  const response = await fetch(
+                                    `/api/envelopes/${encodeURIComponent(envelopeId)}/signers/${encodeURIComponent(signer.id)}/in-person`,
+                                    { method: "POST" },
+                                  );
+                                  const payload = (await response
+                                    .json()
+                                    .catch(() => null)) as {
+                                    error?: string;
+                                    redirectUrl?: string;
+                                  } | null;
+
+                                  if (!response.ok || !payload?.redirectUrl) {
+                                    setActionError(
+                                      payload?.error ??
+                                        "Não foi possível iniciar a assinatura presencial.",
+                                    );
+                                    return;
+                                  }
+
+                                  window.location.assign(payload.redirectUrl);
+                                } catch {
+                                  setActionError(
+                                    "Não foi possível iniciar a assinatura presencial.",
+                                  );
+                                }
+                              }}
+                              type="button"
+                            >
+                              Assinar Presencialmente
+                            </button>
+                          ) : null}
                           {isOwnEnvelope &&
                           activeRecord.status === "sent" &&
                           !record.part11 &&

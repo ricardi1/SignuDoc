@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { PublicLinkDialog } from "@/components/templates/public-link-dialog";
 import type { TemplateListItem } from "@/lib/templates";
 
 type TemplatesShellProps = {
@@ -32,6 +33,8 @@ export function TemplatesShell({
   const [pendingDelete, setPendingDelete] = useState<TemplateListItem | null>(
     null,
   );
+  const [publicLinkTemplate, setPublicLinkTemplate] =
+    useState<TemplateListItem | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -154,6 +157,13 @@ export function TemplatesShell({
                   >
                     Excluir
                   </button>
+                  <button
+                    className="btn-quiet min-h-11 px-4"
+                    onClick={() => setPublicLinkTemplate(template)}
+                    type="button"
+                  >
+                    Link Público
+                  </button>
                   <ShellButton
                     className="min-h-11"
                     href={`/templates/${template.id}/send-many`}
@@ -173,6 +183,17 @@ export function TemplatesShell({
           </ul>
         </section>
       )}
+
+      {publicLinkTemplate ? (
+        <PublicLinkDialog
+          onOpenChange={(open) => {
+            if (!open) setPublicLinkTemplate(null);
+          }}
+          open
+          templateId={publicLinkTemplate.id}
+          templateName={publicLinkTemplate.name}
+        />
+      ) : null}
 
       {pendingDelete ? (
         <Dialog

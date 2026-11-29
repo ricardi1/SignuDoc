@@ -2223,6 +2223,26 @@ function describeSignerEvidence(
 
   details.push(...describeProviderSignatureEvidence(signed, redacted));
 
+  const inPersonMeta =
+    signed?.metadata?.inPerson &&
+    typeof signed.metadata.inPerson === "object"
+      ? (signed.metadata.inPerson as {
+          hostEmail?: string;
+          hostName?: string;
+        })
+      : null;
+
+  if (inPersonMeta) {
+    const hostDisplay = redacted
+      ? (inPersonMeta.hostName ?? "Operador")
+      : inPersonMeta.hostName && inPersonMeta.hostEmail
+        ? `${inPersonMeta.hostName} <${inPersonMeta.hostEmail}>`
+        : (inPersonMeta.hostName ?? inPersonMeta.hostEmail ?? "Operador");
+    details.push(
+      `Modalidade: Assinatura Presencial (operador responsável: ${hostDisplay})`,
+    );
+  }
+
   if (!redacted && signed?.ipAddress) {
     details.push(
       `${approver ? "Aprovado" : "Assinado"} do IP ${signed.ipAddress}`,
