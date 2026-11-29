@@ -4,6 +4,7 @@ import { PlusIcon } from "lucide-react";
 import { useState, type ChangeEvent } from "react";
 
 import type { DashboardEnvelopeListItem } from "@/lib/envelopes";
+import type { FolderRecord, TagRecord } from "@/lib/folders-tags";
 import {
   DashboardDocumentsHeader,
   DashboardDocumentsPanel,
@@ -14,14 +15,17 @@ import {
   type DashboardShellState,
   type DashboardView,
 } from "@/components/dashboard/dashboard-documents-surface";
+import { ManageOrganizationDialog } from "@/components/organization/manage-organization-dialog";
 import { DocumentThumbnail } from "@/components/shared/document-thumbnail";
 import { ShellButton } from "@/components/shared/form-shell";
 
 type DashboardShellProps = {
   envelopes?: readonly DashboardEnvelopeListItem[];
+  initialFolders?: readonly FolderRecord[];
   /** The search the page was loaded with, run on the server. */
   initialSearch?: string;
   initialState?: DashboardShellState;
+  initialTags?: readonly TagRecord[];
   pagination?: DashboardPagination;
   /** Whose envelopes are listed, when there is a choice. */
   view?: DashboardView;
@@ -31,14 +35,21 @@ type DashboardShellProps = {
 
 export function DashboardShell({
   envelopes: providedEnvelopes,
+  initialFolders = [],
   initialSearch = "",
   initialState = "default",
+  initialTags = [],
   pagination,
   view,
   views,
 }: DashboardShellProps) {
   const [searchValue, setSearchValue] = useState(initialSearch);
   const [selectedFilter, setSelectedFilter] = useState<DashboardFilter>("All");
+  const [folders, setFolders] = useState<FolderRecord[]>([...initialFolders]);
+  const [tags, setTags] = useState<TagRecord[]>([...initialTags]);
+  const [selectedFolderId, setSelectedFolderId] = useState<string>("");
+  const [selectedTagId, setSelectedTagId] = useState<string>("");
+  const [manageOpen, setManageOpen] = useState(false);
 
   const envelopes =
     initialState === "empty"
@@ -50,16 +61,34 @@ export function DashboardShell({
       selectedFilter === "All"
         ? true
         : envelope.status === dashboardStatusFilterMap[selectedFilter];
+    const matchesFolder =
+      selectedFolderId === ""
+        ? true
+        : selectedFolderId === "__none__"
+          ? !envelope.folder
+          : envelope.folder?.id === selectedFolderId;
+    const matchesTag =
+      selectedTagId === ""
+        ? true
+        : selectedTagId === "__none__"
+          ? (envelope.tags?.length ?? 0) === 0
+          : (envelope.tags?.some((tag) => tag.id === selectedTagId) ?? false);
     const matchesSearch =
       normalizedSearchValue.length === 0 ||
       envelope.title.toLowerCase().includes(normalizedSearchValue) ||
       (envelope.senderLabel?.toLowerCase().includes(normalizedSearchValue) ??
         false) ||
+      (envelope.folder?.name.toLowerCase().includes(normalizedSearchValue) ??
+        false) ||
+      (envelope.tags?.some((tag) =>
+        tag.name.toLowerCase().includes(normalizedSearchValue),
+      ) ??
+        false) ||
       envelope.searchableEmails.some((email) =>
         email.toLowerCase().includes(normalizedSearchValue),
       );
 
-    return matchesFilter && matchesSearch;
+    return matchesFilter && matchesFolder && matchesTag && matchesSearch;
   });
   const isError = initialState === "error";
 
@@ -80,6 +109,8 @@ export function DashboardShell({
 
     setSearchValue("");
     setSelectedFilter("All");
+    setSelectedFolderId("");
+    setSelectedTagId("");
   }
 
   function handleRetry() {
@@ -100,17 +131,33 @@ export function DashboardShell({
         <DashboardDocumentsPanel
           envelopes={envelopes}
           filteredEnvelopes={filteredEnvelopes}
+          folders={folders}
           isError={isError}
           onFilterChange={handleFilterChange}
+          onFolderFilterChange={setSelectedFolderId}
+          onManageOrganization={() => setManageOpen(true)}
           onReset={handleResetFilters}
           onRetry={handleRetry}
           onSearchChange={handleSearchChange}
+          onTagFilterChange={setSelectedTagId}
           pagination={pagination}
           searchValue={searchValue}
-          view={view}
           selectedFilter={selectedFilter}
+          selectedFolderId={selectedFolderId}
+          selectedTagId={selectedTagId}
+          tags={tags}
+          view={view}
         />
       )}
+
+      <ManageOrganizationDialog
+        folders={folders}
+        onFoldersChange={setFolders}
+        onOpenChange={setManageOpen}
+        onTagsChange={setTags}
+        open={manageOpen}
+        tags={tags}
+      />
     </div>
   );
 }

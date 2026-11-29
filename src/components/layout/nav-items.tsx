@@ -8,6 +8,7 @@ export type ShellNavItem = {
 export const primaryNavItems: ShellNavItem[] = [
   { href: "/dashboard", label: "Documentos" },
   { href: "/templates", label: "Modelos" },
+  { href: "/reports", label: "Relatórios" },
   { href: "/envelopes/new", label: "Novo envelope" },
   { href: "/settings", label: "Configurações" },
 ];

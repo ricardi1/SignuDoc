@@ -12,6 +12,12 @@ import {
   listTeamEnvelopesForUser,
   type DashboardEnvelopePage,
 } from "@/lib/envelopes";
+import {
+  listFolders,
+  listTags,
+  type FolderRecord,
+  type TagRecord,
+} from "@/lib/folders-tags";
 import { listTeamsForUser } from "@/lib/teams";
 
 /** Envelopes on one page of the dashboard. */
@@ -72,14 +78,20 @@ export default async function DashboardPage({
   // on a team, and every sent one for an administrator.
   let views: DashboardView[] = ["mine"];
   let view: DashboardView = "mine";
+  let folders: FolderRecord[] = [];
+  let tags: TagRecord[] = [];
 
   try {
     if (session) {
-      const [isAdmin, teams] = await Promise.all([
+      const [isAdmin, teams, loadedFolders, loadedTags] = await Promise.all([
         isAdminUser(session.user.id, database),
         listTeamsForUser(session.user.id, database),
+        listFolders(database),
+        listTags(database),
       ]);
 
+      folders = loadedFolders;
+      tags = loadedTags;
       views = [
         "mine",
         ...(teams.length > 0 ? (["team"] as const) : []),
@@ -116,8 +128,10 @@ export default async function DashboardPage({
       // A new search or view starts the shell afresh, with its own search box.
       key={`${view}:${search}`}
       envelopes={result?.envelopes}
+      initialFolders={folders}
       initialSearch={search}
       initialState={initialState}
+      initialTags={tags}
       pagination={{
         newerHref:
           page > 1

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { DocumentThumbnail } from "@/components/shared/document-thumbnail";
+import { EnvelopeOrganizationPicker } from "@/components/organization/envelope-organization-picker";
 import { ShellButton } from "@/components/shared/form-shell";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusPanel } from "@/components/shared/status-panel";
@@ -501,6 +502,10 @@ export function ReviewShell({
               </div>
             ) : null}
           </article>
+        </div>
+
+        <div className="mt-5">
+          <EnvelopeOrganizationPicker envelopeId={envelopeId} />
         </div>
 
         {disabledReason ? (

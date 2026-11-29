@@ -2,6 +2,11 @@ import { randomUUID } from "node:crypto";
 
 import { type Branding } from "./branding.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
+import {
+  listEnvelopeOrganizations,
+  type FolderRecord,
+  type TagRecord,
+} from "./folders-tags.ts";
 import { formatBrazilDateTimeFromUnix } from "./format-date.ts";
 import {
   type DbExecutor,
@@ -355,6 +360,7 @@ export type DashboardEnvelopeListItem = {
   createdAtLabel: string;
   /** Out for signature and past its deadline. */
   expired?: boolean;
+  folder?: FolderRecord | null;
   id: string;
   searchableEmails: readonly string[];
   /** Who sent it, in a team's list or in an administrator's of all. */
@@ -362,6 +368,7 @@ export type DashboardEnvelopeListItem = {
   status: EnvelopeRecord["status"];
   /** What the status pill says: the status, or how far signing has got. */
   statusLabel: string;
+  tags?: readonly TagRecord[];
   title: string;
 };
 
@@ -495,6 +502,7 @@ export type EnvelopeDetailData = {
   /** Days between automatic reminders while it is out. Null when off. */
   reminderIntervalDays: number | null;
   envelopeId: string;
+  folder?: FolderRecord | null;
   manualReminder: EnvelopeDetailManualReminderState | null;
   /** Sent in Part 11 mode: a void needs a reason. */
   part11: boolean;
@@ -505,6 +513,7 @@ export type EnvelopeDetailData = {
   signatureTypeLabel: string | null;
   signers: readonly EnvelopeDetailSignerView[];
   status: EnvelopeRecord["status"];
+  tags?: readonly TagRecord[];
   timeline: readonly EnvelopeDetailTimelineItem[];
   title: string;
 };
@@ -2157,12 +2166,17 @@ async function listEnvelopes(
   const hasMore = rows.length > parsedFilters.limit;
   const envelopes = rows.slice(0, parsedFilters.limit).map(mapEnvelopeRow);
   const envelopeIds = envelopes.map((envelope) => envelope.id);
-  const [signersByEnvelope, fieldsByEnvelope, copyRecipientsByEnvelope] =
-    await Promise.all([
-      listSignersForEnvelopeIds(envelopeIds, database),
-      listFieldsForEnvelopeIds(envelopeIds, database),
-      listCopyRecipientsForEnvelopeIds(envelopeIds, database),
-    ]);
+  const [
+    signersByEnvelope,
+    fieldsByEnvelope,
+    copyRecipientsByEnvelope,
+    organizationsByEnvelope,
+  ] = await Promise.all([
+    listSignersForEnvelopeIds(envelopeIds, database),
+    listFieldsForEnvelopeIds(envelopeIds, database),
+    listCopyRecipientsForEnvelopeIds(envelopeIds, database),
+    listEnvelopeOrganizations(envelopeIds, database),
+  ]);
   const sendersById = showsSenders
     ? await listSendersById(
         envelopes.map((envelope) => envelope.userId),
@@ -2174,6 +2188,10 @@ async function listEnvelopes(
     const signers = signersByEnvelope.get(envelope.id) ?? [];
     const fields = fieldsByEnvelope.get(envelope.id) ?? [];
     const sender = sendersById?.get(envelope.userId);
+    const organization = organizationsByEnvelope.get(envelope.id) ?? {
+      folder: null,
+      tags: [],
+    };
 
     return {
       ...(sendersById
@@ -2189,6 +2207,7 @@ async function listEnvelopes(
       contextLine: buildDashboardContextLine(envelope, signers, fields),
       createdAtLabel: formatShortDate(envelope.createdAt),
       expired: isEnvelopeExpired(envelope, Math.floor(Date.now() / 1000)),
+      folder: organization.folder,
       id: envelope.id,
       // The search on the server matches copy recipients too.
       searchableEmails: [
@@ -2199,6 +2218,7 @@ async function listEnvelopes(
       ].map((recipient) => recipient.email),
       status: envelope.status,
       statusLabel: buildDashboardStatusLabel(envelope, signers),
+      tags: organization.tags,
       title: envelope.title,
     };
   });
@@ -2238,13 +2258,23 @@ export async function getEnvelopeDetailDataForUser(
     return null;
   }
 
-  const [signersByEnvelope, fieldsByEnvelope, auditEvents, copyRecipients] =
-    await Promise.all([
-      listSignersForEnvelopeIds([envelopeId], database),
-      listFieldsForEnvelopeIds([envelopeId], database),
-      listAuditEventsForEnvelope(envelopeId, database),
-      listCopyRecipientsForEnvelopeId(envelopeId, database),
-    ]);
+  const [
+    signersByEnvelope,
+    fieldsByEnvelope,
+    auditEvents,
+    copyRecipients,
+    organizationsByEnvelope,
+  ] = await Promise.all([
+    listSignersForEnvelopeIds([envelopeId], database),
+    listFieldsForEnvelopeIds([envelopeId], database),
+    listAuditEventsForEnvelope(envelopeId, database),
+    listCopyRecipientsForEnvelopeId(envelopeId, database),
+    listEnvelopeOrganizations([envelopeId], database),
+  ]);
+  const organization = organizationsByEnvelope.get(envelopeId) ?? {
+    folder: null,
+    tags: [],
+  };
   const signers = signersByEnvelope.get(envelopeId) ?? [];
   const fields = fieldsByEnvelope.get(envelopeId) ?? [];
   const fieldCountsBySigner = new Map(
@@ -2359,6 +2389,7 @@ export async function getEnvelopeDetailDataForUser(
         : null,
     delivery: envelope.delivery ?? "email",
     envelopeId,
+    folder: organization.folder,
     reminderIntervalDays:
       envelope.status === "sent" && envelope.delivery !== "embedded"
         ? (envelope.reminderIntervalDays ?? null)
@@ -2368,6 +2399,7 @@ export async function getEnvelopeDetailDataForUser(
     signatureTypeLabel: describeSignatureType(envelope),
     signers: signerViews,
     status: envelope.status,
+    tags: organization.tags,
     timeline,
     title: envelope.title,
   };

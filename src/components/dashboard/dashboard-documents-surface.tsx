@@ -1,9 +1,11 @@
-import { PlusIcon, SearchIcon } from "lucide-react";
+import { FolderIcon, PlusIcon, SearchIcon, TagIcon } from "lucide-react";
 import Link from "next/link";
 import type { ChangeEventHandler, ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 import type { DashboardEnvelopeListItem } from "@/lib/envelopes";
+import type { FolderRecord, TagRecord } from "@/lib/folders-tags";
+import { EnvelopeOrganizationBadges } from "@/components/organization/envelope-organization-picker";
 import {
   DocumentThumbnail,
   SampleDocumentPage,
@@ -107,15 +109,22 @@ type DashboardDocumentsHeaderProps = {
 type DashboardDocumentsPanelProps = {
   envelopes: readonly DashboardEnvelopeListItem[];
   filteredEnvelopes: readonly DashboardEnvelopeListItem[];
+  folders?: readonly FolderRecord[];
   interactive?: boolean;
   isError?: boolean;
   onFilterChange?: (filter: DashboardFilter) => void;
+  onFolderFilterChange?: (folderId: string) => void;
+  onManageOrganization?: () => void;
   onReset?: () => void;
   onRetry?: () => void;
   onSearchChange?: ChangeEventHandler<HTMLInputElement>;
+  onTagFilterChange?: (tagId: string) => void;
   pagination?: DashboardPagination;
   searchValue: string;
   selectedFilter: DashboardFilter;
+  selectedFolderId?: string;
+  selectedTagId?: string;
+  tags?: readonly TagRecord[];
   view?: DashboardView;
 };
 
@@ -197,15 +206,22 @@ export function DashboardDocumentsHeader({
 export function DashboardDocumentsPanel({
   envelopes,
   filteredEnvelopes,
+  folders = [],
   interactive = true,
   isError = false,
   onFilterChange,
+  onFolderFilterChange,
+  onManageOrganization,
   onReset,
   onRetry,
   onSearchChange,
+  onTagFilterChange,
   pagination,
   searchValue,
   selectedFilter,
+  selectedFolderId = "",
+  selectedTagId = "",
+  tags = [],
   view,
 }: DashboardDocumentsPanelProps) {
   const hasSeededEnvelopes = envelopes.length > 0;
@@ -269,6 +285,58 @@ export function DashboardDocumentsPanel({
           </label>
         </SearchForm>
       </div>
+
+      {interactive ? (
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-(--secondary)">
+            <FolderIcon aria-hidden="true" className="size-3.5 text-(--tertiary)" />
+            <span className="sr-only">Filtrar por pasta</span>
+            <select
+              aria-label="Filtrar por pasta"
+              className="bg-transparent text-sm font-medium text-(--fg) outline-none"
+              onChange={(event) => onFolderFilterChange?.(event.target.value)}
+              value={selectedFolderId}
+            >
+              <option value="">Todas as pastas</option>
+              <option value="__none__">Sem pasta</option>
+              {folders.map((folder) => (
+                <option key={folder.id} value={folder.id}>
+                  {folder.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-(--secondary)">
+            <TagIcon aria-hidden="true" className="size-3.5 text-(--tertiary)" />
+            <span className="sr-only">Filtrar por etiqueta</span>
+            <select
+              aria-label="Filtrar por etiqueta"
+              className="bg-transparent text-sm font-medium text-(--fg) outline-none"
+              onChange={(event) => onTagFilterChange?.(event.target.value)}
+              value={selectedTagId}
+            >
+              <option value="">Todas as etiquetas</option>
+              <option value="__none__">Sem etiqueta</option>
+              {tags.map((tag) => (
+                <option key={tag.id} value={tag.id}>
+                  {tag.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {onManageOrganization ? (
+            <button
+              className="btn-quiet text-xs"
+              onClick={onManageOrganization}
+              type="button"
+            >
+              Gerenciar pastas e etiquetas
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {isError ? (
         <ErrorBanner interactive={interactive} onRetry={onRetry} />
@@ -402,6 +470,11 @@ function EnvelopeCard({
           {envelope.contextLine}
         </span>
       </span>
+
+      <EnvelopeOrganizationBadges
+        folder={envelope.folder}
+        tags={envelope.tags}
+      />
 
       <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-1 pb-0.5">
         <span

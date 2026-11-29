@@ -43,6 +43,7 @@ import {
   ENVELOPE_DEADLINE_DAY_OPTIONS,
   ENVELOPE_REMINDER_DAY_OPTIONS,
 } from "@/lib/types/domain";
+import { EnvelopeOrganizationPicker } from "@/components/organization/envelope-organization-picker";
 import { formatTaxIdLabel } from "@/lib/tax-id";
 import { getSignerPalette } from "./signer-palette";
 
@@ -903,6 +904,16 @@ export function EnvelopeDetailShell({
             >
               Salvar como modelo
             </button>
+          </div>
+        ) : null}
+
+        {isOwnEnvelope || canDeleteFinished ? (
+          <div className="mt-4">
+            <EnvelopeOrganizationPicker
+              envelopeId={envelopeId}
+              initialFolder={record.folder}
+              initialTags={record.tags}
+            />
           </div>
         ) : null}
 
