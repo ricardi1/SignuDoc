@@ -151,3 +151,23 @@ export async function sendWhatsAppEnvelopeCompleted(
 
   return sendWhatsAppText({ number: input.phone, text: lines.join("\n\n") }, env);
 }
+
+export async function sendWhatsAppOtpCode(
+  input: {
+    code: string;
+    envelopeTitle: string;
+    expiresMinutes?: number;
+    phone: string | null | undefined;
+    signerName: string;
+  },
+  env: EnvSource = process.env,
+): Promise<WhatsAppSendResult> {
+  const minutes = input.expiresMinutes ?? 10;
+  const text = [
+    `Olá, ${input.signerName}!`,
+    `Seu código de verificação para assinar "${input.envelopeTitle}" é: *${input.code}*`,
+    `Este código expira em ${minutes} minutos. Não compartilhe com terceiros.`,
+  ].join("\n\n");
+
+  return sendWhatsAppText({ number: input.phone, text }, env);
+}

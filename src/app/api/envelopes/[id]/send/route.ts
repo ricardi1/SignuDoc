@@ -24,6 +24,8 @@ type EnvelopeSendRouteContext = {
 type SendEnvelopeRequest = {
   expiresInDays?: unknown;
   reminderIntervalDays?: unknown;
+  requestGeolocation?: unknown;
+  requireWhatsappOtp?: unknown;
   signatureLevel?: unknown;
   permittedUseConfirmed?: boolean;
 };
@@ -72,6 +74,8 @@ export async function POST(
   const options = sendEnvelopeOptionsSchema.safeParse({
     expiresInDays: body.expiresInDays ?? undefined,
     reminderIntervalDays: body.reminderIntervalDays ?? undefined,
+    requestGeolocation: body.requestGeolocation ?? undefined,
+    requireWhatsappOtp: body.requireWhatsappOtp ?? undefined,
     signatureLevel: body.signatureLevel ?? undefined,
   });
 
@@ -92,6 +96,8 @@ export async function POST(
       {
         expiresInDays: options.data.expiresInDays,
         reminderIntervalDays: options.data.reminderIntervalDays,
+        requestGeolocation: options.data.requestGeolocation,
+        requireWhatsappOtp: options.data.requireWhatsappOtp,
         signatureLevel: options.data.signatureLevel,
         ipAddress,
         senderEmail: session.user.email,

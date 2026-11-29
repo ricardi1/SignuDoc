@@ -202,6 +202,13 @@ export const signerRecordSchema = draftSignerSchema.extend({
   signedAt: unixTimestampSchema.nullable().optional(),
   declinedAt: unixTimestampSchema.nullable().optional(),
   declineReason: optionalTrimmedString(1000).nullable().optional(),
+  geoLat: z.number().nullable().optional(),
+  geoLng: z.number().nullable().optional(),
+  geoAccuracy: z.number().nullable().optional(),
+  geoStatus: z
+    .enum(["granted", "denied", "unavailable", "skipped"])
+    .nullable()
+    .optional(),
   createdAt: unixTimestampSchema,
   updatedAt: unixTimestampSchema,
 });

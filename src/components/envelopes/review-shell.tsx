@@ -103,6 +103,8 @@ export function ReviewShell({
   );
   const [signatureLevel, setSignatureLevel] =
     useState<SignatureLevel>("simple");
+  const [requireWhatsappOtp, setRequireWhatsappOtp] = useState(false);
+  const [requestGeolocation, setRequestGeolocation] = useState(false);
   const [isConfirmationOpen, setIsConfirmationOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [sendPhase, setSendPhase] = useState<SendPhase>("idle");
@@ -152,6 +154,8 @@ export function ReviewShell({
           expiresInDays: deadlineDays,
           permittedUseConfirmed: true,
           reminderIntervalDays: reminderDays,
+          requestGeolocation,
+          requireWhatsappOtp,
           ...(record?.signingProvider ? { signatureLevel } : {}),
         }),
         headers: {
@@ -501,6 +505,51 @@ export function ReviewShell({
                 ) : null}
               </div>
             ) : null}
+            <div className="well mt-4 space-y-3 p-4">
+              <p className="text-[0.8125rem] font-semibold text-(--secondary)">
+                Segurança e evidências adicionais
+              </p>
+              <label className="flex items-start gap-2.5 text-sm text-(--fg)">
+                <input
+                  checked={requireWhatsappOtp}
+                  className="mt-0.5 size-4 shrink-0 cursor-pointer accent-(--accent)"
+                  disabled={sendPhase === "sending" || Boolean(notice)}
+                  onChange={(event) =>
+                    setRequireWhatsappOtp(event.target.checked)
+                  }
+                  type="checkbox"
+                />
+                <span>
+                  <span className="font-semibold">
+                    Exigir código OTP via WhatsApp
+                  </span>
+                  <span className="block text-xs text-(--secondary)">
+                    Envia um código numérico de 6 dígitos pelo WhatsApp (válido
+                    por 10 min) para signatários com número cadastrado.
+                  </span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2.5 text-sm text-(--fg)">
+                <input
+                  checked={requestGeolocation}
+                  className="mt-0.5 size-4 shrink-0 cursor-pointer accent-(--accent)"
+                  disabled={sendPhase === "sending" || Boolean(notice)}
+                  onChange={(event) =>
+                    setRequestGeolocation(event.target.checked)
+                  }
+                  type="checkbox"
+                />
+                <span>
+                  <span className="font-semibold">
+                    Solicitar geolocalização opcional (GPS)
+                  </span>
+                  <span className="block text-xs text-(--secondary)">
+                    Pede permissão opcional de localização na assinatura para
+                    registrar latitude, longitude e precisão no certificado.
+                  </span>
+                </span>
+              </label>
+            </div>
           </article>
         </div>
 

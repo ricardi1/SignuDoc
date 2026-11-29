@@ -6,6 +6,7 @@ import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
 import { formatBrazilDateFromUnix } from "./format-date.ts";
 import {
   sendWhatsAppEnvelopeCompleted,
+  sendWhatsAppOtpCode,
   sendWhatsAppSigningInvitation,
 } from "./whatsapp.ts";
 import {
@@ -41,6 +42,7 @@ import {
   signingDeclineResponseSchema,
   type SigningVerificationState,
   type SigningDeclineResponse,
+  type GeolocationSubmission,
   type SigningPayload,
   signingSubmitResponseSchema,
   type SigningSubmitResponse,
@@ -120,15 +122,21 @@ import {
 import {
   checkAccessCode,
   checkEmailCode,
+  checkWhatsappOtp,
   EMAIL_CODE_MAX_ATTEMPTS,
   EMAIL_CODE_RESEND_SECONDS,
   EMAIL_CODE_TTL_SECONDS,
   getSignerCheckState,
   issueEmailCode,
+  issueWhatsappOtp,
   maskEmailAddress,
+  maskPhoneNumber,
   requiredSignerChecks,
   type SignerCheckMethod,
   type SignerCheckState,
+  WHATSAPP_OTP_MAX_ATTEMPTS,
+  WHATSAPP_OTP_RESEND_SECONDS,
+  WHATSAPP_OTP_TTL_SECONDS,
 } from "./signer-checks.ts";
 import {
   isEarlierStep,
@@ -159,6 +167,8 @@ type SigningEnvelopeRow = {
   id: string;
   pageCount: number;
   part11: boolean;
+  requestGeolocation?: boolean;
+  requireWhatsappOtp?: boolean;
   revisionKey: string | null;
   revisionSha256: string | null;
   sentAt: number | null;
@@ -197,6 +207,10 @@ type SigningSignerRow = {
   status: "declined" | "notified" | "pending" | "signed";
   taxId?: string | null;
   phone?: string | null;
+  geoLat?: number | null;
+  geoLng?: number | null;
+  geoAccuracy?: number | null;
+  geoStatus?: "granted" | "denied" | "unavailable" | "skipped" | null;
   userId: string | null;
   turnStartedAt: number | null;
   updatedAt: number;
@@ -602,6 +616,8 @@ async function getEnvelopeRow(
           source_pdf_hash AS "sourcePdfHash",
           page_count AS "pageCount",
           part11,
+          request_geolocation AS "requestGeolocation",
+          require_whatsapp_otp AS "requireWhatsappOtp",
           signature_level AS "signatureLevel",
           signature_provider AS "signatureProvider",
           revision_key AS "revisionKey",
@@ -648,6 +664,10 @@ async function listSignerRows(
         signature_meaning AS "signatureMeaning",
         tax_id AS "taxId",
         phone,
+        geo_lat AS "geoLat",
+        geo_lng AS "geoLng",
+        geo_accuracy AS "geoAccuracy",
+        geo_status AS "geoStatus",
         user_id AS "userId",
         created_at AS "createdAt",
         updated_at AS "updatedAt"
@@ -1063,6 +1083,7 @@ function buildSignedAuditEvent(input: {
   authMethods: readonly SignerCheckMethod[];
   embedded?: { apiKeyName: string | null; origin: string | null } | null;
   envelopeId: string;
+  geolocation?: GeolocationSubmission | null;
   part11?: Part11SignatureRecord | null;
   providerSignature?: ProviderSignatureEvidence | null;
   signatureMethods: readonly string[];
@@ -1093,6 +1114,7 @@ function buildSignedAuditEvent(input: {
       authMethods: [...input.authMethods],
       signatureMethods: [...input.signatureMethods],
       timezoneOffsetMinutes: input.timezoneOffsetMinutes,
+      ...(input.geolocation ? { geolocation: input.geolocation } : {}),
       ...(input.embedded ? { embedded: input.embedded } : {}),
       ...(input.part11 ? { part11: input.part11 } : {}),
       ...(input.providerSignature
@@ -1411,9 +1433,11 @@ async function assertSignerChecksPassed(
       emailCodeSentAt: state.emailCodeSentAt,
       envelopeTitle: context.envelope.title,
       maskedEmail: maskEmailAddress(context.signer.email),
+      maskedPhone: state.phone ? maskPhoneNumber(state.phone) : null,
       pending,
       required,
       senderName: normalizeSenderName(context.sender),
+      whatsappOtpSentAt: state.whatsappOtpSentAt ?? null,
     });
   }
 
@@ -1615,6 +1639,112 @@ export async function sendSignerEmailCode(
   };
 }
 
+export type SignerWhatsappOtpResult = {
+  maskedPhone: string;
+  retryAfterSeconds: number;
+  sent: boolean;
+  whatsappOtpSentAt: number;
+};
+
+/** Sends a 6-digit OTP code via WhatsApp (Evolution API) when required. */
+export async function sendSignerWhatsappOtp(
+  token: string,
+  { database = getDb() }: { database?: DbPool } = {},
+): Promise<SignerWhatsappOtpResult> {
+  const context = await resolveSigningContext(token, { database });
+  const state = await getSignerCheckState(context.signer.id!, database);
+  const now = Math.floor(Date.now() / 1000);
+
+  if (!state.requireWhatsappOtp || !state.phone) {
+    throw new SigningMutationError(
+      "Nenhum código de WhatsApp é necessário para este link.",
+      400,
+    );
+  }
+
+  const maskedPhone = maskPhoneNumber(state.phone);
+
+  if (
+    state.whatsappOtpSentAt !== null &&
+    state.whatsappOtpSentAt !== undefined &&
+    now - state.whatsappOtpSentAt < WHATSAPP_OTP_RESEND_SECONDS &&
+    state.whatsappOtpHash
+  ) {
+    return {
+      maskedPhone,
+      retryAfterSeconds: Math.max(
+        1,
+        state.whatsappOtpSentAt + WHATSAPP_OTP_RESEND_SECONDS - now,
+      ),
+      sent: false,
+      whatsappOtpSentAt: state.whatsappOtpSentAt,
+    };
+  }
+
+  const issued = issueWhatsappOtp();
+  const presentedTokenHash = hashOpaqueToken(token);
+  const claimed = await database.query(
+    `
+      UPDATE signers
+      SET
+        whatsapp_otp_hash = $1,
+        whatsapp_otp_expires_at = $2,
+        whatsapp_otp_attempts = 0,
+        whatsapp_otp_sent_at = $3
+      WHERE id = $4
+        AND signing_token_hash = $6
+        AND (
+          whatsapp_otp_hash IS NULL
+          OR whatsapp_otp_sent_at IS NULL
+          OR whatsapp_otp_sent_at <= $5
+        )
+    `,
+    [
+      issued.hash,
+      now + WHATSAPP_OTP_TTL_SECONDS,
+      now,
+      context.signer.id,
+      now - WHATSAPP_OTP_RESEND_SECONDS,
+      presentedTokenHash,
+    ],
+  );
+
+  if (claimed.rowCount !== 1) {
+    const current = await getSignerCheckState(context.signer.id!, database);
+    if (current.whatsappOtpSentAt) {
+      return {
+        maskedPhone,
+        retryAfterSeconds: Math.max(
+          1,
+          current.whatsappOtpSentAt + WHATSAPP_OTP_RESEND_SECONDS - now,
+        ),
+        sent: false,
+        whatsappOtpSentAt: current.whatsappOtpSentAt,
+      };
+    }
+
+    throw new SigningMutationError(
+      "Não foi possível enviar o código via WhatsApp agora. Tente novamente.",
+      503,
+    );
+  }
+
+  await sendWhatsAppOtpCode({
+    code: issued.code,
+    envelopeTitle: context.envelope.title,
+    expiresMinutes: Math.round(WHATSAPP_OTP_TTL_SECONDS / 60),
+    phone: state.phone,
+    signerName: context.signer.name,
+  });
+
+  return {
+    maskedPhone,
+    retryAfterSeconds: 0,
+    sent: true,
+    whatsappOtpSentAt: now,
+  };
+}
+
 /**
  * Checks an access code or emailed code. Returns every check this browser
  * has now passed, for the caller to store in the link's cookie.
@@ -1706,6 +1836,58 @@ export async function verifySignerCheck(
 
     if (passed) {
       await refundRateLimit(failuresKey, attempt, { database });
+    }
+  } else if (parsed.method === "whatsapp_otp") {
+    const attempt = await database.query<{
+      attempts: number;
+      hash: string;
+    }>(
+      `
+        UPDATE signers
+        SET whatsapp_otp_attempts = whatsapp_otp_attempts + 1
+        WHERE id = $1
+          AND signing_token_hash = $4
+          AND whatsapp_otp_hash IS NOT NULL
+          AND whatsapp_otp_expires_at >= $2
+          AND whatsapp_otp_attempts < $3
+        RETURNING whatsapp_otp_hash AS hash, whatsapp_otp_attempts AS attempts
+      `,
+      [
+        context.signer.id,
+        now,
+        WHATSAPP_OTP_MAX_ATTEMPTS,
+        hashOpaqueToken(token),
+      ],
+    );
+    const current = attempt.rows[0];
+
+    if (!current) {
+      throw new SigningMutationError(
+        "Esse código expirou. Reenvie um novo código pelo WhatsApp.",
+        410,
+      );
+    }
+
+    if (checkWhatsappOtp(parsed.code, current.hash)) {
+      const consumed = await database.query(
+        `
+          UPDATE signers
+          SET whatsapp_otp_hash = NULL, whatsapp_otp_expires_at = NULL
+          WHERE id = $1 AND whatsapp_otp_hash = $2
+        `,
+        [context.signer.id, current.hash],
+      );
+
+      passed = consumed.rowCount === 1;
+    } else if (current.attempts >= WHATSAPP_OTP_MAX_ATTEMPTS) {
+      await database.query(
+        `
+          UPDATE signers
+          SET whatsapp_otp_hash = NULL, whatsapp_otp_expires_at = NULL
+          WHERE id = $1 AND whatsapp_otp_hash = $2
+        `,
+        [context.signer.id, current.hash],
+      );
     }
   } else {
     // Count the attempt and read the code in one statement, so parallel
@@ -2215,6 +2397,7 @@ export async function getSigningPayloadForToken(
           }
         : null,
     senderName: normalizeSenderName(context.sender),
+    requestGeolocation: Boolean(context.envelope.requestGeolocation),
     signer: {
       email: context.signer.email,
       id: context.signer.id,
@@ -2893,6 +3076,7 @@ async function submitSigningOnce(
       authMethods: signerChecks.passed,
       embedded,
       envelopeId: context.envelope.id,
+      geolocation: parsedInput.geolocation ?? null,
       part11: part11Signature,
       providerSignature: providerSignature?.evidence ?? null,
       signatureMethods: [
@@ -3008,7 +3192,11 @@ async function submitSigningOnce(
               signing_token_hash = NULL,
               signing_token_expires_at = NULL,
               signed_at = $1,
-              updated_at = $2
+              updated_at = $2,
+              geo_lat = $6,
+              geo_lng = $7,
+              geo_accuracy = $8,
+              geo_status = $9
             WHERE id = $3
               AND envelope_id = $4
               AND status = 'notified'
@@ -3020,6 +3208,16 @@ async function submitSigningOnce(
             currentSignerId,
             context.envelope.id,
             presentedTokenHash,
+            parsedInput.geolocation?.status === "granted"
+              ? (parsedInput.geolocation.lat ?? null)
+              : null,
+            parsedInput.geolocation?.status === "granted"
+              ? (parsedInput.geolocation.lng ?? null)
+              : null,
+            parsedInput.geolocation?.status === "granted"
+              ? (parsedInput.geolocation.accuracy ?? null)
+              : null,
+            parsedInput.geolocation?.status ?? null,
           ],
         );
 
@@ -3353,7 +3551,11 @@ async function submitSigningOnce(
               signing_token_hash = NULL,
               signing_token_expires_at = NULL,
               signed_at = $1,
-              updated_at = $2
+              updated_at = $2,
+              geo_lat = $6,
+              geo_lng = $7,
+              geo_accuracy = $8,
+              geo_status = $9
             WHERE id = $3
               AND envelope_id = $4
               AND status = 'notified'
@@ -3365,6 +3567,16 @@ async function submitSigningOnce(
             currentSignerId,
             context.envelope.id,
             presentedTokenHash,
+            parsedInput.geolocation?.status === "granted"
+              ? (parsedInput.geolocation.lat ?? null)
+              : null,
+            parsedInput.geolocation?.status === "granted"
+              ? (parsedInput.geolocation.lng ?? null)
+              : null,
+            parsedInput.geolocation?.status === "granted"
+              ? (parsedInput.geolocation.accuracy ?? null)
+              : null,
+            parsedInput.geolocation?.status ?? null,
           ],
         );
 

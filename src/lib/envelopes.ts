@@ -178,6 +178,10 @@ type SendDraftEnvelopeInput = {
   expiresInDays?: number;
   /** Days between automatic reminders. Null or left out means none. */
   reminderIntervalDays?: number | null;
+  /** Optional GPS geolocation request on the signing screen. */
+  requestGeolocation?: boolean;
+  /** Require WhatsApp 6-digit OTP for signers with a phone number. */
+  requireWhatsappOtp?: boolean;
   /**
    * Advanced or qualified: each signer signs with a certificate in their
    * own name through the install's signing provider. Simple by default.
@@ -3112,12 +3116,23 @@ export async function sendDraftEnvelope(
             updated_at = $2,
             expires_at = $5,
             expiry_notified_at = NULL,
-            reminder_interval_days = $6
+            reminder_interval_days = $6,
+            require_whatsapp_otp = $7,
+            request_geolocation = $8
           WHERE id = $3
             AND user_id = $4
             AND status = 'draft'
         `,
-        [sentAt, sentAt, envelopeId, userId, expiresAt, reminderIntervalDays],
+        [
+          sentAt,
+          sentAt,
+          envelopeId,
+          userId,
+          expiresAt,
+          reminderIntervalDays,
+          Boolean(input.requireWhatsappOtp),
+          Boolean(input.requestGeolocation),
+        ],
       );
 
       if (updatedEnvelope.rowCount !== 1) {

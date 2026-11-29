@@ -26,6 +26,11 @@ const METHOD_COPY: Record<Method, { helper: string; label: string }> = {
       "Enviamos um código de 6 dígitos por e-mail para o endereço para o qual este documento foi enviado.",
     label: "Código do seu e-mail",
   },
+  whatsapp_otp: {
+    helper:
+      "Enviaremos um código numérico de 6 dígitos para o seu WhatsApp cadastrado. O código expira em 10 minutos.",
+    label: "Código do seu WhatsApp",
+  },
 };
 
 export function SignerVerificationScreen({
@@ -42,7 +47,9 @@ export function SignerVerificationScreen({
   const [notice, setNotice] = useState<string | null>(
     state.emailCodeSentAt && method === "email_code"
       ? `Um código foi enviado para ${state.maskedEmail}.`
-      : null,
+      : state.whatsappOtpSentAt && method === "whatsapp_otp"
+        ? `Um código foi enviado para o WhatsApp ${state.maskedPhone ?? "cadastrado"}.`
+        : null,
   );
   const [isChecking, setIsChecking] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -59,12 +66,17 @@ export function SignerVerificationScreen({
     setError(null);
 
     try {
-      const response = await fetch(`${base}/verify/email-code`, {
+      const endpoint =
+        method === "whatsapp_otp"
+          ? `${base}/verify/whatsapp-otp`
+          : `${base}/verify/email-code`;
+      const response = await fetch(endpoint, {
         method: "POST",
       });
       const payload = (await response.json().catch(() => null)) as {
         error?: string;
         maskedEmail?: string;
+        maskedPhone?: string;
         retryAfterSeconds?: number;
         sent?: boolean;
       } | null;
@@ -74,11 +86,14 @@ export function SignerVerificationScreen({
         return;
       }
 
-      const maskedEmail = payload?.maskedEmail ?? state.maskedEmail;
+      const destination =
+        method === "whatsapp_otp"
+          ? `o WhatsApp ${payload?.maskedPhone ?? state.maskedPhone ?? "cadastrado"}`
+          : (payload?.maskedEmail ?? state.maskedEmail);
 
       if (payload?.sent === false) {
         setNotice(
-          `Um código já foi enviado para ${maskedEmail} há menos de um minuto, portanto nenhum novo e-mail foi enviado. Use esse código ou envie um novo quando a contagem regressiva no botão terminar.`,
+          `Um código já foi enviado para ${destination} há menos de um minuto. Use esse código ou reenvie quando a contagem regressiva terminar.`,
         );
         const seconds = Math.max(1, Math.ceil(payload.retryAfterSeconds ?? 60));
 
@@ -87,10 +102,15 @@ export function SignerVerificationScreen({
         return;
       }
 
+      if (method === "whatsapp_otp") {
+        setResendAt(Date.now() + 60 * 1000);
+        setResendWait(60);
+      }
+
       setNotice(
         notice
-          ? `Um novo código foi enviado para ${maskedEmail}.`
-          : `Um código foi enviado para ${maskedEmail}.`,
+          ? `Um novo código foi enviado para ${destination}.`
+          : `Um código foi enviado para ${destination}.`,
       );
     } catch {
       setError("Não foi possível enviar o código agora.");
@@ -246,7 +266,7 @@ export function SignerVerificationScreen({
               >
                 Continuar
               </ShellButton>
-              {method === "email_code" ? (
+              {method === "email_code" || method === "whatsapp_otp" ? (
                 <ShellButton
                   disabled={resendWait > 0}
                   loading={isSending}
@@ -254,10 +274,12 @@ export function SignerVerificationScreen({
                   variant="secondary"
                 >
                   {!notice
-                    ? "Enviar código por e-mail"
+                    ? method === "whatsapp_otp"
+                      ? "Enviar código por WhatsApp"
+                      : "Enviar código por e-mail"
                     : resendWait > 0
-                      ? `Enviar novo código em ${String(resendWait)}s`
-                      : "Enviar novo código"}
+                      ? `Reenviar código em ${String(resendWait)}s`
+                      : "Reenviar código"}
                 </ShellButton>
               ) : null}
             </div>

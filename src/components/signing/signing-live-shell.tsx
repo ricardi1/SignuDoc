@@ -1,6 +1,6 @@
 "use client";
 
-import { DownloadIcon } from "lucide-react";
+import { DownloadIcon, MapPinIcon } from "lucide-react";
 import Image from "next/image";
 import {
   type PointerEvent as ReactPointerEvent,
@@ -562,6 +562,13 @@ export function SigningLiveShell({
   const latestTextValuesRef = useRef(textValues);
   const [drawnSignatureVersion, setDrawnSignatureVersion] = useState(0);
   const [zoomLevel, setZoomLevel] = useState(DEFAULT_DOCUMENT_ZOOM_LEVEL);
+  const [geolocation, setGeolocation] = useState<{
+    accuracy?: number | null;
+    lat?: number | null;
+    lng?: number | null;
+    status: "granted" | "denied" | "unavailable" | "skipped";
+  } | null>(null);
+  const [isRequestingGeo, setIsRequestingGeo] = useState(false);
   const [localDateLabel] = useState(() => formatBrazilDate(new Date()));
   const paperGridRef = useRef<HTMLDivElement | null>(null);
   const documentPanGestureRef = useRef<DocumentPanGesture | null>(null);
@@ -810,6 +817,9 @@ export function SigningLiveShell({
     setSubmitError(null);
 
     try {
+      const geolocationPayload = record.requestGeolocation
+        ? (geolocation ?? { status: "skipped" as const })
+        : undefined;
       const response = await fetch(
         isApprover && record.approveUrl
           ? record.approveUrl
@@ -819,9 +829,15 @@ export function SigningLiveShell({
             isApprover
               ? {
                   clientTimezoneOffsetMinutes: new Date().getTimezoneOffset(),
+                  ...(geolocationPayload
+                    ? { geolocation: geolocationPayload }
+                    : {}),
                 }
               : {
                   ...buildSigningSubmissionPayload(record, enteredValues),
+                  ...(geolocationPayload
+                    ? { geolocation: geolocationPayload }
+                    : {}),
                   ...(part11
                     ? {
                         reauthentication: {
@@ -1140,6 +1156,112 @@ export function SigningLiveShell({
                 </div>
               </div>
             </div>
+
+            {record.requestGeolocation ? (
+              <div
+                className="panel flex flex-col gap-3 rounded-2xl px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                role="status"
+              >
+                <div className="flex items-start gap-2.5">
+                  <MapPinIcon
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 shrink-0 text-(--accent)"
+                  />
+                  <div className="text-sm leading-5">
+                    {geolocation?.status === "granted" ? (
+                      <p className="font-semibold text-(--success)">
+                        Localização registrada para o certificado de auditoria.
+                      </p>
+                    ) : geolocation?.status === "skipped" ? (
+                      <p className="text-(--secondary)">
+                        Você optou por continuar sem compartilhar sua
+                        localização. Pode prosseguir normalmente com a
+                        assinatura.
+                      </p>
+                    ) : geolocation?.status === "denied" ? (
+                      <p className="text-(--secondary)">
+                        Permissão de localização não concedida. Você pode
+                        prosseguir normalmente com a assinatura.
+                      </p>
+                    ) : geolocation?.status === "unavailable" ? (
+                      <p className="text-(--secondary)">
+                        Localização indisponível neste dispositivo. Você pode
+                        prosseguir normalmente com a assinatura.
+                      </p>
+                    ) : (
+                      <>
+                        <p className="font-semibold text-(--fg)">
+                          Localização opcional (GPS)
+                        </p>
+                        <p className="text-xs text-(--secondary)">
+                          O remetente solicitou o registro opcional da sua
+                          localização no certificado de auditoria. Você pode
+                          permitir ou continuar sem localização.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {!geolocation ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      className="btn-quiet text-xs"
+                      disabled={isRequestingGeo}
+                      onClick={() => setGeolocation({ status: "skipped" })}
+                      type="button"
+                    >
+                      Continuar sem localização
+                    </button>
+                    <button
+                      className="btn-quiet bg-(--accent-soft) text-xs text-(--accent)"
+                      disabled={isRequestingGeo}
+                      onClick={() => {
+                        if (
+                          typeof navigator === "undefined" ||
+                          !("geolocation" in navigator)
+                        ) {
+                          setGeolocation({ status: "unavailable" });
+                          return;
+                        }
+
+                        setIsRequestingGeo(true);
+                        navigator.geolocation.getCurrentPosition(
+                          (position) => {
+                            setGeolocation({
+                              accuracy: position.coords.accuracy,
+                              lat: position.coords.latitude,
+                              lng: position.coords.longitude,
+                              status: "granted",
+                            });
+                            setIsRequestingGeo(false);
+                          },
+                          (geoError) => {
+                            setGeolocation({
+                              status:
+                                geoError.code === geoError.PERMISSION_DENIED
+                                  ? "denied"
+                                  : "unavailable",
+                            });
+                            setIsRequestingGeo(false);
+                          },
+                          {
+                            enableHighAccuracy: true,
+                            maximumAge: 60_000,
+                            timeout: 10_000,
+                          },
+                        );
+                      }}
+                      type="button"
+                    >
+                      {isRequestingGeo
+                        ? "Obtendo localização..."
+                        : "Permitir localização"}
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
 
             <div className="panel overflow-hidden rounded-[1.25rem]">
               <div

@@ -50,6 +50,10 @@ export const reminderIntervalDaysSchema = z
 export const sendEnvelopeOptionsSchema = z.object({
   expiresInDays: deadlineDaysSchema.optional(),
   reminderIntervalDays: reminderIntervalDaysSchema.optional(),
+  /** Optional GPS geolocation request shown to signers on the signing screen. */
+  requestGeolocation: z.boolean().optional(),
+  /** Require a 6-digit WhatsApp OTP for signers who have a phone number. */
+  requireWhatsappOtp: z.boolean().optional(),
   /** Simple unless the install has a signing provider. */
   signatureLevel: z.enum(["simple", "advanced", "qualified"]).optional(),
 });
@@ -167,6 +171,10 @@ export const envelopeRecordSchema = z.object({
   reminderIntervalDays: reminderIntervalDaysSchema.optional(),
   /** Sent in Part 11 mode. See part11.ts. */
   part11: z.boolean().optional(),
+  /** Whether the sender requested optional GPS geolocation at signing time. */
+  requestGeolocation: z.boolean().optional(),
+  /** Whether signers with a phone number must verify via WhatsApp OTP. */
+  requireWhatsappOtp: z.boolean().optional(),
   /**
    * Simple, or signed by each signer with a certificate in their own name
    * through a signing provider. See provider-signing.ts.

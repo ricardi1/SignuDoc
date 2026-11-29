@@ -27,12 +27,16 @@ export const signerCheckMethods = [
   "access_code",
   "account",
   "email_code",
+  "whatsapp_otp",
 ] as const;
 export type SignerCheckMethod = (typeof signerCheckMethods)[number];
 
 export const EMAIL_CODE_TTL_SECONDS = 10 * 60;
 export const EMAIL_CODE_MAX_ATTEMPTS = 5;
 export const EMAIL_CODE_RESEND_SECONDS = 60;
+export const WHATSAPP_OTP_TTL_SECONDS = 10 * 60;
+export const WHATSAPP_OTP_MAX_ATTEMPTS = 5;
+export const WHATSAPP_OTP_RESEND_SECONDS = 60;
 const VERIFICATION_COOKIE_TTL_SECONDS = 8 * 60 * 60;
 const COOKIE_CONTEXT = "signudoc/signer-verification/v1";
 
@@ -45,7 +49,13 @@ export type SignerCheckState = {
   emailCodeExpiresAt: number | null;
   emailCodeHash: string | null;
   emailCodeSentAt: number | null;
+  phone?: string | null;
   requireEmailCode: boolean;
+  requireWhatsappOtp?: boolean;
+  whatsappOtpAttempts?: number;
+  whatsappOtpExpiresAt?: number | null;
+  whatsappOtpHash?: string | null;
+  whatsappOtpSentAt?: number | null;
 };
 
 export async function getSignerCheckState(
@@ -56,16 +66,23 @@ export async function getSignerCheckState(
     database,
     `
       SELECT
-        access_code_hash AS "accessCodeHash",
-        user_id AS "accountUserId",
-        consented_at AS "consentedAt",
-        email_code_attempts AS "emailCodeAttempts",
-        email_code_expires_at AS "emailCodeExpiresAt",
-        email_code_hash AS "emailCodeHash",
-        email_code_sent_at AS "emailCodeSentAt",
-        require_email_code AS "requireEmailCode"
-      FROM signers
-      WHERE id = $1
+        s.access_code_hash AS "accessCodeHash",
+        s.user_id AS "accountUserId",
+        s.consented_at AS "consentedAt",
+        s.email_code_attempts AS "emailCodeAttempts",
+        s.email_code_expires_at AS "emailCodeExpiresAt",
+        s.email_code_hash AS "emailCodeHash",
+        s.email_code_sent_at AS "emailCodeSentAt",
+        s.phone,
+        s.require_email_code AS "requireEmailCode",
+        e.require_whatsapp_otp AS "requireWhatsappOtp",
+        s.whatsapp_otp_attempts AS "whatsappOtpAttempts",
+        s.whatsapp_otp_expires_at AS "whatsappOtpExpiresAt",
+        s.whatsapp_otp_hash AS "whatsappOtpHash",
+        s.whatsapp_otp_sent_at AS "whatsappOtpSentAt"
+      FROM signers s
+      JOIN envelopes e ON e.id = s.envelope_id
+      WHERE s.id = $1
     `,
     [signerId],
   );
@@ -79,19 +96,30 @@ export async function getSignerCheckState(
       emailCodeExpiresAt: null,
       emailCodeHash: null,
       emailCodeSentAt: null,
+      phone: null,
       requireEmailCode: false,
+      requireWhatsappOtp: false,
+      whatsappOtpAttempts: 0,
+      whatsappOtpExpiresAt: null,
+      whatsappOtpHash: null,
+      whatsappOtpSentAt: null,
     }
   );
 }
 
 export function requiredSignerChecks(
   state: Pick<SignerCheckState, "accessCodeHash" | "requireEmailCode"> &
-    Partial<Pick<SignerCheckState, "accountUserId">>,
+    Partial<
+      Pick<SignerCheckState, "accountUserId" | "phone" | "requireWhatsappOtp">
+    >,
 ): SignerCheckMethod[] {
   return [
     ...(state.accessCodeHash ? (["access_code"] as const) : []),
     ...(state.accountUserId ? (["account"] as const) : []),
     ...(state.requireEmailCode ? (["email_code"] as const) : []),
+    ...(state.requireWhatsappOtp && state.phone
+      ? (["whatsapp_otp"] as const)
+      : []),
   ];
 }
 
@@ -141,6 +169,42 @@ export function checkEmailCode(code: string, storedHash: string): boolean {
   const expected = Buffer.from(storedHash, "hex");
 
   return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+export function issueWhatsappOtp(): { code: string; hash: string } {
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+
+  return { code, hash: hashWhatsappOtp(code) };
+}
+
+export function hashWhatsappOtp(code: string): string {
+  return createHmac("sha256", cookieSecret())
+    .update(`whatsapp-otp:${normalizeCode(code)}`)
+    .digest("hex");
+}
+
+export function checkWhatsappOtp(code: string, storedHash: string): boolean {
+  const actual = Buffer.from(hashWhatsappOtp(code), "hex");
+  const expected = Buffer.from(storedHash, "hex");
+
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+export function maskPhoneNumber(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  const local =
+    (digits.length === 12 || digits.length === 13) && digits.startsWith("55")
+      ? digits.slice(2)
+      : digits;
+
+  if (local.length < 4) {
+    return "••••";
+  }
+
+  const ddd = local.slice(0, 2);
+  const lastFour = local.slice(-4);
+
+  return `(${ddd}) •••••-${lastFour}`;
 }
 
 function cookieSecret(): string {

@@ -278,6 +278,15 @@ export const signingFieldSubmissionSchema = z.union([
 export const signingSubmissionSchema = z.object({
   clientTimezoneOffsetMinutes: z.number().int().min(-840).max(840),
   fields: z.array(signingFieldSubmissionSchema),
+  /** Optional GPS geolocation evidence collected at signing time. */
+  geolocation: z
+    .object({
+      accuracy: z.number().finite().nonnegative().nullable().optional(),
+      lat: z.number().finite().min(-90).max(90).nullable().optional(),
+      lng: z.number().finite().min(-180).max(180).nullable().optional(),
+      status: z.enum(["granted", "denied", "unavailable", "skipped"]),
+    })
+    .optional(),
   // Part 11 envelopes: both parts of the signer's electronic signature,
   // given again for this signature (21 CFR 11.200(a)), and their confirmation
   // of what it means.

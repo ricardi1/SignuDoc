@@ -112,6 +112,8 @@ export const signingPayloadSchema = z.object({
   }),
   /** Where an approver's approval is sent. */
   approveUrl: z.string().trim().min(1).optional(),
+  /** Whether the sender requested optional GPS geolocation at signing time. */
+  requestGeolocation: z.boolean().optional(),
   state: z.literal("ready"),
   submitUrl: z.string().trim().min(1),
   visibleFields: z.array(signingVisibleFieldSchema),
@@ -144,10 +146,27 @@ export type SigningVisibleField = z.infer<typeof signingVisibleFieldSchema>;
 export type SigningPayload = z.infer<typeof signingPayloadSchema>;
 export type SigningDisclosure = z.infer<typeof signingDisclosureSchema>;
 
+export const geolocationStatusSchema = z.enum([
+  "granted",
+  "denied",
+  "unavailable",
+  "skipped",
+]);
+
+export const geolocationSubmissionSchema = z.object({
+  accuracy: z.number().finite().nonnegative().nullable().optional(),
+  lat: z.number().finite().min(-90).max(90).nullable().optional(),
+  lng: z.number().finite().min(-180).max(180).nullable().optional(),
+  status: geolocationStatusSchema,
+});
+
+export type GeolocationStatus = z.infer<typeof geolocationStatusSchema>;
+export type GeolocationSubmission = z.infer<typeof geolocationSubmissionSchema>;
+
 export const signerCheckRequestSchema = z.discriminatedUnion("method", [
   z.object({
     code: z.string().trim().min(1).max(64),
-    method: z.enum(["access_code", "email_code"]),
+    method: z.enum(["access_code", "email_code", "whatsapp_otp"]),
   }),
   // Part 11 envelopes: the signer's own account, by its email address and
   // password.
@@ -171,15 +190,18 @@ export const signerConsentRequestSchema = z.object({
 /** An approver's approval. There is nothing else to send. */
 export const approvalSubmissionSchema = z.object({
   clientTimezoneOffsetMinutes: z.number().int().min(-840).max(840),
+  geolocation: geolocationSubmissionSchema.optional(),
 });
 
 export type SigningVerificationState = {
   emailCodeSentAt: number | null;
   envelopeTitle: string;
   maskedEmail: string;
-  pending: Array<"access_code" | "account" | "email_code">;
-  required: Array<"access_code" | "account" | "email_code">;
+  maskedPhone?: string | null;
+  pending: Array<"access_code" | "account" | "email_code" | "whatsapp_otp">;
+  required: Array<"access_code" | "account" | "email_code" | "whatsapp_otp">;
   senderName: string;
+  whatsappOtpSentAt?: number | null;
 };
 export type SigningDeclineResponse = z.infer<
   typeof signingDeclineResponseSchema
