@@ -1729,13 +1729,46 @@ export async function sendSignerWhatsappOtp(
     );
   }
 
-  await sendWhatsAppOtpCode({
+  console.log(
+    `[OTP WhatsApp] Enviando código de verificação para ${maskedPhone} (envelope ${context.envelope.id}, signatário ${context.signer.id})`,
+  );
+
+  const deliveryResult = await sendWhatsAppOtpCode({
     code: issued.code,
     envelopeTitle: context.envelope.title,
     expiresMinutes: Math.round(WHATSAPP_OTP_TTL_SECONDS / 60),
     phone: state.phone,
     signerName: context.signer.name,
   });
+
+  if (!deliveryResult.ok) {
+    console.error(
+      `[OTP WhatsApp] Falha ao entregar código para ${maskedPhone} (envelope ${context.envelope.id}, skipped=${Boolean(deliveryResult.skipped)}). Revertendo cooldown para permitir nova tentativa.`,
+    );
+    await database.query(
+      `
+        UPDATE signers
+        SET
+          whatsapp_otp_hash = NULL,
+          whatsapp_otp_expires_at = NULL,
+          whatsapp_otp_sent_at = NULL,
+          whatsapp_otp_attempts = 0
+        WHERE id = $1 AND whatsapp_otp_hash = $2
+      `,
+      [context.signer.id, issued.hash],
+    );
+
+    throw new SigningMutationError(
+      deliveryResult.skipped
+        ? "O envio de código via WhatsApp não está configurado neste servidor."
+        : "Não foi possível enviar o código para o seu WhatsApp agora. Tente novamente.",
+      503,
+    );
+  }
+
+  console.log(
+    `[OTP WhatsApp] Código enviado com sucesso para ${maskedPhone} (envelope ${context.envelope.id})`,
+  );
 
   return {
     maskedPhone,

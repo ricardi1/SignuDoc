@@ -1,7 +1,7 @@
 "use client";
 
 import { ShieldCheckIcon } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Brand } from "@/components/layout/brand";
 import { PublicLegalFooter } from "@/components/layout/public-legal-links";
@@ -59,7 +59,22 @@ export function SignerVerificationScreen({
   // hidden tab (the signer checking their email) can pause its timers.
   const [resendAt, setResendAt] = useState<number | null>(null);
   const [resendWait, setResendWait] = useState(0);
+  const autoSentWhatsappRef = useRef(false);
   const base = `/api/signing/${encodeURIComponent(token)}`;
+
+  useEffect(() => {
+    if (
+      method !== "whatsapp_otp" ||
+      state.whatsappOtpSentAt ||
+      autoSentWhatsappRef.current
+    ) {
+      return;
+    }
+
+    autoSentWhatsappRef.current = true;
+    void sendCode();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [method, state.whatsappOtpSentAt]);
 
   async function sendCode() {
     setIsSending(true);
@@ -109,8 +124,8 @@ export function SignerVerificationScreen({
 
       setNotice(
         notice
-          ? `Um novo código foi enviado para ${destination}.`
-          : `Um código foi enviado para ${destination}.`,
+          ? `Um novo código foi enviado para ${destination}. Válido por 10 minutos.`
+          : `Um código foi enviado para ${destination}. Válido por 10 minutos.`,
       );
     } catch {
       setError("Não foi possível enviar o código agora.");
@@ -275,7 +290,9 @@ export function SignerVerificationScreen({
                 >
                   {!notice
                     ? method === "whatsapp_otp"
-                      ? "Enviar código por WhatsApp"
+                      ? isSending
+                        ? "Enviando código para seu WhatsApp..."
+                        : "Enviar código para meu WhatsApp"
                       : "Enviar código por e-mail"
                     : resendWait > 0
                       ? `Reenviar código em ${String(resendWait)}s`

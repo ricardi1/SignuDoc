@@ -52,6 +52,9 @@ export async function sendWhatsAppText(
 
   try {
     const endpoint = `${config.apiUrl}/message/sendText/${encodeURIComponent(config.instanceName)}`;
+    console.log(
+      `[WhatsApp] Enviando mensagem via Evolution API para ${normalizedNumber} (instância: ${config.instanceName})`,
+    );
     const response = await fetch(endpoint, {
       body: JSON.stringify({
         number: normalizedNumber,
@@ -73,6 +76,9 @@ export async function sendWhatsAppText(
       return { ok: false };
     }
 
+    console.log(
+      `[WhatsApp] Mensagem enviada com sucesso via Evolution API para ${normalizedNumber}`,
+    );
     return { ok: true };
   } catch (error) {
     console.error(
