@@ -26,7 +26,7 @@ export async function getInstallMetadata(): Promise<Metadata> {
   }
 
   return {
-    description: `Send and sign documents with ${branding.productName}.`,
+    description: `Envie e assine documentos com ${branding.productName}.`,
     title: branding.productName,
   };
 }

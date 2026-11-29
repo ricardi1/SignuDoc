@@ -131,7 +131,7 @@ export async function buildCadesSignature(
   { timestampUrl }: { timestampUrl?: string | null } = {},
 ): Promise<Uint8Array> {
   if (identity.certificateChainPem.length === 0) {
-    throw new PdfSealError("The seal identity has no certificate.");
+    throw new PdfSealError("A identidade de selagem não possui certificado.");
   }
 
   // The certificates as they were issued, byte for byte. Re-encoding them
@@ -257,7 +257,7 @@ function assertTokenMatchesRequest(
     }
   } catch (error) {
     throw new PdfSealError(
-      "The time-stamping service sent a token that does not answer this request.",
+      "O serviço de carimbo de tempo enviou um token que não corresponde a esta solicitação.",
       { cause: error },
     );
   }
@@ -315,14 +315,17 @@ async function fetchTimestampToken(
       signal: AbortSignal.timeout(TIMESTAMP_TIMEOUT_MS),
     });
   } catch (error) {
-    throw new PdfSealError("The time-stamping service could not be reached.", {
-      cause: error,
-    });
+    throw new PdfSealError(
+      "Não foi possível conectar ao serviço de carimbo de tempo.",
+      {
+        cause: error,
+      },
+    );
   }
 
   if (!response.ok) {
     throw new PdfSealError(
-      `The time-stamping service answered ${String(response.status)}.`,
+      `O serviço de carimbo de tempo respondeu ${String(response.status)}.`,
     );
   }
 
@@ -338,7 +341,7 @@ async function fetchTimestampToken(
     tokenDer = token ? elementBytes(body, token) : null;
   } catch (error) {
     throw new PdfSealError(
-      "The time-stamping service sent an unreadable answer.",
+      "O serviço de carimbo de tempo enviou uma resposta ilegível.",
       {
         cause: error,
       },
@@ -356,7 +359,7 @@ async function fetchTimestampToken(
 
   // 0 = granted, 1 = granted with modifications.
   if ((status !== 0 && status !== 1) || !parts[1] || !tokenDer) {
-    throw new PdfSealError("The time-stamping service refused the request.");
+    throw new PdfSealError("O serviço de carimbo de tempo recusou a solicitação.");
   }
 
   assertTokenMatchesRequest(parts[1], imprint, nonce);
@@ -515,7 +518,7 @@ export function sealIdentityFromPkcs12(
 
   if (!privateKey || certificates.length === 0) {
     throw new PdfSealError(
-      "SEAL_P12_BASE64 must hold one private key and its certificate.",
+      "SEAL_P12_BASE64 deve conter uma chave privada e seu respectivo certificado.",
     );
   }
 
@@ -530,7 +533,7 @@ export function sealIdentityFromPkcs12(
 
   if (!matching) {
     throw new PdfSealError(
-      "No certificate in SEAL_P12_BASE64 matches its private key.",
+      "Nenhum certificado em SEAL_P12_BASE64 corresponde à sua chave privada.",
     );
   }
 

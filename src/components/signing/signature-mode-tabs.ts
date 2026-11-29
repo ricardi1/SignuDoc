@@ -18,10 +18,12 @@ export type SignatureModeTabsPrimitives = {
 };
 
 export type SignatureModeTabsProps = {
+  drawnLabel?: string;
   drawnPanel: ReactNode;
   mode: SignatureMode;
   onModeChange: (mode: SignatureMode) => void;
   primitives?: SignatureModeTabsPrimitives;
+  typedLabel?: string;
   typedPanel: ReactNode;
 };
 
@@ -36,10 +38,12 @@ const triggerClassName =
   "segmented-item h-auto min-h-10 flex-1 data-active:bg-white data-active:text-(--fg) data-active:shadow-[0_1px_3px_rgba(28,29,43,0.12)] after:hidden";
 
 export function SignatureModeTabs({
+  drawnLabel = "Draw",
   drawnPanel,
   mode,
   onModeChange,
   primitives = defaultPrimitives,
+  typedLabel = "Type",
   typedPanel,
 }: SignatureModeTabsProps) {
   return createElement(
@@ -62,12 +66,12 @@ export function SignatureModeTabs({
       createElement(
         primitives.Trigger,
         { className: triggerClassName, value: "typed" },
-        "Type",
+        typedLabel,
       ),
       createElement(
         primitives.Trigger,
         { className: triggerClassName, value: "drawn" },
-        "Draw",
+        drawnLabel,
       ),
     ),
     // Both tabpanels stay mounted in the DOM so every tab's aria-controls

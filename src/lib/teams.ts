@@ -51,8 +51,8 @@ export class TeamError extends Error {
 const teamNameSchema = z
   .string()
   .trim()
-  .min(1, "Give the team a name.")
-  .max(MAX_TEAM_NAME_LENGTH, "Keep the team's name to 80 characters.");
+  .min(1, "Dê um nome à equipe.")
+  .max(MAX_TEAM_NAME_LENGTH, "Mantenha o nome da equipe com até 80 caracteres.");
 
 export const createTeamSchema = z.object({
   name: teamNameSchema,
@@ -71,7 +71,7 @@ function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
 
   if (!parsed.success) {
     throw new TeamError(
-      parsed.error.issues[0]?.message ?? "Check what you entered.",
+      parsed.error.issues[0]?.message ?? "Verifique os dados informados.",
       400,
     );
   }
@@ -100,7 +100,7 @@ async function assertAdministrator(actor: TeamActor, tx: DbExecutor) {
   );
 
   if (account?.role !== "admin") {
-    throw new TeamError("Only an administrator can change teams.", 403);
+    throw new TeamError("Apenas um administrador pode alterar equipes.", 403);
   }
 }
 
@@ -113,7 +113,7 @@ async function lockTeam(teamId: string, tx: DbExecutor) {
   );
 
   if (!team) {
-    throw new TeamError("That team no longer exists.", 404);
+    throw new TeamError("Essa equipe não existe mais.", 404);
   }
 
   return team;
@@ -203,7 +203,7 @@ export async function createTeam(
     }, database);
   } catch (error) {
     if (isUniqueViolation(error)) {
-      throw new TeamError("There is already a team with that name.", 409);
+      throw new TeamError("Já existe uma equipe com esse nome.", 409);
     }
 
     throw error;
@@ -252,7 +252,7 @@ export async function updateTeam(
     }, database);
   } catch (error) {
     if (isUniqueViolation(error)) {
-      throw new TeamError("There is already a team with that name.", 409);
+      throw new TeamError("Já existe uma equipe com esse nome.", 409);
     }
 
     throw error;
@@ -321,7 +321,7 @@ export async function addTeamMember(
 
     if (!member) {
       throw new TeamError(
-        "Nobody has an account with that email address. They need one before they can join a team.",
+        "Ninguém possui uma conta com esse endereço de e-mail. É preciso ter uma conta antes de entrar em uma equipe.",
         404,
       );
     }
@@ -383,7 +383,7 @@ export async function removeTeamMember(
     );
 
     if (!removed) {
-      throw new TeamError("That person is not on this team.", 404);
+      throw new TeamError("Essa pessoa não faz parte desta equipe.", 404);
     }
 
     await recordSystemAuditEvent(

@@ -32,7 +32,7 @@ export function CanvasShell({
   stepLabel,
   title,
 }: CanvasShellProps) {
-  const nextButtonLabel = nextLoading ? "Loading..." : (nextLabel ?? "Next");
+  const nextButtonLabel = nextLoading ? "Carregando..." : (nextLabel ?? "Avançar");
 
   return (
     <div className="min-h-screen bg-(--page)">

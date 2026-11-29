@@ -12,20 +12,20 @@ export function describeSsoError(
   switch (code) {
     case "signup_closed":
     case "signup_domain_not_allowed":
-      return "That address does not have an account here, and this site's sign-up rule does not let it make one. Ask an administrator.";
+      return "Esse endereço não possui uma conta aqui, e a regra de cadastro deste site não permite criar uma. Fale com um administrador.";
     case "access_denied":
-      return "Sign-in was cancelled.";
+      return "O login foi cancelado.";
     case "email_not_found":
-      return "Your identity provider did not share an email address, so you could not be signed in. Ask your IT team to include the email claim.";
+      return "Seu provedor de identidade não compartilhou um endereço de e-mail, portanto não foi possível fazer login. Peça à sua equipe de TI para incluir o atributo de e-mail.";
     case "account_not_linked":
     case "unable_to_link_account":
     case "email_not_verified":
       return (options?.passwordSignIn ?? "on") === "on"
-        ? "An account with this address already exists here, and its email address must be confirmed before you can use single sign-on. Open your verification email to confirm your address, or log in with your password to send a fresh link, then try single sign-on again. If your address is already confirmed, ask an administrator."
-        : "An account with this address already exists here, and its email address must be confirmed before you can use single sign-on. Open your verification email to confirm your address, then try single sign-on again. If your address is already confirmed, ask an administrator.";
+        ? "Já existe uma conta com este endereço aqui, e o e-mail dela precisa ser confirmado antes que você possa usar o login único (SSO). Abra seu e-mail de verificação para confirmar seu endereço ou faça login com sua senha para enviar um novo link e tente o login único novamente. Se seu endereço já estiver confirmado, fale com um administrador."
+        : "Já existe uma conta com este endereço aqui, e o e-mail dela precisa ser confirmado antes que você possa usar o login único (SSO). Abra seu e-mail de verificação para confirmar seu endereço e tente o login único novamente. Se seu endereço já estiver confirmado, fale com um administrador.";
     case "account_already_linked_to_different_user":
-      return "This sign-in is already tied to a different account here. Ask an administrator.";
+      return "Este login já está vinculado a uma conta diferente aqui. Fale com um administrador.";
     default:
-      return "Single sign-on did not finish. Please try again.";
+      return "O login único não foi concluído. Tente novamente.";
   }
 }

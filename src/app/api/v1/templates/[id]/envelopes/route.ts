@@ -29,7 +29,7 @@ const bodySchema = z.object({
       (value) =>
         Buffer.byteLength(JSON.stringify(value), "utf8") <=
         MAX_API_METADATA_BYTES,
-      { message: "Metadata must be at most 2048 bytes of JSON." },
+      { message: "Os metadados devem ter no máximo 2048 bytes de JSON." },
     )
     .optional(),
   send: apiSendOptionsSchema.optional(),
@@ -68,7 +68,7 @@ export async function POST(request: Request, context: Context) {
       try {
         parsed = JSON.parse(text) as unknown;
       } catch {
-        return apiError(400, "invalid_request", "The body is not valid JSON.");
+        return apiError(400, "invalid_request", "O corpo não é um JSON válido.");
       }
 
       const body = bodySchema.safeParse(parsed);
@@ -84,7 +84,7 @@ export async function POST(request: Request, context: Context) {
           ? { body: envelope, status: 201 }
           : {
               body: {
-                error: { code: "not_found", message: "Envelope not found." },
+                error: { code: "not_found", message: "Envelope não encontrado." },
               },
               status: 404,
             };

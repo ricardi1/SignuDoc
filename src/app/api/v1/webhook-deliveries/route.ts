@@ -53,7 +53,7 @@ export async function GET(request: Request) {
         return apiError(
           400,
           "invalid_request",
-          "cursor: not a cursor this API gave out.",
+          "cursor: não é um cursor emitido por esta API.",
         );
       }
 

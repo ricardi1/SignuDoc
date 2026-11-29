@@ -52,7 +52,7 @@ export async function GET(request: Request) {
         return apiError(
           400,
           "invalid_request",
-          "cursor: not a cursor this API gave out.",
+          "cursor: não é um cursor emitido por esta API.",
         );
       }
 
@@ -110,7 +110,7 @@ export async function POST(request: Request) {
           return apiError(
             400,
             "invalid_request",
-            'Send a "file" part with the PDF and a "data" part with the envelope as JSON.',
+            'Envie uma parte "file" com o PDF e uma parte "data" com o envelope em JSON.',
           );
         }
 
@@ -146,7 +146,7 @@ export async function POST(request: Request) {
           return apiError(
             400,
             "invalid_request",
-            "Send multipart/form-data with the PDF, or JSON with the uploadId from POST /api/v1/uploads.",
+            "Envie multipart/form-data com o PDF ou JSON com o uploadId de POST /api/v1/uploads.",
           );
         }
 
@@ -171,7 +171,7 @@ export async function POST(request: Request) {
         return apiError(
           400,
           "invalid_request",
-          "Send multipart/form-data with the PDF, or JSON with an uploadId.",
+          "Envie multipart/form-data com o PDF ou JSON com um uploadId.",
         );
       }
 
@@ -179,7 +179,7 @@ export async function POST(request: Request) {
         return apiError(
           400,
           "invalid_request",
-          "The envelope data is not valid JSON.",
+          "Os dados do envelope não são um JSON válido.",
         );
       }
 
@@ -232,7 +232,7 @@ export async function POST(request: Request) {
             ? { body: envelope, status: 201 }
             : {
                 body: {
-                  error: { code: "not_found", message: "Envelope not found." },
+                  error: { code: "not_found", message: "Envelope não encontrado." },
                 },
                 status: 404,
               };

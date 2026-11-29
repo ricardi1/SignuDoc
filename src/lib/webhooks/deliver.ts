@@ -221,7 +221,7 @@ function describeFailure(result: WebhookPostResult): string {
 
   const body = result.body.trim();
 
-  return `Answered ${String(result.status)}${body ? `: ${body}` : ""}`;
+  return `Respondeu ${String(result.status)}${body ? `: ${body}` : ""}`;
 }
 
 async function recordOutcome(
@@ -308,7 +308,7 @@ async function sendOne(
     await recordOutcome(
       database,
       delivery,
-      { kind: "dropped", reason: "The change it reported was undone." },
+      { kind: "dropped", reason: "A alteração reportada foi desfeita." },
       nowInSeconds(),
     );
     return "dropped";
@@ -318,7 +318,7 @@ async function sendOne(
     await recordOutcome(
       database,
       delivery,
-      { kind: "dropped", reason: "The envelope was deleted." },
+      { kind: "dropped", reason: "O envelope foi excluído." },
       nowInSeconds(),
     );
     return "dropped";
@@ -331,7 +331,7 @@ async function sendOne(
       await recordOutcome(
         database,
         delivery,
-        { kind: "dropped", reason: "The envelope was deleted." },
+        { kind: "dropped", reason: "O envelope foi excluído." },
         nowInSeconds(),
       );
       return "dropped";
@@ -364,7 +364,7 @@ async function sendOne(
       delivery,
       {
         error:
-          "The signing secret can no longer be read (the auth secret changed). Rotate the endpoint's secret in Settings.",
+          "O segredo de assinatura não pode mais ser lido (o segredo de autenticação foi alterado). Rotacione o segredo do endpoint em Configurações.",
         kind: "failed",
         status: null,
       },
@@ -619,7 +619,7 @@ export async function sendTestWebhook(
   return (
     row ?? {
       id,
-      lastError: "Not sent.",
+      lastError: "Não enviado.",
       lastStatusCode: null,
       status: "failed",
     }

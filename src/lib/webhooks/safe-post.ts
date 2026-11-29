@@ -39,11 +39,11 @@ export function parseWebhookUrl(
   env: EnvSource = process.env,
 ): URL {
   if (typeof value !== "string" || value.trim().length === 0) {
-    throw new WebhookUrlError("Enter the URL to send events to.");
+    throw new WebhookUrlError("Informe a URL para envio dos eventos.");
   }
 
   if (value.length > 2048) {
-    throw new WebhookUrlError("The URL is too long.");
+    throw new WebhookUrlError("A URL é longa demais.");
   }
 
   let url: URL;
@@ -51,7 +51,7 @@ export function parseWebhookUrl(
   try {
     url = new URL(value.trim());
   } catch {
-    throw new WebhookUrlError("That is not a URL.");
+    throw new WebhookUrlError("Isso não é uma URL válida.");
   }
 
   const allowPrivate = privateWebhookUrlsAllowed(env);
@@ -60,12 +60,12 @@ export function parseWebhookUrl(
     url.protocol !== "https:" &&
     !(allowPrivate && url.protocol === "http:")
   ) {
-    throw new WebhookUrlError("The URL must start with https://.");
+    throw new WebhookUrlError("A URL deve começar com https://.");
   }
 
   if (url.username || url.password) {
     throw new WebhookUrlError(
-      "Leave the user name and password out of the URL. Check the signature instead.",
+      "Remova o nome de usuário e a senha da URL. Verifique a assinatura em vez disso.",
     );
   }
 
@@ -75,7 +75,7 @@ export function parseWebhookUrl(
 
   if (!allowPrivate && isPrivateAddress(url.hostname)) {
     throw new WebhookUrlError(
-      "The URL points at a private or local address, which the app will not call.",
+      "A URL aponta para um endereço privado ou local, que o aplicativo não chamará.",
     );
   }
 
@@ -106,7 +106,7 @@ function guardedLookup(
 
       if (error || addresses.length === 0) {
         callback(
-          error ?? new WebhookUrlError(`${hostname} has no address.`),
+          error ?? new WebhookUrlError(`${hostname} não possui endereço.`),
           "",
         );
         return;
@@ -119,7 +119,7 @@ function guardedLookup(
       if (blocked && !allowPrivate) {
         callback(
           new WebhookUrlError(
-            `Refused to call a private address (${hostname} is ${blocked.address}).`,
+            `Chamada recusada para endereço privado (${hostname} resolve para ${blocked.address}).`,
           ),
           "",
         );
@@ -156,7 +156,7 @@ export function postWebhook(
     target = parseWebhookUrl(url, env);
   } catch (error) {
     return Promise.resolve({
-      error: error instanceof Error ? error.message : "Not a usable URL.",
+      error: error instanceof Error ? error.message : "URL inutilizável.",
       ok: false,
       status: null,
     });
@@ -221,7 +221,7 @@ export function postWebhook(
       finish({
         error:
           error.name === "TimeoutError" || error.name === "AbortError"
-            ? `No answer within ${String((options.timeoutMs ?? WEBHOOK_TIMEOUT_MS) / 1000)} seconds.`
+            ? `Sem resposta em ${String((options.timeoutMs ?? WEBHOOK_TIMEOUT_MS) / 1000)} segundos.`
             : error.message,
         ok: false,
         status: null,

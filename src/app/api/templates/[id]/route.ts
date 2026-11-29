@@ -43,7 +43,7 @@ export async function DELETE(request: Request, context: TemplateRouteContext) {
     });
 
     return NextResponse.json(
-      { error: "Unable to delete this template." },
+      { error: "Não foi possível excluir este modelo." },
       { status: 500 },
     );
   }

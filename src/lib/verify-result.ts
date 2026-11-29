@@ -37,16 +37,16 @@ export type VerifyVerdict = {
   tone: "danger" | "success";
 };
 
-const dateFormatter = new Intl.DateTimeFormat("en-US", {
+const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "long",
   timeStyle: "short",
   timeZone: "UTC",
 });
 
 const STATUS_WORDS: Record<VerifyEnvelopeStatus, string> = {
-  completed: "completed",
-  declined: "declined",
-  voided: "voided",
+  completed: "concluído",
+  declined: "recusado",
+  voided: "cancelado",
 };
 
 function formatUtcTimestamp(timestamp: number): string {
@@ -57,28 +57,28 @@ export function formatVerifyVerdict(result: VerifyResult): VerifyVerdict {
   if (!result.match) {
     return {
       detail:
-        "This site has no record of this exact file. It may be an unsigned copy, have been changed or saved again by another program, come from somewhere else, or belong to a record that has been removed. Check the digital seal in a PDF reader, or ask the sender for their copy.",
-      heading: "No match.",
+        "Este site não tem registro deste arquivo exato. Ele pode ser uma cópia não assinada, ter sido alterado ou salvo novamente por outro programa, ter vindo de outro lugar ou pertencer a um registro que foi removido. Verifique o selo digital em um leitor de PDF ou solicite a cópia ao remetente.",
+      heading: "Nenhuma correspondência.",
       tone: "danger",
     };
   }
 
   const fileLabel =
     result.fileKind === "signed-document"
-      ? "signed document"
-      : "audit certificate";
+      ? "documento assinado"
+      : "certificado de auditoria";
 
   if (result.envelopeDeleted) {
     const heading = result.title
-      ? `This file is unchanged. It is the ${fileLabel} this site produced for \u201c${result.title}\u201d.`
-      : `This file is unchanged. It is the ${fileLabel} this site produced.`;
+      ? `Este arquivo está inalterado. É o ${fileLabel} produzido por este site para \u201c${result.title}\u201d.`
+      : `Este arquivo está inalterado. É o ${fileLabel} produzido por este site.`;
     const details: string[] = [];
 
     if (result.status) {
       details.push(
-        `The envelope was ${STATUS_WORDS[result.status]}${
+        `O envelope foi ${STATUS_WORDS[result.status]}${
           result.finishedAt !== null
-            ? ` on ${formatUtcTimestamp(result.finishedAt)}`
+            ? ` em ${formatUtcTimestamp(result.finishedAt)}`
             : ""
         }.`,
       );
@@ -86,12 +86,12 @@ export function formatVerifyVerdict(result: VerifyResult): VerifyVerdict {
 
     details.push(
       result.deletedAt !== null
-        ? `Its envelope record was deleted from this site on ${formatUtcTimestamp(result.deletedAt)}.`
-        : "Its envelope record has since been deleted from this site.",
+        ? `O registro do envelope foi excluído deste site em ${formatUtcTimestamp(result.deletedAt)}.`
+        : "O registro do envelope foi excluído deste site.",
     );
 
     if (result.envelopeId) {
-      details.push(`Envelope ID ${result.envelopeId}.`);
+      details.push(`ID do envelope ${result.envelopeId}.`);
     }
 
     return {
@@ -102,16 +102,16 @@ export function formatVerifyVerdict(result: VerifyResult): VerifyVerdict {
   }
 
   return {
-    detail: `The envelope was ${STATUS_WORDS[result.status]}${
+    detail: `O envelope foi ${STATUS_WORDS[result.status]}${
       result.finishedAt !== null
-        ? ` on ${formatUtcTimestamp(result.finishedAt)}`
+        ? ` em ${formatUtcTimestamp(result.finishedAt)}`
         : ""
-    } with ${result.signerCount} signer${result.signerCount === 1 ? "" : "s"}${
+    } com ${result.signerCount} signatário${result.signerCount === 1 ? "" : "s"}${
       result.approverCount
-        ? ` and ${result.approverCount} approver${result.approverCount === 1 ? "" : "s"}`
+        ? ` e ${result.approverCount} aprovador${result.approverCount === 1 ? "" : "es"}`
         : ""
-    }. Envelope ID ${result.envelopeId}.`,
-    heading: `This file is unchanged. It is the ${fileLabel} this site produced for \u201c${result.title}\u201d.`,
+    }. ID do envelope ${result.envelopeId}.`,
+    heading: `Este arquivo está inalterado. É o ${fileLabel} produzido por este site para \u201c${result.title}\u201d.`,
     tone: "success",
   };
 }

@@ -18,11 +18,11 @@ import {
 } from "@/lib/password-messages";
 import { signUpSchema } from "@/lib/schemas/auth";
 
-const defaultSuccessMessage = "Check your email to verify your sender account.";
+const defaultSuccessMessage = "Confira seu e-mail para verificar sua conta de remetente.";
 // With no email provider connected, the verification email cannot be sent.
 // Logging in sends it again, so that works once email is set up.
 const SIGNUP_EMAIL_NOT_CONNECTED_MESSAGE =
-  "Your account is created, but this site can't send email yet, so the email that verifies your address couldn't be sent. Ask an administrator to finish email setup in Settings, Organization. Once it's set up, log in and the verification email will be sent.";
+  "Sua conta foi criada, mas este site ainda não consegue enviar e-mails, então o e-mail de verificação não pôde ser enviado. Peça a um administrador para concluir a configuração de e-mail em Configurações, Organização. Assim que estiver configurado, entre na sua conta para receber o e-mail de verificação.";
 
 type AuthErrorLike = {
   code?: string;
@@ -123,9 +123,9 @@ function SignupFormCard({
     <section className="panel w-full max-w-[460px] p-8 sm:p-10">
       <div className="space-y-7">
         <div className="space-y-2">
-          <p className="section-eyebrow">Create account</p>
+          <p className="section-eyebrow">Criar conta</p>
           <h1 className="text-[clamp(1.875rem,4.5vw,2.375rem)] font-extrabold leading-[1.08] tracking-[-0.035em] text-(--fg)">
-            Create your account
+            Crie sua conta
           </h1>
           {signupRule ? (
             <p className="pt-1 text-sm leading-6 text-muted-foreground">
@@ -156,7 +156,7 @@ function SignupFormCard({
 
         {sso && passwordSignIn ? (
           <p className="text-center text-xs font-semibold uppercase tracking-[0.12em] text-(--secondary)">
-            or
+            ou
           </p>
         ) : null}
 
@@ -166,10 +166,10 @@ function SignupFormCard({
               autoComplete="name"
               disabled={formLocked}
               error={errors.fullName}
-              label="Full name"
+              label="Nome completo"
               name="signup-full-name"
               onChange={onFullNameChange}
-              placeholder="Jane Smith"
+              placeholder="Maria Silva"
               readOnly={formLocked}
               value={values.fullName}
             />
@@ -177,10 +177,10 @@ function SignupFormCard({
               autoComplete="email"
               disabled={formLocked}
               error={errors.email}
-              label="Email"
+              label="E-mail"
               name="signup-email"
               onChange={onEmailChange}
-              placeholder="jane@acmecorp.com"
+              placeholder="maria@empresa.com.br"
               readOnly={formLocked}
               type="email"
               value={values.email}
@@ -189,11 +189,11 @@ function SignupFormCard({
               autoComplete="new-password"
               disabled={formLocked}
               error={errors.password}
-              helper="Must be at least 15 characters"
-              label="Password"
+              helper="Deve ter pelo menos 15 caracteres"
+              label="Senha"
               name="signup-password"
               onChange={onPasswordChange}
-              placeholder="Enter a password"
+              placeholder="Digite uma senha"
               readOnly={formLocked}
               type="password"
               value={values.password}
@@ -202,7 +202,7 @@ function SignupFormCard({
             {showSuccess ? (
               <div className="flex flex-col gap-3">
                 <ShellButton className="w-full" href="/login" variant="primary">
-                  Go to log in
+                  Ir para entrar
                 </ShellButton>
                 {onResendVerification ? (
                   <ShellButton
@@ -214,8 +214,8 @@ function SignupFormCard({
                     variant="secondary"
                   >
                     {isResendingVerification
-                      ? "Sending..."
-                      : "Resend verification email"}
+                      ? "Enviando..."
+                      : "Reenviar e-mail de verificação"}
                   </ShellButton>
                 ) : null}
               </div>
@@ -227,19 +227,19 @@ function SignupFormCard({
                 type="submit"
                 variant="primary"
               >
-                {isSubmitting ? "Creating account..." : "Sign up"}
+                {isSubmitting ? "Criando conta..." : "Criar conta"}
               </ShellButton>
             )}
           </form>
         ) : null}
 
         <div className="border-t border-(--border) pt-5 text-sm text-(--secondary)">
-          Already have an account?{" "}
+          Já tem uma conta?{" "}
           <Link
             className="font-bold text-(--accent-ink) underline-offset-4 hover:underline"
             href="/login"
           >
-            Log in
+            Entrar
           </Link>
         </div>
       </div>
@@ -273,18 +273,18 @@ function SignupClosedCard() {
     <section className="panel w-full max-w-[460px] p-8 sm:p-10">
       <div className="space-y-7">
         <div className="space-y-2">
-          <p className="section-eyebrow">Create account</p>
+          <p className="section-eyebrow">Criar conta</p>
           <h1 className="text-[clamp(1.875rem,4.5vw,2.375rem)] font-extrabold leading-[1.08] tracking-[-0.035em] text-(--fg)">
-            Sign-up is closed
+            Cadastro encerrado
           </h1>
           <p className="pt-1 text-sm leading-6 text-muted-foreground">
-            New accounts are not being accepted on this site. If you were sent a
-            document to sign, use the link in that email. You do not need an
-            account.
+            Este site não está aceitando novas contas. Se você recebeu um
+            documento para assinar, use o link enviado naquele e-mail. Não é
+            preciso criar uma conta.
           </p>
         </div>
         <ShellButton className="w-full" href="/login" variant="primary">
-          Go to log in
+          Ir para entrar
         </ShellButton>
       </div>
     </section>
@@ -353,13 +353,13 @@ function LiveSignupShell({
       });
 
       if (!response.ok) {
-        setBannerMessage("We couldn't resend the verification email.");
+        setBannerMessage("Não foi possível reenviar o e-mail de verificação.");
         return;
       }
 
-      setSuccessMessage("Verification email sent. Check your inbox.");
+      setSuccessMessage("E-mail de verificação enviado. Confira sua caixa de entrada.");
     } catch {
-      setBannerMessage("We couldn't resend the verification email.");
+      setBannerMessage("Não foi possível reenviar o e-mail de verificação.");
     } finally {
       setIsResendingVerification(false);
     }
@@ -387,11 +387,11 @@ function LiveSignupShell({
         const field = issue.path[0];
 
         if (field === "email") {
-          nextErrors.email = "Enter a valid email address";
+          nextErrors.email = "Informe um endereço de e-mail válido";
         }
 
         if (field === "fullName") {
-          nextErrors.fullName = "Enter your full name";
+          nextErrors.fullName = "Informe seu nome completo";
         }
 
         if (field === "password") {
@@ -428,21 +428,21 @@ function LiveSignupShell({
 
       if (SIGNUP_RULE_ERROR_CODES.has(result.error.code ?? "")) {
         setBannerMessage(
-          result.error.message ?? "New accounts are not being accepted.",
+          result.error.message ?? "Novas contas não estão sendo aceitas.",
         );
       } else if (
         normalizedErrorMessage.includes("user already exists") ||
         normalizedErrorMessage.includes("use another email")
       ) {
         setErrors({
-          email: "This email is already registered",
+          email: "Este e-mail já está cadastrado",
         });
       } else if (describePasswordRefusal(result.error)) {
         setErrors({
           password: describePasswordRefusal(result.error)!,
         });
       } else {
-        setBannerMessage("Something went wrong. Please try again.");
+        setBannerMessage("Algo deu errado. Tente novamente.");
       }
 
       setIsSubmitting(false);

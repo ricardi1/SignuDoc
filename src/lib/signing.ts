@@ -319,16 +319,16 @@ function getSigningUnavailableMessage(
 ): string {
   switch (state) {
     case "already-signed":
-      return "You've already signed.";
+      return "Você já assinou.";
     case "completed":
-      return "This envelope has been completed.";
+      return "Este envelope foi concluído.";
     case "declined":
-      return "This envelope has been declined.";
+      return "Este envelope foi recusado.";
     case "voided":
-      return "This envelope has been voided.";
+      return "Este envelope foi cancelado.";
     case "expired":
     default:
-      return "This link has expired.";
+      return "Este link expirou.";
   }
 }
 
@@ -393,21 +393,21 @@ function buildCompletionSenderEmail(input: {
   senderName: string;
 }) {
   const completedUrl = getEnvelopeUrl(input.envelopeId);
-  const subject = `"${input.envelopeTitle}" is fully signed`;
+  const subject = `"${input.envelopeTitle}" foi totalmente assinado`;
   const textBody = [
-    `Hi ${input.senderName},`,
+    `Olá, ${input.senderName},`,
     "",
-    `"${input.envelopeTitle}" has been fully signed in ${input.branding.productName}.`,
-    "The final signed PDF and certificate are ready in your dashboard.",
+    `"${input.envelopeTitle}" foi totalmente assinado no ${input.branding.productName}.`,
+    "O PDF final assinado e o certificado de auditoria estão prontos no seu painel.",
     "",
-    "Review the completed envelope:",
+    "Revise o envelope concluído:",
     completedUrl,
   ].join("\n");
   const htmlBody = [
-    `<p>Hi ${escapeHtml(input.senderName)},</p>`,
-    `<p>&ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; has been fully signed in ${escapeHtml(input.branding.productName)}.</p>`,
-    "<p>The final signed PDF and certificate are ready in your dashboard.</p>",
-    `<p><a href="${escapeHtml(completedUrl)}">Review the completed envelope</a></p>`,
+    `<p>Olá, ${escapeHtml(input.senderName)},</p>`,
+    `<p>&ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; foi totalmente assinado no ${escapeHtml(input.branding.productName)}.</p>`,
+    "<p>O PDF final assinado e o certificado de auditoria estão prontos no seu painel.</p>",
+    `<p><a href="${escapeHtml(completedUrl)}">Revisar o envelope concluído</a></p>`,
   ].join("");
   const legalFooter = withUserEmailLegalFooter(
     {
@@ -439,27 +439,28 @@ function buildDeclineNotificationEmail(input: {
   signerName: string;
 }) {
   const envelopeUrl = getEnvelopeUrl(input.envelopeId);
-  const verb = input.rejected ? "rejected" : "declined";
-  const subject = `"${input.envelopeTitle}" was ${verb} by ${input.signerName}`;
+  const passiveVerb = input.rejected ? "rejeitado" : "recusado";
+  const activeVerb = input.rejected ? "rejeitou" : "recusou";
+  const subject = `"${input.envelopeTitle}" foi ${passiveVerb} por ${input.signerName}`;
   const reasonLine = input.declineReason?.trim()
-    ? `Reason provided: ${input.declineReason.trim()}`
+    ? `Motivo informado: ${input.declineReason.trim()}`
     : null;
   const textBody = [
-    `Hi ${input.senderName},`,
+    `Olá, ${input.senderName},`,
     "",
-    `${input.signerName} (${input.signerEmail}) ${verb} "${input.envelopeTitle}" in ${input.branding.productName}.`,
+    `${input.signerName} (${input.signerEmail}) ${activeVerb} "${input.envelopeTitle}" no ${input.branding.productName}.`,
     ...(reasonLine ? ["", reasonLine] : []),
     "",
-    "Review the envelope:",
+    "Revise o envelope:",
     envelopeUrl,
   ].join("\n");
   const htmlBody = [
-    `<p>Hi ${escapeHtml(input.senderName)},</p>`,
-    `<p>${escapeHtml(input.signerName)} (${escapeHtml(input.signerEmail)}) ${verb} &ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; in ${escapeHtml(input.branding.productName)}.</p>`,
+    `<p>Olá, ${escapeHtml(input.senderName)},</p>`,
+    `<p>${escapeHtml(input.signerName)} (${escapeHtml(input.signerEmail)}) ${activeVerb} &ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; no ${escapeHtml(input.branding.productName)}.</p>`,
     reasonLine
-      ? `<p><strong>Reason provided:</strong> ${escapeHtml(input.declineReason!.trim())}</p>`
+      ? `<p><strong>Motivo informado:</strong> ${escapeHtml(input.declineReason!.trim())}</p>`
       : "",
-    `<p><a href="${escapeHtml(envelopeUrl)}">Review the envelope</a></p>`,
+    `<p><a href="${escapeHtml(envelopeUrl)}">Revisar o envelope</a></p>`,
   ].join("");
   const legalFooter = withUserEmailLegalFooter(
     {
@@ -491,33 +492,33 @@ function buildCompletionSignerEmail(input: {
   signerName: string;
   signedDownloadUrl: string;
 }) {
-  const subject = `"${input.envelopeTitle}" is fully signed`;
+  const subject = `"${input.envelopeTitle}" foi totalmente assinado`;
   const textBody = [
-    `Hi ${input.signerName},`,
+    `Olá, ${input.signerName},`,
     "",
-    `"${input.envelopeTitle}" from ${input.senderName} has been fully signed in ${input.branding.productName}.`,
+    `"${input.envelopeTitle}" de ${input.senderName} foi totalmente assinado no ${input.branding.productName}.`,
     ...(input.copyOnly
-      ? [`${input.senderName} asked for you to receive a copy.`]
+      ? [`${input.senderName} solicitou que você recebesse uma cópia.`]
       : []),
     input.attached
-      ? "The completed document and its certificate are attached. Keep them: they are your copy of the agreement."
-      : "The completed document and its certificate are ready.",
+      ? "O documento concluído e o respectivo certificado de auditoria estão anexados. Guarde-os: eles são a sua cópia do acordo."
+      : "O documento concluído e o respectivo certificado de auditoria estão prontos.",
     "",
-    `Download links (available for ${RECIPIENT_DOWNLOAD_LINK_TTL_DAYS} days; an expired link offers to send a new one):`,
-    `Signed PDF: ${input.signedDownloadUrl}`,
-    `Redacted certificate: ${input.evidenceDownloadUrl}`,
+    `Links de download (disponíveis por ${RECIPIENT_DOWNLOAD_LINK_TTL_DAYS} dias; um link expirado permite solicitar um novo):`,
+    `PDF assinado: ${input.signedDownloadUrl}`,
+    `Certificado ocultado: ${input.evidenceDownloadUrl}`,
   ].join("\n");
   const htmlBody = [
-    `<p>Hi ${escapeHtml(input.signerName)},</p>`,
-    `<p>&ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; from ${escapeHtml(input.senderName)} has been fully signed in ${escapeHtml(input.branding.productName)}.</p>`,
+    `<p>Olá, ${escapeHtml(input.signerName)},</p>`,
+    `<p>&ldquo;${escapeHtml(input.envelopeTitle)}&rdquo; de ${escapeHtml(input.senderName)} foi totalmente assinado no ${escapeHtml(input.branding.productName)}.</p>`,
     input.copyOnly
-      ? `<p>${escapeHtml(input.senderName)} asked for you to receive a copy.</p>`
+      ? `<p>${escapeHtml(input.senderName)} solicitou que você recebesse uma cópia.</p>`
       : "",
     input.attached
-      ? "<p>The completed document and its certificate are attached. Keep them: they are your copy of the agreement.</p>"
-      : "<p>The completed document and its certificate are ready.</p>",
-    `<p>Download links are available for ${RECIPIENT_DOWNLOAD_LINK_TTL_DAYS} days. An expired link offers to send a new one.</p>`,
-    `<p><a href="${escapeHtml(input.signedDownloadUrl)}">Download signed PDF</a><br /><a href="${escapeHtml(input.evidenceDownloadUrl)}">Download redacted certificate</a></p>`,
+      ? "<p>O documento concluído e o respectivo certificado de auditoria estão anexados. Guarde-os: eles são a sua cópia do acordo.</p>"
+      : "<p>O documento concluído e o respectivo certificado de auditoria estão prontos.</p>",
+    `<p>Os links de download ficam disponíveis por ${RECIPIENT_DOWNLOAD_LINK_TTL_DAYS} dias. Um link expirado permite solicitar um novo.</p>`,
+    `<p><a href="${escapeHtml(input.signedDownloadUrl)}">Baixar PDF assinado</a><br /><a href="${escapeHtml(input.evidenceDownloadUrl)}">Baixar certificado ocultado</a></p>`,
   ].join("");
   const legalFooter = withUserEmailLegalFooter(
     {
@@ -807,7 +808,7 @@ async function lockSentEnvelope(
   if (locked.rowCount !== 1) {
     // Voided, declined or deleted since the page was opened.
     throw new SigningMutationError(
-      "This signing link is no longer active.",
+      "Este link de assinatura não está mais ativo.",
       409,
     );
   }
@@ -858,7 +859,7 @@ async function lockSignerForPresentedToken(
       locked.expiresAt < Math.floor(Date.now() / 1000))
   ) {
     throw new SigningMutationError(
-      "This signing link is no longer active.",
+      "Este link de assinatura não está mais ativo.",
       409,
     );
   }
@@ -934,7 +935,7 @@ function formatLocalSigningDate(
     submittedAt * 1000 - timezoneOffsetMinutes * 60 * 1000,
   );
 
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat("pt-BR", {
     day: "numeric",
     month: "long",
     timeZone: "UTC",
@@ -949,7 +950,7 @@ function parsePngDataUrl(dataUrl: string): Uint8Array {
 
   if (!match?.[1]) {
     throw new SigningMutationError(
-      "Drawn signatures must be submitted as PNG images.",
+      "Assinaturas desenhadas devem ser enviadas como imagens PNG.",
       400,
     );
   }
@@ -965,7 +966,7 @@ function parsePngDataUrl(dataUrl: string): Uint8Array {
 
   if (decodedByteLength > MAX_DRAWN_SIGNATURE_BYTES) {
     throw new SigningMutationError(
-      "Drawn signature image data is too large.",
+      "Os dados da imagem da assinatura desenhada são grandes demais.",
       400,
     );
   }
@@ -973,12 +974,15 @@ function parsePngDataUrl(dataUrl: string): Uint8Array {
   const imageBody = Buffer.from(base64Body, "base64");
 
   if (imageBody.byteLength === 0) {
-    throw new SigningMutationError("Drawn signature image data is empty.", 400);
+    throw new SigningMutationError(
+      "Os dados da imagem da assinatura desenhada estão vazios.",
+      400,
+    );
   }
 
   if (imageBody.byteLength > MAX_DRAWN_SIGNATURE_BYTES) {
     throw new SigningMutationError(
-      "Drawn signature image data is too large.",
+      "Os dados da imagem da assinatura desenhada são grandes demais.",
       400,
     );
   }
@@ -1031,14 +1035,14 @@ function assertRadioGroupsAnswered(
 
   if (verdict === "too_many") {
     throw new SigningMutationError(
-      "Choose only one option in each group of radio buttons.",
+      "Escolha apenas uma opção em cada grupo de botões de opção.",
       400,
     );
   }
 
   if (verdict === "missing") {
     throw new SigningMutationError(
-      "Complete all required fields before finishing.",
+      "Preencha todos os campos obrigatórios antes de finalizar.",
       400,
     );
   }
@@ -1248,7 +1252,7 @@ async function sendCompletionEmails(input: {
     recipients.map(async (signer) => {
       if (!signer.id) {
         throw new SigningMutationError(
-          "Completed signer records must include an id.",
+          "Registros de signatários concluídos devem incluir um id.",
           500,
         );
       }
@@ -1445,7 +1449,7 @@ export async function sendSignerEmailCode(
   const now = Math.floor(Date.now() / 1000);
 
   if (!state.requireEmailCode) {
-    throw new SigningMutationError("No code is needed for this link.", 400);
+    throw new SigningMutationError("Nenhum código é necessário para este link.", 400);
   }
 
   if (
@@ -1504,7 +1508,7 @@ export async function sendSignerEmailCode(
 
     if (!stillThisLink) {
       throw new SigningMutationError(
-        "This signing link is no longer active.",
+        "Este link de assinatura não está mais ativo.",
         409,
       );
     }
@@ -1515,7 +1519,7 @@ export async function sendSignerEmailCode(
 
     if (current.emailCodeHash === null || current.emailCodeSentAt === null) {
       throw new SigningMutationError(
-        "The code could not be sent right now. Try again.",
+        "Não foi possível enviar o código agora. Tente novamente.",
         503,
       );
     }
@@ -1529,19 +1533,19 @@ export async function sendSignerEmailCode(
 
   const minutes = Math.round(EMAIL_CODE_TTL_SECONDS / 60);
   const textBody = [
-    `Hi ${context.signer.name},`,
+    `Olá, ${context.signer.name},`,
     "",
-    `Your code to open "${context.envelope.title}" in ${branding.productName} is:`,
+    `Seu código para abrir "${context.envelope.title}" no ${branding.productName} é:`,
     "",
     issued.code,
     "",
-    `It works for ${String(minutes)} minutes. If you did not just open a signing link, ignore this email.`,
+    `Ele funciona por ${String(minutes)} minutos. Se você não acabou de abrir um link de assinatura, ignore este e-mail.`,
   ].join("\n");
   const htmlBody = [
-    `<p>Hi ${escapeHtml(context.signer.name)},</p>`,
-    `<p>Your code to open &ldquo;${escapeHtml(context.envelope.title)}&rdquo; in ${escapeHtml(branding.productName)} is:</p>`,
+    `<p>Olá, ${escapeHtml(context.signer.name)},</p>`,
+    `<p>Seu código para abrir &ldquo;${escapeHtml(context.envelope.title)}&rdquo; no ${escapeHtml(branding.productName)} é:</p>`,
     `<p style="font-size:24px;font-weight:700;letter-spacing:4px">${issued.code}</p>`,
-    `<p>It works for ${String(minutes)} minutes. If you did not just open a signing link, ignore this email.</p>`,
+    `<p>Ele funciona por ${String(minutes)} minutos. Se você não acabou de abrir um link de assinatura, ignore este e-mail.</p>`,
   ].join("");
   const body = withUserEmailLegalFooter({ htmlBody, textBody }, branding);
   let delivery: Awaited<ReturnType<EmailService["send"]>>;
@@ -1549,7 +1553,7 @@ export async function sendSignerEmailCode(
   try {
     delivery = await emailService.send({
       htmlBody: body.htmlBody,
-      subject: `Your code for "${context.envelope.title}"`,
+      subject: `Seu código para "${context.envelope.title}"`,
       template: "signing_code",
       textBody: body.textBody,
       to: context.signer.email,
@@ -1612,7 +1616,7 @@ export async function verifySignerCheck(
   let passed = false;
 
   if (!requiredSignerChecks(state).includes(parsed.method)) {
-    throw new SigningMutationError("This check is not needed.", 400);
+    throw new SigningMutationError("Esta verificação não é necessária.", 400);
   }
 
   if (parsed.method === "account") {
@@ -1672,7 +1676,7 @@ export async function verifySignerCheck(
 
     if (!attempt.allowed) {
       throw new SigningMutationError(
-        "Too many wrong access codes. Ask the sender for the code, or for a new one.",
+        "Muitos códigos de acesso incorretos. Peça o código ao remetente ou solicite um novo.",
         429,
       );
     }
@@ -1705,7 +1709,7 @@ export async function verifySignerCheck(
 
     if (!current) {
       throw new SigningMutationError(
-        "That code has expired. Send a new one.",
+        "Esse código expirou. Envie um novo.",
         410,
       );
     }
@@ -1748,7 +1752,7 @@ export async function verifySignerCheck(
   );
 
   if (!passed) {
-    throw new SigningMutationError("That code is not right.", 400);
+    throw new SigningMutationError("Esse código não está correto.", 400);
   }
 
   return [...new Set([...verifiedMethods, parsed.method])];
@@ -1783,7 +1787,10 @@ export async function checkSigningFieldFit(
   );
 
   if (!field) {
-    throw new SigningMutationError("That field is not yours to fill in.", 404);
+    throw new SigningMutationError(
+      "Esse campo não é seu para preencher.",
+      404,
+    );
   }
 
   const tooLong = await findTypedValueTooLongForField(
@@ -1857,7 +1864,7 @@ export async function recordSignerConsent(
 
   if (parsed.disclosureVersion !== disclosureVersion) {
     throw new SigningMutationError(
-      "The disclosure has changed. Reload the page to read the current one.",
+      "A divulgação foi alterada. Recarregue a página para ler a versão atual.",
       409,
     );
   }
@@ -1900,7 +1907,7 @@ export async function recordSignerConsent(
 
       if (!current || current.signingTokenHash !== presentedTokenHash) {
         throw new SigningMutationError(
-          "This signing link is no longer active.",
+          "Este link de assinatura não está mais ativo.",
           409,
         );
       }
@@ -2233,14 +2240,14 @@ async function reauthenticatePart11Signer(
 
   if (!state.accountUserId || !meaning) {
     throw new SigningMutationError(
-      "This document was sent for Part 11 signatures but has no account or meaning for you. Ask the sender to send it again.",
+      "Este documento foi enviado para assinaturas 21 CFR Part 11, mas não possui conta ou significado definido para você. Peça ao remetente para enviá-lo novamente.",
       409,
     );
   }
 
   if (!reauthentication) {
     throw new SigningMutationError(
-      "Enter your email address and password to sign.",
+      "Informe seu endereço de e-mail e sua senha para assinar.",
       400,
     );
   }
@@ -2317,7 +2324,7 @@ async function commitProviderRevision(
 
   if (!current) {
     throw new SigningMutationError(
-      "The document changed while you were signing. Open your signing link again.",
+      "O documento mudou enquanto você assinava. Abra seu link de assinatura novamente.",
       409,
     );
   }
@@ -2341,7 +2348,7 @@ async function commitProviderRevision(
   );
 
   if (session.rowCount !== 1) {
-    throw new SigningMutationError("This signing session has ended.", 409);
+    throw new SigningMutationError("Esta sessão de assinatura foi encerrada.", 409);
   }
 
   return current.revisionKey === completion.revision.key
@@ -2381,7 +2388,7 @@ async function assertStillSignersTurn(
 
   if (turn.rowCount !== 1) {
     throw new SigningMutationError(
-      "This signing link is no longer active.",
+      "Este link de assinatura não está mais ativo.",
       409,
     );
   }
@@ -2411,7 +2418,7 @@ async function assertTypedValuesFitTheirFields(
 
   if (tooLong) {
     throw new SigningMutationError(
-      `An answer on page ${tooLong.page} is too long to fit in its box on the document. Shorten it to ${tooLong.maxCharacters} characters or fewer, or ask the sender for a bigger box.`,
+      `Uma resposta na página ${tooLong.page} é longa demais para caber na caixa do documento. Encurte para ${tooLong.maxCharacters} caracteres ou menos, ou peça ao remetente uma caixa maior.`,
       400,
     );
   }
@@ -2430,7 +2437,7 @@ function buildSignerSubmission(
 
   if (!currentSignerId) {
     throw new SigningMutationError(
-      "This signing link is no longer active.",
+      "Este link de assinatura não está mais ativo.",
       409,
     );
   }
@@ -2448,7 +2455,7 @@ function buildSignerSubmission(
   if (isApprover(context.signer)) {
     if (currentSignerFields.length > 0) {
       throw new SigningMutationError(
-        "This document has fields for an approver. Ask the sender to send it again.",
+        "Este documento possui campos para um aprovador. Peça ao remetente para enviá-lo novamente.",
         409,
       );
     }
@@ -2466,7 +2473,7 @@ function buildSignerSubmission(
 
   if (currentSignerFields.length === 0) {
     throw new SigningMutationError(
-      "No signable fields are assigned to this signer.",
+      "Nenhum campo assinável está atribuído a este signatário.",
       400,
     );
   }
@@ -2485,7 +2492,7 @@ function buildSignerSubmission(
 
     if (relevantSubmissions.has(submission.fieldId)) {
       throw new SigningMutationError(
-        "Each field can only be submitted once.",
+        "Cada campo só pode ser enviado uma vez.",
         400,
       );
     }
@@ -2636,7 +2643,7 @@ function buildSignerSubmission(
 
   if (missingRequiredField) {
     throw new SigningMutationError(
-      "Complete all required fields before finishing.",
+      "Preencha todos os campos obrigatórios antes de finalizar.",
       400,
     );
   }
@@ -2683,7 +2690,7 @@ async function retryWhileRouteChanges<T>(attempt: () => Promise<T>) {
 
       if (tries >= MAX_ROUTE_ATTEMPTS) {
         throw new SigningMutationError(
-          "Other signers were signing at the same moment. Try again.",
+          "Outros signatários estavam assinando ao mesmo tempo. Tente novamente.",
           409,
         );
       }
@@ -2752,8 +2759,8 @@ async function submitSigningOnce(
   if (approval !== isApprover(context.signer)) {
     throw new SigningMutationError(
       approval
-        ? "This link is for signing, not approving."
-        : "This link is for approving. Approve or reject the document from the page.",
+        ? "Este link é para assinar, não para aprovar."
+        : "Este link é para aprovar. Aprove ou rejeite o documento na página.",
       409,
     );
   }
@@ -2768,7 +2775,7 @@ async function submitSigningOnce(
       providerSignature)
   ) {
     throw new SigningMutationError(
-      "This document cannot be approved here. Ask the sender to send it again.",
+      "Este documento não pode ser aprovado aqui. Peça ao remetente para enviá-lo novamente.",
       409,
     );
   }
@@ -2780,13 +2787,13 @@ async function submitSigningOnce(
   } else if ((context.envelope.signatureLevel ?? "simple") === "simple") {
     if (providerSignature) {
       throw new SigningMutationError(
-        "This document is not signed through a signing provider.",
+        "Este documento não é assinado por meio de um provedor de assinatura.",
         409,
       );
     }
   } else if (!providerSignature) {
     throw new SigningMutationError(
-      "This document is signed with a certificate in your own name. Continue from the signing page.",
+      "Este documento é assinado com um certificado em seu próprio nome. Continue pela página de assinatura.",
       409,
     );
   }
@@ -2799,7 +2806,7 @@ async function submitSigningOnce(
 
   if (signerChecks.state.consentedAt === null) {
     throw new SigningMutationError(
-      "Agree to use electronic records and signatures before signing.",
+      "Concorde em usar registros e assinaturas eletrônicas antes de assinar.",
       409,
     );
   }
@@ -2913,7 +2920,7 @@ async function submitSigningOnce(
         if (!lockedEnvelope) {
           // Voided or declined since the page was opened.
           throw new SigningMutationError(
-            "This signing link is no longer active.",
+            "Este link de assinatura não está mais ativo.",
             409,
           );
         }
@@ -2965,7 +2972,7 @@ async function submitSigningOnce(
 
           if (result.rowCount !== 1) {
             throw new SigningMutationError(
-              "Unable to save one or more field values.",
+              "Não foi possível salvar um ou mais valores de campo.",
               500,
             );
           }
@@ -2997,7 +3004,7 @@ async function submitSigningOnce(
 
         if (signedSignerResult.rowCount !== 1) {
           throw new SigningMutationError(
-            "This signing link is no longer active.",
+            "Este link de assinatura não está mais ativo.",
             409,
           );
         }
@@ -3056,7 +3063,7 @@ async function submitSigningOnce(
 
           if (!activatedNextSigner || !nextSigner.id) {
             throw new SigningMutationError(
-              "Unable to activate the next signer for this envelope.",
+              "Não foi possível ativar o próximo signatário deste envelope.",
               500,
             );
           }
@@ -3151,7 +3158,7 @@ async function submitSigningOnce(
 
     if (!sourcePdfHead.exists) {
       throw new SigningMutationError(
-        "The source document for this envelope could not be found.",
+        "O documento de origem deste envelope não foi encontrado.",
         500,
       );
     }
@@ -3288,7 +3295,7 @@ async function submitSigningOnce(
 
           if (result.rowCount !== 1) {
             throw new SigningMutationError(
-              "Unable to save one or more field values.",
+              "Não foi possível salvar um ou mais valores de campo.",
               500,
             );
           }
@@ -3320,7 +3327,7 @@ async function submitSigningOnce(
 
         if (signedSignerResult.rowCount !== 1) {
           throw new SigningMutationError(
-            "This signing link is no longer active.",
+            "Este link de assinatura não está mais ativo.",
             409,
           );
         }
@@ -3354,7 +3361,7 @@ async function submitSigningOnce(
 
         if (completedEnvelopeResult.rowCount !== 1) {
           throw new SigningMutationError(
-            "Unable to finalize this completed envelope.",
+            "Não foi possível finalizar este envelope concluído.",
             500,
           );
         }
@@ -3478,7 +3485,7 @@ export async function prepareSignerSubmission(
     isApprover(context.signer)
   ) {
     throw new SigningMutationError(
-      "This document is not signed through a signing provider.",
+      "Este documento não é assinado por meio de um provedor de assinatura.",
       409,
     );
   }
@@ -3491,7 +3498,7 @@ export async function prepareSignerSubmission(
 
   if (signerChecks.state.consentedAt === null) {
     throw new SigningMutationError(
-      "Agree to use electronic records and signatures before signing.",
+      "Concorde em usar registros e assinaturas eletrônicas antes de assinar.",
       409,
     );
   }
@@ -3552,7 +3559,7 @@ async function declineSigningOnce(
 
   if (!currentSignerId) {
     throw new SigningMutationError(
-      "This signing link is no longer active.",
+      "Este link de assinatura não está mais ativo.",
       409,
     );
   }
@@ -3565,7 +3572,7 @@ async function declineSigningOnce(
 
   if (!sourcePdfHead.exists) {
     throw new SigningMutationError(
-      "The source document for this envelope could not be found.",
+      "O documento de origem deste envelope não foi encontrado.",
       500,
     );
   }
@@ -3650,7 +3657,7 @@ async function declineSigningOnce(
 
     if (recipientsChanged) {
       throw new SigningMutationError(
-        "This envelope changed while you were declining. Open your signing link again.",
+        "Este envelope foi alterado enquanto você recusava. Abra seu link de assinatura novamente.",
         409,
       );
     }
@@ -3752,7 +3759,7 @@ async function declineSigningOnce(
 
     if (declinedSignerResult.rowCount !== 1) {
       throw new SigningMutationError(
-        "This signing link is no longer active.",
+        "Este link de assinatura não está mais ativo.",
         409,
       );
     }
@@ -3782,7 +3789,7 @@ async function declineSigningOnce(
 
     if (declinedEnvelopeResult.rowCount !== 1) {
       throw new SigningMutationError(
-        "This signing link is no longer active.",
+        "Este link de assinatura não está mais ativo.",
         409,
       );
     }

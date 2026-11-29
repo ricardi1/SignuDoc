@@ -11,17 +11,17 @@ export default function AuthError({
   return (
     <div className="w-full max-w-[520px]">
       <StatusPanel
-        description="This page hit an unexpected error. Please try again."
+        description="Esta página encontrou um erro inesperado. Tente novamente."
         footer={
           <button
             className="btn-quiet min-h-11 px-5"
             onClick={reset}
             type="button"
           >
-            Try again
+            Tentar novamente
           </button>
         }
-        title="Something went wrong."
+        title="Algo deu errado."
         tone="error"
       />
     </div>

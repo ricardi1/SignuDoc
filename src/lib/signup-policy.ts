@@ -114,17 +114,17 @@ export function suggestSignupPolicy(adminEmail: string): SignupPolicy {
 
 export function describeSignupPolicy(policy: SignupPolicy): string {
   if (policy.signupMode === "open") {
-    return "Anyone can create an account.";
+    return "Qualquer pessoa pode criar uma conta.";
   }
 
   if (
     policy.signupMode === "domains" &&
     policy.allowedEmailDomains.length > 0
   ) {
-    return `Accounts can be created with an email address at ${formatDomainList(policy.allowedEmailDomains)}.`;
+    return `Contas podem ser criadas com um endereço de e-mail em ${formatDomainList(policy.allowedEmailDomains)}.`;
   }
 
-  return "New accounts are not being accepted.";
+  return "Novas contas não estão sendo aceitas.";
 }
 
 function formatDomainList(domains: readonly string[]): string {
@@ -134,7 +134,7 @@ function formatDomainList(domains: readonly string[]): string {
     return labels[0] ?? "";
   }
 
-  return `${labels.slice(0, -1).join(", ")} or ${labels[labels.length - 1]}`;
+  return `${labels.slice(0, -1).join(", ")} ou ${labels[labels.length - 1]}`;
 }
 
 export function evaluateSignup(
@@ -164,6 +164,6 @@ export function evaluateSignup(
   return {
     allowed: false,
     code: "signup_closed",
-    message: "New accounts are not being accepted.",
+    message: "Novas contas não estão sendo aceitas.",
   };
 }

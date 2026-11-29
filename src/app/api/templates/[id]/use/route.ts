@@ -55,7 +55,7 @@ export async function POST(request: Request, context: UseTemplateRouteContext) {
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(
-        { error: error.issues[0]?.message ?? "Invalid template request." },
+        { error: error.issues[0]?.message ?? "Solicitação de modelo inválida." },
         { status: 400 },
       );
     }
@@ -83,7 +83,7 @@ export async function POST(request: Request, context: UseTemplateRouteContext) {
     });
 
     return NextResponse.json(
-      { error: "Unable to start an envelope from this template." },
+      { error: "Não foi possível iniciar um envelope a partir deste modelo." },
       { status: 500 },
     );
   }

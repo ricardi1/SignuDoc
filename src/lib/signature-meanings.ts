@@ -8,18 +8,18 @@ export const SIGNATURE_MEANING_DETAILS: Record<
   SignatureMeaning,
   { label: string; statement: string }
 > = {
-  approval: { label: "Approval", statement: "I approve this document." },
+  approval: { label: "Aprovação", statement: "Eu aprovo este documento." },
   authorship: {
-    label: "Authorship",
-    statement: "I am the author of this document.",
+    label: "Autoria",
+    statement: "Eu sou o autor deste documento.",
   },
   responsibility: {
-    label: "Responsibility",
-    statement: "I take responsibility for this document.",
+    label: "Responsabilidade",
+    statement: "Eu assumo responsabilidade por este documento.",
   },
   review: {
-    label: "Review",
-    statement: "I have reviewed this document.",
+    label: "Revisão",
+    statement: "Eu revisei este documento.",
   },
 };
 
@@ -55,5 +55,5 @@ export function buildSignatureManifestation(signer: {
     .replace(/\.\d{3}Z$/, " UTC")
     .replace("T", " ");
 
-  return `Signed by ${signer.name} | ${signedAt} | Meaning: ${SIGNATURE_MEANING_DETAILS[signer.signatureMeaning].label}`;
+  return `Assinado por ${signer.name} | ${signedAt} | Significado: ${SIGNATURE_MEANING_DETAILS[signer.signatureMeaning].label}`;
 }

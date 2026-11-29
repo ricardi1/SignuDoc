@@ -17,7 +17,7 @@ export async function GET(request: Request, context: Context) {
 
       return envelope
         ? apiJson(envelope)
-        : apiError(404, "not_found", "Envelope not found.");
+        : apiError(404, "not_found", "Envelope não encontrado.");
     },
   );
 }
@@ -34,14 +34,14 @@ export async function DELETE(request: Request, context: Context) {
       const envelope = await getApiEnvelope(actor.userId, id);
 
       if (!envelope) {
-        return apiError(404, "not_found", "Envelope not found.");
+        return apiError(404, "not_found", "Envelope não encontrado.");
       }
 
       if (envelope.status !== "draft") {
         return apiError(
           409,
           "wrong_state",
-          "Only a draft can be deleted. Void a sent envelope instead.",
+          "Somente um rascunho pode ser excluído. Cancele um envelope enviado em vez disso.",
         );
       }
 

@@ -112,7 +112,7 @@ async function requireAdmin(actor: WebhookActor, tx: DbExecutor) {
   );
 
   if (row?.role !== "admin") {
-    throw new WebhookEndpointError("Only an administrator can do this.", 403);
+    throw new WebhookEndpointError("Apenas um administrador pode fazer isso.", 403);
   }
 }
 
@@ -181,7 +181,7 @@ export async function createWebhookEndpoint(
 
     if ((count?.count ?? 0) >= MAX_WEBHOOK_ENDPOINTS) {
       throw new WebhookEndpointError(
-        `An install can have up to ${String(MAX_WEBHOOK_ENDPOINTS)} webhook endpoints. Remove one first.`,
+        `Uma instalação pode ter até ${String(MAX_WEBHOOK_ENDPOINTS)} endpoints de webhook. Remova um primeiro.`,
         409,
       );
     }
@@ -248,7 +248,7 @@ export async function updateWebhookEndpoint(
     );
 
     if (!before) {
-      throw new WebhookEndpointError("That endpoint does not exist.", 404);
+      throw new WebhookEndpointError("Esse endpoint não existe.", 404);
     }
 
     const after = await queryOne<WebhookEndpoint>(
@@ -349,11 +349,11 @@ export async function rotateWebhookSecret(
       );
 
       if (!existing) {
-        throw new WebhookEndpointError("That endpoint does not exist.", 404);
+        throw new WebhookEndpointError("Esse endpoint não existe.", 404);
       }
 
       throw new WebhookEndpointError(
-        `This endpoint's old secret still signs until ${new Date(existing.previousSecretExpiresAt * 1000).toISOString()}, so receivers can switch. Make another new secret after that, or remove the endpoint and add it again to replace its secret now.`,
+        `O segredo anterior deste endpoint continua assinando até ${new Date(existing.previousSecretExpiresAt * 1000).toISOString()}, para que os receptores possam migrar. Gere outro novo segredo depois disso, ou remova o endpoint e adicione-o novamente para substituir o segredo agora.`,
         409,
       );
     }
@@ -388,7 +388,7 @@ export async function deleteWebhookEndpoint(
     );
 
     if (!removed) {
-      throw new WebhookEndpointError("That endpoint does not exist.", 404);
+      throw new WebhookEndpointError("Esse endpoint não existe.", 404);
     }
 
     await recordSystemAuditEvent(

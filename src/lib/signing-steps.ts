@@ -53,7 +53,7 @@ export function normalizeSigningSteps(
 
   if (given.length !== requested.length) {
     throw new SigningStepError(
-      "Give every signer a step in the signing order, or none of them.",
+      "Defina uma etapa na ordem de assinatura para todos os signatários, ou para nenhum deles.",
     );
   }
 
@@ -63,12 +63,12 @@ export function normalizeSigningSteps(
 
   for (const step of given) {
     if (!Number.isInteger(step) || step < 1) {
-      throw new SigningStepError("Steps in the signing order start at 1.");
+      throw new SigningStepError("As etapas da ordem de assinatura começam em 1.");
     }
 
     if (previous !== null && step < previous) {
       throw new SigningStepError(
-        "List the signers in signing order: a later step cannot come before an earlier one.",
+        "Liste os signatários na ordem de assinatura: uma etapa posterior não pode vir antes de uma anterior.",
       );
     }
 
@@ -162,7 +162,7 @@ export function joinNames(names: readonly string[]): string {
     return names[0] ?? "";
   }
 
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
 }
 
 /**

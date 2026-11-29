@@ -83,7 +83,7 @@ export async function GET(
     });
 
     return NextResponse.json(
-      { error: "The audit trail could not be exported." },
+      { error: "Não foi possível exportar a trilha de auditoria." },
       { status: 500 },
     );
   }

@@ -140,7 +140,7 @@ function getResendErrorMessage(error: unknown): string {
     return (error as { message: string }).message;
   }
 
-  return "Email delivery failed.";
+  return "Falha ao enviar o e-mail.";
 }
 
 function buildResendOptions(options?: EmailSendOptions) {
@@ -331,7 +331,7 @@ export async function resolveEmailAddresses(
 
 /** What a sender is told when an action needs email and none is connected. */
 export const EMAIL_NOT_CONNECTED_MESSAGE =
-  "Email is not set up yet, so signers can't be emailed. An administrator can finish email setup in Settings, Organization.";
+  "O e-mail ainda não está configurado, portanto não é possível enviar e-mails aos signatários. Um administrador pode concluir a configuração de e-mail em Configurações, Organização.";
 
 /**
  * Whether an error is createEmailService's refusal for a missing provider
@@ -425,7 +425,7 @@ export function createEmailService({
       }
 
       if (messages.some((message) => message.attachments?.length)) {
-        throw new Error("Messages with attachments must be sent one by one.");
+        throw new Error("Mensagens com anexos devem ser enviadas uma por vez.");
       }
 
       const config = await resolveAddresses();

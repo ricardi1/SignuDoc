@@ -242,7 +242,7 @@ export function signInEvents() {
             if (!allowed) {
               throw new APIError("UNAUTHORIZED", {
                 code: "SESSION_ENDED",
-                message: "Your session has ended. Sign in again.",
+                message: "Sua sessão foi encerrada. Faça login novamente.",
               });
             }
           }),
@@ -262,7 +262,7 @@ export function signInEvents() {
             ) {
               throw new APIError("BAD_REQUEST", {
                 code: "ID_TOKEN_SIGN_IN_NOT_ALLOWED",
-                message: "Sign in through your organization's sign-in page.",
+                message: "Faça login pela página de login da sua organização.",
               });
             }
           }),
@@ -281,7 +281,7 @@ export function signInEvents() {
               throw new APIError("BAD_REQUEST", {
                 code: "TRUST_DEVICE_NOT_ALLOWED",
                 message:
-                  "This install asks for the second step at every sign-in.",
+                  "Esta instalação solicita a segunda etapa em todos os logins.",
               });
             }
 
@@ -328,7 +328,7 @@ export function signInEvents() {
               throw new APIError("BAD_REQUEST", {
                 code: "PASSWORD_REQUIRED_FOR_TWO_FACTOR",
                 message:
-                  "This account signs in with single sign-on and has no password here. Two-step sign-in is managed by your identity provider.",
+                  "Esta conta entra com login único (SSO) e não possui senha aqui. A verificação em duas etapas é gerenciada pelo seu provedor de identidade.",
               });
             }
           }),
@@ -343,7 +343,7 @@ export function signInEvents() {
               throw new APIError("FORBIDDEN", {
                 code: "TWO_FACTOR_REQUIRED_BY_ADMINISTRATOR",
                 message:
-                  "Your organization requires two-step sign-in, so it cannot be turned off.",
+                  "Sua organização exige verificação em duas etapas, portanto ela não pode ser desativada.",
               });
             }
           }),

@@ -15,7 +15,7 @@ export function isManualNudgeAvailable(
   return getManualNudgeAvailableAt(lastNudgedAt) <= nowUnixTimestamp;
 }
 
-const reminderAvailabilityFormatter = new Intl.DateTimeFormat("en-US", {
+const reminderAvailabilityFormatter = new Intl.DateTimeFormat("pt-BR", {
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
@@ -25,19 +25,19 @@ const reminderAvailabilityFormatter = new Intl.DateTimeFormat("en-US", {
 
 const SECONDS_PER_DAY = 24 * 60 * 60;
 
-/** "Off", "Every day", "Every 3 days", "Every week". */
+/** "Desativado", "Todos os dias", "A cada 3 dias", "Toda semana". */
 export function formatReminderInterval(intervalDays: number | null): string {
   if (intervalDays === null) {
-    return "Off";
+    return "Desativado";
   }
 
   if (intervalDays === 1) {
-    return "Every day";
+    return "Todos os dias";
   }
 
   return intervalDays === 7
-    ? "Every week"
-    : `Every ${String(intervalDays)} days`;
+    ? "Toda semana"
+    : `A cada ${String(intervalDays)} dias`;
 }
 
 /**

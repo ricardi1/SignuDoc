@@ -13,18 +13,18 @@ import type { WebhookDeliverySummary } from "@/lib/webhooks/log";
 // changed. Administrators only. A signing secret is shown once, right after
 // it is made, and never again.
 
-const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
+const GENERIC_ERROR_MESSAGE = "Algo deu errado. Tente novamente.";
 const WEBHOOK_DOCS_URL =
   "https://github.com/NYLLON-SOFTWARE/SignuDoc/blob/main/docs/api.md#webhooks";
 
 const EVENT_LABELS: Record<WebhookEventType, string> = {
-  "envelope.completed": "Completed",
-  "envelope.declined": "Declined",
-  "envelope.expired": "Expired",
-  "envelope.sent": "Sent",
-  "envelope.voided": "Voided",
-  "signer.signed": "Signer signed",
-  "signer.viewed": "Signer opened it",
+  "envelope.completed": "Concluído",
+  "envelope.declined": "Recusado",
+  "envelope.expired": "Expirado",
+  "envelope.sent": "Enviado",
+  "envelope.voided": "Cancelado",
+  "signer.signed": "Signatário assinou",
+  "signer.viewed": "Signatário abriu",
 };
 
 const timeFormatter = new Intl.DateTimeFormat("en-US", {
@@ -168,13 +168,13 @@ function DeliveryLog({
     <div className="grid gap-2">
       <div className="flex justify-end">
         <button className="btn-quiet" onClick={refresh} type="button">
-          Refresh
+          Atualizar
         </button>
       </div>
       {paused ? (
         <p className="text-sm text-(--secondary)">
-          This endpoint is off, so nothing is sent to it. Deliveries that are
-          waiting go out once it is turned on.
+          Este endpoint está desativado, portanto nada é enviado para ele. As
+          entregas pendentes serão enviadas assim que ele for ativado.
         </p>
       ) : null}
       {actionError ? (
@@ -189,10 +189,10 @@ function DeliveryLog({
       ) : null}
       {deliveries === null ? (
         loadError ? null : (
-          <p className="text-sm text-(--secondary)">Loading...</p>
+          <p className="text-sm text-(--secondary)">Carregando...</p>
         )
       ) : deliveries.length === 0 ? (
-        <p className="text-sm text-(--secondary)">Nothing sent yet.</p>
+        <p className="text-sm text-(--secondary)">Nada enviado ainda.</p>
       ) : (
         <DeliveryList
           canResend={!paused}
@@ -217,7 +217,7 @@ function DeliveryList({
   pendingId: string | null;
 }) {
   return (
-    <ul aria-label="Recent deliveries" className="grid gap-2">
+    <ul aria-label="Entregas recentes" className="grid gap-2">
       {deliveries.map((delivery) => (
         <li
           className="grid gap-1 rounded-lg border border-(--border) px-3 py-2 text-sm"
@@ -227,20 +227,20 @@ function DeliveryList({
             <span className="font-mono text-(--fg)">{delivery.eventType}</span>
             <span className={`pill ${deliveryTone(delivery.status)}`}>
               {delivery.status === "pending" && delivery.attempts > 0
-                ? "Retrying"
+                ? "Tentando novamente"
                 : delivery.status === "pending"
-                  ? "Waiting"
+                  ? "Aguardando"
                   : delivery.status === "delivered"
-                    ? "Delivered"
-                    : "Failed"}
+                    ? "Entregue"
+                    : "Falhou"}
             </span>
             <span className="text-(--secondary)">
               {formatTime(delivery.createdAt)}
               {delivery.attempts > 1
-                ? `, ${String(delivery.attempts)} tries`
+                ? `, ${String(delivery.attempts)} tentativas`
                 : ""}
               {delivery.lastStatusCode !== null
-                ? `, answered ${String(delivery.lastStatusCode)}`
+                ? `, respondeu ${String(delivery.lastStatusCode)}`
                 : ""}
             </span>
           </div>
@@ -248,7 +248,7 @@ function DeliveryList({
             <p className="break-all text-(--secondary)">
               {delivery.lastError}
               {delivery.status === "pending" && delivery.nextAttemptAt
-                ? ` Next try around ${formatTime(delivery.nextAttemptAt) ?? ""}.`
+                ? ` Próxima tentativa por volta de ${formatTime(delivery.nextAttemptAt) ?? ""}.`
                 : ""}
             </p>
           ) : null}
@@ -261,7 +261,7 @@ function DeliveryList({
                 onClick={() => onResend(delivery.id)}
                 type="button"
               >
-                {pendingId === delivery.id ? "Sending..." : "Send again"}
+                {pendingId === delivery.id ? "Enviando..." : "Enviar novamente"}
               </button>
             </div>
           ) : null}
@@ -462,8 +462,8 @@ export function WebhooksPanel() {
 
         setNotice(
           delivery.status === "delivered"
-            ? `The test event was delivered (answered ${String(delivery.lastStatusCode)}).`
-            : `The test event was not delivered: ${delivery.lastError ?? "no answer"}.`,
+            ? `O evento de teste foi entregue (respondeu ${String(delivery.lastStatusCode)}).`
+            : `O evento de teste não foi entregue: ${delivery.lastError ?? "sem resposta"}.`,
         );
       }
 
@@ -506,9 +506,10 @@ export function WebhooksPanel() {
           Webhooks
         </h3>
         <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-          Tell another app when an envelope is sent, opened, signed, completed,
-          declined, voided or expires. Each event is POSTed to the URL as JSON
-          and signed with the endpoint&apos;s secret, the{" "}
+          Avise outro aplicativo quando um envelope for enviado, aberto,
+          assinado, concluído, recusado, cancelado ou expirar. Cada evento é
+          enviado via POST para a URL em JSON e assinado com o segredo do
+          endpoint, no padrão{" "}
           <a
             className="font-semibold text-(--accent) underline-offset-4 hover:underline"
             href={WEBHOOK_DOCS_URL}
@@ -516,9 +517,10 @@ export function WebhooksPanel() {
             target="_blank"
           >
             Standard Webhooks
-          </a>{" "}
-          way. Endpoints get events for every envelope on this install. If the
-          app does not answer, the event is tried again for about two days.
+          </a>
+          . Os endpoints recebem eventos de todos os envelopes desta instalação.
+          Se o aplicativo não responder, o evento é reenviado por cerca de dois
+          dias.
         </p>
       </div>
 
@@ -535,13 +537,13 @@ export function WebhooksPanel() {
             maxLength={2048}
             name="webhook-url"
             onChange={(event) => setUrl(event.target.value)}
-            placeholder="https://app.example.com/webhooks/signudoc"
+            placeholder="https://app.exemplo.com/webhooks/signudoc"
             value={url}
           />
         </label>
         <label className="grid gap-1.5">
           <span className="text-[0.8125rem] font-semibold text-(--secondary)">
-            Description (optional)
+            Descrição (opcional)
           </span>
           <input
             autoComplete="off"
@@ -550,13 +552,13 @@ export function WebhooksPanel() {
             maxLength={200}
             name="webhook-description"
             onChange={(event) => setDescription(event.target.value)}
-            placeholder="What this endpoint is for"
+            placeholder="Para que serve este endpoint"
             value={description}
           />
         </label>
         <fieldset className="grid gap-2">
           <legend className="mb-1.5 text-[0.8125rem] font-semibold text-(--secondary)">
-            Events
+            Eventos
           </legend>
           <div className="grid gap-2 sm:grid-cols-2">
             {webhookEventTypes.map((type) => (
@@ -589,7 +591,7 @@ export function WebhooksPanel() {
             onClick={() => void createEndpoint()}
             type="button"
           >
-            {isCreating ? "Adding..." : "Add endpoint"}
+            {isCreating ? "Adicionando..." : "Adicionar endpoint"}
           </button>
         </div>
       </div>
@@ -601,9 +603,9 @@ export function WebhooksPanel() {
           role="status"
         >
           <p className="text-sm font-semibold text-(--fg)">
-            Copy the signing secret for {newSecret.url} now. It is not shown
-            again. Press Done once it is copied, before adding another endpoint
-            or making another secret.
+            Copie o segredo de assinatura de {newSecret.url} agora. Ele não será
+            exibido novamente. Clique em Concluído após copiar, antes de
+            adicionar outro endpoint ou gerar outro segredo.
           </p>
           <code className="block overflow-x-auto rounded-lg border border-(--border) bg-(--paper) px-3 py-2 font-mono text-sm break-all text-(--fg)">
             {newSecret.secret}
@@ -614,14 +616,14 @@ export function WebhooksPanel() {
               onClick={() => void copySecret()}
               type="button"
             >
-              {copied ? "Copied" : "Copy"}
+              {copied ? "Copiado" : "Copiar"}
             </button>
             <button
               className="btn-quiet"
               onClick={() => setNewSecret(null)}
               type="button"
             >
-              Done
+              Concluído
             </button>
           </div>
         </div>
@@ -651,16 +653,16 @@ export function WebhooksPanel() {
               }}
               type="button"
             >
-              Try again
+              Tentar novamente
             </button>
           </div>
         </div>
       ) : null}
 
       {endpoints === null ? null : endpoints.length === 0 ? (
-        <p className="text-sm text-(--secondary)">No endpoints yet.</p>
+        <p className="text-sm text-(--secondary)">Nenhum endpoint ainda.</p>
       ) : (
-        <ul aria-label="Webhook endpoints" className="grid max-w-2xl gap-3">
+        <ul aria-label="Endpoints de webhook" className="grid max-w-2xl gap-3">
           {endpoints.map((endpoint) => (
             <li className="well grid gap-2 p-4" key={endpoint.id}>
               <div className="flex flex-wrap items-center gap-2">
@@ -670,7 +672,7 @@ export function WebhooksPanel() {
                 <span
                   className={`pill ${endpoint.enabled ? "pill-success" : "pill-neutral"}`}
                 >
-                  {endpoint.enabled ? "On" : "Off"}
+                  {endpoint.enabled ? "Ativado" : "Desativado"}
                 </span>
               </div>
               {endpoint.description ? (
@@ -680,18 +682,18 @@ export function WebhooksPanel() {
               ) : null}
               <p className="text-sm text-(--secondary)">
                 {endpoint.events.length === webhookEventTypes.length
-                  ? "All events."
+                  ? "Todos os eventos."
                   : `${endpoint.events.map((type) => EVENT_LABELS[type]).join(", ")}.`}
                 {endpoint.previousSecretExpiresAt &&
                 endpoint.previousSecretExpiresAt > now
-                  ? ` The old secret also signs until ${formatTime(endpoint.previousSecretExpiresAt) ?? ""}, and another new secret can be made after that.`
+                  ? ` O segredo anterior também assina até ${formatTime(endpoint.previousSecretExpiresAt) ?? ""}, e um novo segredo poderá ser gerado depois disso.`
                   : ""}
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 {removingId === endpoint.id ? (
                   <>
                     <span className="text-sm text-(--secondary)">
-                      Remove this endpoint and its delivery log?
+                      Remover este endpoint e seu histórico de entregas?
                     </span>
                     <button
                       className="btn-quiet btn-quiet-danger"
@@ -699,7 +701,7 @@ export function WebhooksPanel() {
                       onClick={() => void act(endpoint, "delete")}
                       type="button"
                     >
-                      {pendingId === endpoint.id ? "Removing..." : "Remove"}
+                      {pendingId === endpoint.id ? "Removendo..." : "Remover"}
                     </button>
                     <button
                       className="btn-quiet"
@@ -707,7 +709,7 @@ export function WebhooksPanel() {
                       onClick={() => setRemovingId(null)}
                       type="button"
                     >
-                      Cancel
+                      Cancelar
                     </button>
                   </>
                 ) : (
@@ -718,7 +720,9 @@ export function WebhooksPanel() {
                       onClick={() => void act(endpoint, "test")}
                       type="button"
                     >
-                      {pendingId === endpoint.id ? "Working..." : "Send test"}
+                      {pendingId === endpoint.id
+                        ? "Processando..."
+                        : "Enviar teste"}
                     </button>
                     <button
                       className="btn-quiet"
@@ -731,7 +735,7 @@ export function WebhooksPanel() {
                       }
                       type="button"
                     >
-                      {endpoint.enabled ? "Turn off" : "Turn on"}
+                      {endpoint.enabled ? "Desativar" : "Ativar"}
                     </button>
                     <button
                       className="btn-quiet"
@@ -745,7 +749,7 @@ export function WebhooksPanel() {
                       onClick={() => void act(endpoint, "rotate")}
                       type="button"
                     >
-                      New secret
+                      Novo segredo
                     </button>
                     <button
                       aria-expanded={openLogId === endpoint.id}
@@ -757,16 +761,18 @@ export function WebhooksPanel() {
                       }
                       type="button"
                     >
-                      {openLogId === endpoint.id ? "Hide log" : "Delivery log"}
+                      {openLogId === endpoint.id
+                        ? "Ocultar histórico"
+                        : "Histórico de entregas"}
                     </button>
                     <button
-                      aria-label={`Remove ${endpoint.url}`}
+                      aria-label={`Remover ${endpoint.url}`}
                       className="btn-quiet btn-quiet-danger"
                       disabled={pendingId !== null}
                       onClick={() => setRemovingId(endpoint.id)}
                       type="button"
                     >
-                      Remove
+                      Remover
                     </button>
                   </>
                 )}

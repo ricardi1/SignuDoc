@@ -98,7 +98,7 @@ export async function POST(
     });
 
     return NextResponse.json(
-      { error: "Unable to void this envelope." },
+      { error: "Não foi possível cancelar este envelope." },
       {
         headers: {
           "cache-control": "private, no-store",

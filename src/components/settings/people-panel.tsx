@@ -11,7 +11,7 @@ import type { PeopleList, Person, PersonRole } from "@/lib/people";
 // is the server's job: what is typed is sent along, and the list on screen
 // is the answer to it.
 
-const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
+const GENERIC_ERROR_MESSAGE = "Algo deu errado. Tente novamente.";
 /** How long typing has to pause before the list is asked for again. */
 const SEARCH_DELAY_MS = 250;
 /** With fewer accounts than this, nobody needs to search. */
@@ -253,15 +253,15 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
     <div className="space-y-5 border-t border-(--border) pt-8">
       <div className="space-y-2">
         <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
-          People
+          Pessoas
         </h3>
         <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-          Everyone with an account here. Administrators can change these
-          settings, answer signer data requests and receive the finished
-          documents of accounts that are closed. When someone stops being an
-          administrator, the documents they received that way move to an
-          administrator who stays. Keep at least two, so that one person leaving
-          does not lock everyone out.
+          Todos que possuem uma conta aqui. Administradores podem alterar estas
+          configurações, responder a solicitações de dados de signatários e
+          receber os documentos concluídos de contas encerradas. Quando alguém
+          deixa de ser administrador, os documentos recebidos dessa forma passam
+          para um administrador que permanece. Mantenha pelo menos dois, para
+          que a saída de uma pessoa não bloqueie o acesso de todos.
         </p>
       </div>
 
@@ -272,18 +272,18 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
       ) : null}
 
       {people === null && !error ? (
-        <p className="text-sm text-(--secondary)">Loading people...</p>
+        <p className="text-sm text-(--secondary)">Carregando pessoas...</p>
       ) : null}
 
       {canSearch ? (
         <label className="grid max-w-sm gap-1.5">
           <span className="text-[0.8125rem] font-semibold text-(--secondary)">
-            Find a person
+            Buscar pessoa
           </span>
           <input
             className="field-input"
             onChange={(event) => setFilter(event.target.value)}
-            placeholder="Name or email"
+            placeholder="Nome ou e-mail"
             type="search"
             value={filter}
           />
@@ -291,7 +291,7 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
       ) : null}
 
       {people ? (
-        <ul aria-label="People" className="space-y-3">
+        <ul aria-label="Pessoas" className="space-y-3">
           {people.map((person) => {
             const isAdmin = person.role === "admin";
             const isYou = person.id === you;
@@ -313,18 +313,18 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
                     <span
                       className={`pill ${isAdmin ? "pill-accent" : "pill-neutral"}`}
                     >
-                      {isAdmin ? "Administrator" : "Member"}
+                      {isAdmin ? "Administrador" : "Membro"}
                     </span>
                     {isYou ? (
-                      <span className="pill pill-neutral">You</span>
+                      <span className="pill pill-neutral">Você</span>
                     ) : null}
                     {!person.emailVerified ? (
                       <span className="pill pill-warning">
-                        Email not confirmed
+                        E-mail não confirmado
                       </span>
                     ) : null}
                     {person.closing ? (
-                      <span className="pill pill-warning">Closing</span>
+                      <span className="pill pill-warning">Encerrando</span>
                     ) : null}
                     {showsPart11(person) ? (
                       person.identityVerifiedAt !== null ? (
@@ -332,19 +332,23 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
                           className="pill pill-success"
                           title={person.identityVerificationNote ?? undefined}
                         >
-                          Identity confirmed
+                          Identidade confirmada
                         </span>
                       ) : (
                         <span className="pill pill-neutral">
-                          Identity not confirmed
+                          Identidade não confirmada
                         </span>
                       )
                     ) : null}
                     {person.signingLockedAt !== null ? (
-                      <span className="pill pill-danger">Signing locked</span>
+                      <span className="pill pill-danger">
+                        Assinatura bloqueada
+                      </span>
                     ) : null}
                     {person.twoFactorEnabled ? (
-                      <span className="pill pill-success">Two-step on</span>
+                      <span className="pill pill-success">
+                        Duas etapas ativada
+                      </span>
                     ) : null}
                   </div>
                   {person.twoFactorEnabled && !isYou ? (
@@ -352,8 +356,8 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
                       {resettingId === person.id ? (
                         <>
                           <span className="text-sm text-(--secondary)">
-                            Turn off their two-step sign-in and sign them out
-                            everywhere?
+                            Desativar a verificação em duas etapas e encerrar
+                            todas as sessões desta pessoa?
                           </span>
                           <button
                             className="btn-quiet btn-quiet-danger"
@@ -361,7 +365,9 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
                             onClick={() => void resetTwoFactorFor(person)}
                             type="button"
                           >
-                            {pendingId === person.id ? "Resetting..." : "Reset"}
+                            {pendingId === person.id
+                              ? "Redefinindo..."
+                              : "Redefinir"}
                           </button>
                           <button
                             className="btn-quiet"
@@ -369,19 +375,19 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
                             onClick={() => setResettingId(null)}
                             type="button"
                           >
-                            Cancel
+                            Cancelar
                           </button>
                         </>
                       ) : (
                         <button
-                          aria-label={`Reset two-step sign-in for ${person.name}`}
+                          aria-label={`Redefinir verificação em duas etapas de ${person.name}`}
                           className="btn-quiet"
                           disabled={pendingId !== null}
                           onClick={() => setResettingId(person.id)}
-                          title="For someone who lost their phone and their backup codes."
+                          title="Para quem perdeu o celular e os códigos de recuperação."
                           type="button"
                         >
-                          Reset two-step sign-in
+                          Redefinir verificação em duas etapas
                         </button>
                       )}
                     </div>
@@ -394,7 +400,7 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
                       {person.identityVerifiedAt === null ? (
                         part11Mode || person.hasOpenPart11Signing ? (
                           <button
-                            aria-label={`Confirm ${person.name}'s identity`}
+                            aria-label={`Confirmar identidade de ${person.name}`}
                             className="btn-quiet"
                             disabled={
                               pendingId !== null ||
@@ -407,29 +413,29 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
                             }}
                             type="button"
                           >
-                            Confirm identity
+                            Confirmar identidade
                           </button>
                         ) : null
                       ) : (
                         <button
-                          aria-label={`Take back ${person.name}'s identity confirmation`}
+                          aria-label={`Revogar confirmação de identidade de ${person.name}`}
                           className="btn-quiet btn-quiet-danger"
                           disabled={pendingId !== null}
                           onClick={() => void changePart11(person, "revoke")}
                           type="button"
                         >
-                          Take back confirmation
+                          Revogar confirmação
                         </button>
                       )}
                       {person.signingLockedAt !== null ? (
                         <button
-                          aria-label={`Unlock signing for ${person.name}`}
+                          aria-label={`Desbloquear assinatura de ${person.name}`}
                           className="btn-quiet"
                           disabled={pendingId !== null}
                           onClick={() => void changePart11(person, "unlock")}
                           type="button"
                         >
-                          Unlock signing
+                          Desbloquear assinatura
                         </button>
                       ) : null}
                     </div>
@@ -438,7 +444,7 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
                     <div className="grid max-w-md gap-2 pt-2">
                       <label className="grid gap-1.5">
                         <span className="text-[0.8125rem] font-semibold text-(--secondary)">
-                          How did you check who this is?
+                          Como você verificou a identidade desta pessoa?
                         </span>
                         <input
                           className="field-input"
@@ -446,7 +452,7 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
                           onChange={(event) =>
                             setVerificationNote(event.target.value)
                           }
-                          placeholder="For example: passport seen in person, HR record 4417"
+                          placeholder="Por exemplo: passaporte conferido pessoalmente, registro de RH 4417"
                           value={verificationNote}
                         />
                       </label>
@@ -460,7 +466,7 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
                           onClick={() => void changePart11(person, "verify")}
                           type="button"
                         >
-                          {pendingId === person.id ? "Saving..." : "Save"}
+                          {pendingId === person.id ? "Salvando..." : "Salvar"}
                         </button>
                         <button
                           className="btn-quiet"
@@ -468,7 +474,7 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
                           onClick={() => setVerifyingId(null)}
                           type="button"
                         >
-                          Cancel
+                          Cancelar
                         </button>
                       </div>
                     </div>
@@ -477,24 +483,24 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
 
                 {isAdmin ? (
                   <button
-                    aria-label={`Remove ${person.name} as administrator`}
+                    aria-label={`Remover ${person.name} como administrador`}
                     className="btn-quiet btn-quiet-danger shrink-0"
                     disabled={pendingId !== null || isLastAdmin}
                     onClick={() => void changeRole(person, "user")}
                     title={
                       isLastAdmin
-                        ? "There has to be at least one administrator."
+                        ? "É necessário haver pelo menos um administrador."
                         : undefined
                     }
                     type="button"
                   >
                     {pendingId === person.id
-                      ? "Saving..."
-                      : "Remove as administrator"}
+                      ? "Salvando..."
+                      : "Remover como administrador"}
                   </button>
                 ) : (
                   <button
-                    aria-label={`Make ${person.name} an administrator`}
+                    aria-label={`Tornar ${person.name} administrador`}
                     className="btn-quiet shrink-0"
                     disabled={
                       pendingId !== null ||
@@ -505,8 +511,8 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
                     type="button"
                   >
                     {pendingId === person.id
-                      ? "Saving..."
-                      : "Make administrator"}
+                      ? "Salvando..."
+                      : "Tornar administrador"}
                   </button>
                 )}
               </li>
@@ -516,13 +522,15 @@ export function PeoplePanel({ part11Mode = false }: { part11Mode?: boolean }) {
       ) : null}
 
       {people && people.length === 0 ? (
-        <p className="text-sm text-(--secondary)">Nobody matches that.</p>
+        <p className="text-sm text-(--secondary)">
+          Nenhuma pessoa corresponde à busca.
+        </p>
       ) : null}
 
       {list && list.total > list.people.length ? (
         <p className="text-sm text-(--secondary)">
-          Showing the first {list.people.length} of {list.total}. Type part of a
-          name or an email address above to find the others.
+          Exibindo as primeiras {list.people.length} de {list.total}. Digite
+          parte de um nome ou endereço de e-mail acima para encontrar as demais.
         </p>
       ) : null}
     </div>

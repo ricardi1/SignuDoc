@@ -79,7 +79,7 @@ export async function POST(request: Request, context: PersonRouteContext) {
         break;
       default:
         return NextResponse.json(
-          { error: "Choose verify, revoke or unlock." },
+          { error: "Escolha verificar, revogar ou desbloquear." },
           { headers: noStore, status: 400 },
         );
     }
@@ -105,7 +105,7 @@ export async function POST(request: Request, context: PersonRouteContext) {
     });
 
     return NextResponse.json(
-      { error: "That change could not be saved." },
+      { error: "Não foi possível salvar essa alteração." },
       { headers: noStore, status: 500 },
     );
   }

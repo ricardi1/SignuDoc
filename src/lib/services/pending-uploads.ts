@@ -79,7 +79,7 @@ export async function readPendingUpload({
   userId: string;
 }): Promise<Uint8Array> {
   if (!isPendingUploadKey(key, userId)) {
-    throw new PendingUploadError("Invalid upload reference.");
+    throw new PendingUploadError("Referência de envio inválida.");
   }
 
   try {
@@ -95,7 +95,7 @@ export async function readPendingUpload({
   } catch (error) {
     if (error instanceof StorageObjectNotFoundError) {
       throw new PendingUploadError(
-        "The uploaded file was not found. Please upload it again.",
+        "O arquivo enviado não foi encontrado. Envie-o novamente.",
       );
     }
 

@@ -18,7 +18,7 @@ const FAILED_ATTEMPT_LIMIT = 30;
 const FAILED_ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
 
 const UNAUTHORIZED_MESSAGE =
-  'Send a valid API key as "Authorization: Bearer sdk_…".';
+  'Envie uma chave de API válida como "Authorization: Bearer sdk_…".';
 
 /**
  * For /api/v1 routes: the key's principal, or the response to send. Every
@@ -74,7 +74,7 @@ export async function requireApiKey(
       apiError(
         429,
         "rate_limited",
-        "This key has made too many requests. Wait and try again.",
+        "Esta chave fez solicitações demais. Aguarde e tente novamente.",
         { "retry-after": String(decision.retryAfterSeconds) },
       ),
       rateLimit,
@@ -86,7 +86,7 @@ export async function requireApiKey(
       apiError(
         403,
         "forbidden",
-        "This key is read-only. Use a key with write access.",
+        "Esta chave é somente leitura. Use uma chave com acesso de gravação.",
       ),
       rateLimit,
     );
@@ -114,7 +114,7 @@ async function refuseBadKey(
     return apiError(
       429,
       "rate_limited",
-      "Too many requests with a bad key. Try again later.",
+      "Muitas solicitações com uma chave inválida. Tente novamente mais tarde.",
       { "retry-after": String(failures.retryAfterSeconds) },
     );
   }
@@ -131,7 +131,7 @@ async function refuseBadKey(
     return apiError(
       429,
       "rate_limited",
-      "Too many requests with a bad key. Try again later.",
+      "Muitas solicitações com uma chave inválida. Tente novamente mais tarde.",
       { "retry-after": String(counted.retryAfterSeconds) },
     );
   }

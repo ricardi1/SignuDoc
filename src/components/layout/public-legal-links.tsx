@@ -45,7 +45,7 @@ export function PublicLegalFooter({
               {
                 external: true,
                 href: branding.termsUrl,
-                label: labelVariant === "long" ? "Terms of Service" : "Terms",
+                label: labelVariant === "long" ? "Termos de Serviço" : "Termos",
               },
             ]
           : []),
@@ -55,12 +55,12 @@ export function PublicLegalFooter({
           ? {
               external: true,
               href: branding.privacyUrl,
-              label: labelVariant === "long" ? "Privacy Policy" : "Privacy",
+              label: labelVariant === "long" ? "Política de Privacidade" : "Privacidade",
             }
           : {
               external: false,
               href: "/signer-privacy",
-              label: labelVariant === "long" ? "Privacy notice" : "Privacy",
+              label: labelVariant === "long" ? "Aviso de privacidade" : "Privacidade",
             },
       ];
 
@@ -68,7 +68,7 @@ export function PublicLegalFooter({
   links.push({
     external: false,
     href: PERMITTED_USE_PATH,
-    label: labelVariant === "long" ? "What this is for" : "E-signatures",
+    label: labelVariant === "long" ? "Para que serve" : "Assinaturas eletrônicas",
   });
 
   return (
@@ -81,7 +81,7 @@ export function PublicLegalFooter({
 
           {links.length > 0 ? (
             <nav
-              aria-label="Footer"
+              aria-label="Rodapé"
               className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2"
             >
               {links.map((link) =>
@@ -115,7 +115,7 @@ export function PublicLegalFooter({
               rel="noreferrer"
               target="_blank"
             >
-              Powered by {SIGNUDOC_NAME}
+              Desenvolvido com {SIGNUDOC_NAME}
             </a>
           )}
         </div>

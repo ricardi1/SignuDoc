@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json(
-      { error: "Updates could not be checked. Please try again." },
+      { error: "Não foi possível verificar atualizações. Tente novamente." },
       { status: 500 },
     );
   }

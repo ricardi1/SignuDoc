@@ -72,7 +72,7 @@ export async function GET(request: Request) {
     });
 
     return NextResponse.json(
-      { error: "The audit trail could not be read." },
+      { error: "Não foi possível ler a trilha de auditoria." },
       { headers: noStore, status: 500 },
     );
   }

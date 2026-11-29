@@ -38,7 +38,7 @@ export async function POST(request: Request, context: Context) {
           return apiError(
             400,
             "invalid_request",
-            "The body is not valid JSON.",
+            "O corpo não é um JSON válido.",
           );
         }
       }
@@ -47,7 +47,7 @@ export async function POST(request: Request, context: Context) {
         return apiError(
           400,
           "invalid_request",
-          'The body must be a JSON object, such as {"reason": "..."}.',
+          'O corpo deve ser um objeto JSON, como {"reason": "..."}.',
         );
       }
 
@@ -61,7 +61,7 @@ export async function POST(request: Request, context: Context) {
         return apiError(
           400,
           "invalid_request",
-          "reason must be a string of at most 1,000 characters.",
+          "reason deve ser uma string de no máximo 1.000 caracteres.",
         );
       }
 
@@ -77,7 +77,7 @@ export async function POST(request: Request, context: Context) {
 
       return envelope
         ? apiJson(envelope)
-        : apiError(404, "not_found", "Envelope not found.");
+        : apiError(404, "not_found", "Envelope não encontrado.");
     },
   );
 }

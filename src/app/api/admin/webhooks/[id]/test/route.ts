@@ -31,14 +31,14 @@ export function POST(request: Request, context: RouteContext) {
 
     if (!endpoint) {
       return NextResponse.json(
-        { error: "That endpoint does not exist." },
+        { error: "Esse endpoint não existe." },
         { headers: noStore, status: 404 },
       );
     }
 
     if (!endpoint.enabled) {
       return NextResponse.json(
-        { error: "Turn the endpoint on first." },
+        { error: "Ative o endpoint primeiro." },
         { headers: noStore, status: 409 },
       );
     }

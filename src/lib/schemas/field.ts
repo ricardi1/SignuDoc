@@ -39,7 +39,7 @@ const fieldOptionSchema = z
   .trim()
   .min(1)
   .max(MAX_FIELD_OPTION_LENGTH)
-  .refine(isWellFormedUnicode, "Each choice must contain valid Unicode text");
+  .refine(isWellFormedUnicode, "Cada opção deve conter texto Unicode válido");
 
 export const MAX_DRAWN_SIGNATURE_BYTES = 256 * 1024;
 const MAX_DRAWN_SIGNATURE_DATA_URL_LENGTH =
@@ -69,7 +69,7 @@ export const fieldPlacementSchema = z
     if (field.label !== undefined && !isWellFormedUnicode(field.label)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Field label must contain valid Unicode text",
+        message: "O rótulo do campo deve conter texto Unicode válido",
         path: ["label"],
       });
     }
@@ -77,7 +77,7 @@ export const fieldPlacementSchema = z
     if (field.options !== undefined && field.type !== "dropdown") {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Only dropdown fields have choices",
+        message: "Apenas campos de lista suspensa possuem opções",
         path: ["options"],
       });
     }
@@ -88,7 +88,7 @@ export const fieldPlacementSchema = z
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Each choice in a dropdown must be different",
+        message: "Cada opção em uma lista suspensa deve ser diferente",
         path: ["options"],
       });
     }
@@ -98,8 +98,8 @@ export const fieldPlacementSchema = z
         code: z.ZodIssueCode.custom,
         message:
           field.type === "radio"
-            ? "A radio button must belong to a group"
-            : "Only radio buttons belong to a group",
+            ? "Um botão de opção deve pertencer a um grupo"
+            : "Apenas botões de opção pertencem a um grupo",
         path: ["groupId"],
       });
     }
@@ -107,7 +107,7 @@ export const fieldPlacementSchema = z
     if (field.x + field.width > 1.000001) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Field width extends beyond the page bounds",
+        message: "A largura do campo ultrapassa os limites da página",
         path: ["width"],
       });
     }
@@ -115,7 +115,7 @@ export const fieldPlacementSchema = z
     if (field.y + field.height > 1.000001) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "Field height extends beyond the page bounds",
+        message: "A altura do campo ultrapassa os limites da página",
         path: ["height"],
       });
     }
@@ -123,7 +123,7 @@ export const fieldPlacementSchema = z
     if (alwaysRequiredFieldTypeSet.has(field.type) && !field.required) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: `${field.type} fields are always required`,
+        message: `Campos do tipo ${field.type} são sempre obrigatórios`,
         path: ["required"],
       });
     }
@@ -164,7 +164,7 @@ export const fieldPlacementListSchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message:
-            "The buttons in a radio group must have the same signer and be required or optional together",
+            "Os botões em um grupo de opções devem ter o mesmo signatário e ser obrigatórios ou opcionais juntos",
           path: [index, "groupId"],
         });
       }
@@ -172,7 +172,7 @@ export const fieldPlacementListSchema = z
       if (group.count === MAX_RADIO_GROUP_BUTTONS + 1) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: `A radio group can have at most ${String(MAX_RADIO_GROUP_BUTTONS)} buttons`,
+          message: `Um grupo de opções pode ter no máximo ${String(MAX_RADIO_GROUP_BUTTONS)} botões`,
           path: [index, "groupId"],
         });
       }
@@ -229,7 +229,7 @@ const drawnSignatureSubmissionSchema = z.object({
     .min(1)
     .max(
       MAX_DRAWN_SIGNATURE_DATA_URL_LENGTH,
-      "Drawn signature image data is too large.",
+      "Os dados da imagem da assinatura desenhada são muito grandes.",
     ),
 });
 

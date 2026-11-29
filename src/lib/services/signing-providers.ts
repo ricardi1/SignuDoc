@@ -114,7 +114,7 @@ async function callJson<T>(
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (error) {
-    throw new SigningProviderError(`${what} could not be reached.`, {
+    throw new SigningProviderError(`Não foi possível conectar a ${what}.`, {
       cause: error,
     });
   }
@@ -134,9 +134,9 @@ async function callJson<T>(
         ? String((parsed as { message: unknown }).message)
         : parsed && typeof parsed === "object" && "error_description" in parsed
           ? String((parsed as { error_description: unknown }).error_description)
-          : `answered ${String(response.status)}`;
+          : `respondeu ${String(response.status)}`;
 
-    throw new SigningProviderError(`${what} failed: ${message.slice(0, 200)}`);
+    throw new SigningProviderError(`Falha em ${what}: ${message.slice(0, 200)}`);
   }
 
   return parsed as T;
@@ -148,10 +148,10 @@ function trimSlash(url: string): string {
 
 function stoppedAt(name: string, query: URLSearchParams): never {
   const description =
-    query.get("error_description") ?? query.get("error") ?? "cancelled";
+    query.get("error_description") ?? query.get("error") ?? "cancelado";
 
   throw new SigningProviderError(
-    `Signing at ${name} did not finish (${description.slice(0, 200)}).`,
+    `A assinatura em ${name} não foi concluída (${description.slice(0, 200)}).`,
   );
 }
 
@@ -179,7 +179,7 @@ export function createEidEasyProvider({
       const docId = typeof data.docId === "string" ? data.docId : null;
 
       if (!docId) {
-        throw new SigningProviderError("The eID Easy document is missing.");
+        throw new SigningProviderError("O documento do eID Easy está ausente.");
       }
 
       const result = await callJson<{
@@ -200,7 +200,7 @@ export function createEidEasyProvider({
       // guidance is not to treat the signature as verified then.
       if (result.status !== "OK" || !result.signed_file_contents) {
         throw new SigningProviderError(
-          "eID Easy has no signature for this document. The signer may have cancelled.",
+          "O eID Easy não retornou assinatura para este documento. O signatário pode ter cancelado.",
         );
       }
 
@@ -240,7 +240,7 @@ export function createEidEasyProvider({
       );
 
       if (!prepared.doc_id) {
-        throw new SigningProviderError("eID Easy did not accept the document.");
+        throw new SigningProviderError("O eID Easy não aceitou o documento.");
       }
 
       const page = new URL(`${base}/sign_contract_external`);
@@ -300,7 +300,7 @@ export function createCscProvider({
   apiUrl,
   clientId,
   clientSecret,
-  name = "your trust service provider",
+  name = "seu provedor de serviços de confiança",
   oauthUrl,
 }: {
   apiUrl: string;
@@ -351,7 +351,7 @@ export function createCscProvider({
     });
 
     if (!token.access_token) {
-      throw new SigningProviderError(`${name} gave no access token.`);
+      throw new SigningProviderError(`${name} não retornou um token de acesso.`);
     }
 
     return token.access_token;
@@ -370,7 +370,7 @@ export function createCscProvider({
 
       if (!code || !verifier) {
         throw new SigningProviderError(
-          `${name} sent the signer back without a code.`,
+          `${name} redirecionou o signatário de volta sem um código.`,
         );
       }
 
@@ -417,8 +417,8 @@ export function createCscProvider({
         if (!chosen) {
           throw new SigningProviderError(
             level === "qualified"
-              ? `${name} has no qualified signing certificate for this signer.`
-              : `${name} has no usable signing certificate for this signer.`,
+              ? `${name} não possui certificado de assinatura qualificado para este signatário.`
+              : `${name} não possui certificado de assinatura utilizável para este signatário.`,
           );
         }
 
@@ -457,7 +457,7 @@ export function createCscProvider({
 
       if (data.step !== "credential") {
         throw new SigningProviderError(
-          `The ${name} session is not one this install made.`,
+          `A sessão do ${name} não foi criada por esta instalação.`,
         );
       }
 
@@ -491,7 +491,7 @@ export function createCscProvider({
       const value = signed.signatures?.[0];
 
       if (!value) {
-        throw new SigningProviderError(`${name} returned no signature.`);
+        throw new SigningProviderError(`${name} não retornou nenhuma assinatura.`);
       }
 
       const raw = Buffer.from(value, "base64");

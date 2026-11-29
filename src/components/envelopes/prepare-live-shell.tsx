@@ -155,82 +155,82 @@ const fieldTools: readonly FieldTool[] = [
   {
     defaultHeight: 0.07,
     defaultWidth: 0.24,
-    label: "Signature",
+    label: "Assinatura",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Sign",
+    placeholderLabel: "Assinar",
     type: "signature",
   },
   {
     defaultHeight: 0.055,
     defaultWidth: 0.14,
-    label: "Initials",
+    label: "Rubrica",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Initials",
+    placeholderLabel: "Rubrica",
     type: "initials",
   },
   {
     defaultHeight: 0.045,
     defaultWidth: 0.12,
-    label: "Date",
+    label: "Data",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Date",
+    placeholderLabel: "Data",
     type: "date",
   },
   {
     defaultHeight: 0.045,
     defaultWidth: 0.2,
-    label: "Name",
+    label: "Nome",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Name",
+    placeholderLabel: "Nome",
     type: "name",
   },
   {
     defaultHeight: 0.055,
     defaultWidth: 0.18,
-    label: "Text",
+    label: "Texto",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Text",
+    placeholderLabel: "Texto",
     type: "text",
   },
   {
     defaultHeight: 0.023,
     defaultWidth: 0.03,
-    label: "Checkbox",
+    label: "Caixa de seleção",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Checkbox",
+    placeholderLabel: "Caixa de seleção",
     type: "checkbox",
   },
   {
     defaultHeight: 0.045,
     defaultWidth: 0.16,
-    label: "Number",
+    label: "Número",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Number",
+    placeholderLabel: "Número",
     type: "number",
   },
   {
     defaultHeight: 0.045,
     defaultWidth: 0.22,
-    label: "Dropdown",
+    label: "Lista suspensa",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Dropdown",
+    placeholderLabel: "Lista suspensa",
     type: "dropdown",
   },
   {
     defaultHeight: 0.023,
     defaultWidth: 0.03,
-    label: "Radio button",
+    label: "Botão de opção",
     minHeight: 0.0045,
     minWidth: 0.006,
-    placeholderLabel: "Radio button",
+    placeholderLabel: "Botão de opção",
     type: "radio",
   },
 ] as const;
@@ -267,7 +267,7 @@ function newLocalId() {
     : `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-const genericSubmitError = "Something went wrong. Please try again.";
+const genericSubmitError = "Algo deu errado. Tente novamente.";
 const autosaveDelayMs = 450;
 
 function buildLiveSigners(
@@ -406,26 +406,26 @@ function PrepareLiveShellNoSigners({ envelopeId }: { envelopeId: string }) {
   return (
     <CanvasShell
       backHref={`/envelopes/${envelopeId}/signers`}
-      backLabel="Back"
+      backLabel="Voltar"
       nextDisabled
-      nextLabel="Next →"
-      stepLabel="Step 3 of 4"
-      title='"Document"'
+      nextLabel="Próximo →"
+      stepLabel="Etapa 3 de 4"
+      title='"Documento"'
     >
       <div className="flex min-h-[calc(100vh-73px)] items-center justify-center p-4 sm:p-6 lg:p-8">
         <section className="panel w-full max-w-[520px] p-8 text-center sm:p-10">
           <h1 className="text-2xl font-extrabold tracking-[-0.03em] text-(--fg)">
-            Add a signer first
+            Adicione um signatário primeiro
           </h1>
           <p className="mt-2 text-sm leading-6 text-(--secondary)">
-            This document has only approvers, and approvers have no fields to
-            place.
+            Este documento tem apenas aprovadores, e aprovadores não possuem
+            campos para posicionar.
           </p>
           <a
             className="mt-7 inline-block text-sm font-semibold text-(--accent)"
             href={`/envelopes/${envelopeId}/signers`}
           >
-            Back to recipients
+            Voltar para destinatários
           </a>
         </section>
       </div>
@@ -437,11 +437,11 @@ function PrepareLiveShellError({ envelopeId }: { envelopeId: string }) {
   return (
     <CanvasShell
       backHref={`/envelopes/${envelopeId}/signers`}
-      backLabel="Back"
+      backLabel="Voltar"
       nextDisabled
-      nextLabel="Next →"
-      stepLabel="Step 3 of 4"
-      title='"Document"'
+      nextLabel="Próximo →"
+      stepLabel="Etapa 3 de 4"
+      title='"Documento"'
     >
       <div className="flex min-h-[calc(100vh-73px)] items-center justify-center p-4 sm:p-6 lg:p-8">
         <section className="panel w-full max-w-[520px] p-8 text-center sm:p-10">
@@ -449,17 +449,17 @@ function PrepareLiveShellError({ envelopeId }: { envelopeId: string }) {
             !
           </div>
           <h1 className="mt-5 text-2xl font-extrabold tracking-[-0.03em] text-(--fg)">
-            Couldn&apos;t load this document
+            Não foi possível carregar este documento
           </h1>
           <p className="mt-2 text-sm leading-6 text-(--secondary)">
-            Something went wrong. Please try again.
+            Algo deu errado. Tente novamente.
           </p>
           <Button
             className="mt-7"
             onClick={() => window.location.reload()}
             type="button"
           >
-            Retry
+            Tentar novamente
           </Button>
         </section>
       </div>
@@ -543,7 +543,7 @@ function PrepareLiveShellContent({
     ? describeChoiceFieldProblem(
         choiceProblem,
         signers.find((signer) => signer.id === choiceProblem.signerId)?.name ??
-          "a signer",
+          "um signatário",
       )
     : null;
   const canContinue = missingSignatureSigner == null && choiceProblem == null;
@@ -896,7 +896,7 @@ function PrepareLiveShellContent({
         window.location.assign(backHref);
       }
     } catch {
-      setSaveError("Your changes could not be saved. Try again.");
+      setSaveError("Não foi possível salvar suas alterações. Tente novamente.");
       setSaveState("error");
     } finally {
       setIsLeaving(false);
@@ -939,20 +939,20 @@ function PrepareLiveShellContent({
   return (
     <CanvasShell
       backHref={backHref}
-      backLabel="Back"
+      backLabel="Voltar"
       nextDisabled={!canContinue}
-      nextLabel="Next →"
+      nextLabel="Próximo →"
       nextLoading={isContinuing}
       onBack={(event) => void handleBack(event)}
       onNext={handleContinue}
-      stepLabel="Step 3 of 4"
+      stepLabel="Etapa 3 de 4"
       title={`"${record.title}"`}
     >
       <div className="grid min-h-[calc(100vh-73px)] lg:grid-cols-[272px_minmax(0,1fr)_304px]">
         <aside className="hidden lg:block">
           <div className="sticky top-[4.5rem] flex max-h-[calc(100vh-4.5rem)] flex-col gap-4 overflow-y-auto py-5 pl-5">
             <section className="panel space-y-3 rounded-[1.25rem] p-4">
-              <p className="section-eyebrow px-1">Fields</p>
+              <p className="section-eyebrow px-1">Campos</p>
               <div className="grid gap-2">
                 {fieldTools.map((tool) => (
                   <FieldToolButton
@@ -974,11 +974,11 @@ function PrepareLiveShellContent({
 
             <section className="panel space-y-3 rounded-[1.25rem] p-4">
               <div className="flex items-center justify-between px-1">
-                <p className="section-eyebrow">Signers</p>
+                <p className="section-eyebrow">Signatários</p>
                 <span className="text-xs font-medium text-(--tertiary)">
                   {fields.length === 1
-                    ? "1 field placed"
-                    : `${String(fields.length)} fields placed`}
+                    ? "1 campo posicionado"
+                    : `${String(fields.length)} campos posicionados`}
                 </span>
               </div>
               <div className="space-y-2">
@@ -1027,7 +1027,7 @@ function PrepareLiveShellContent({
 
               <div className="flex items-center justify-center gap-3">
                 <button
-                  aria-label="Previous page"
+                  aria-label="Página anterior"
                   className="btn-quiet size-10 px-0"
                   disabled={activePage === 1}
                   onClick={() =>
@@ -1044,13 +1044,13 @@ function PrepareLiveShellContent({
                   <ChevronLeftIcon className="size-4" />
                 </button>
                 <div className="min-w-[7.5rem] text-center">
-                  <p className="sr-only">Document page</p>
+                  <p className="sr-only">Página do documento</p>
                   <p className="text-sm font-bold text-(--fg)">
-                    {`Page ${activePage} of ${pageCount}`}
+                    {`Página ${activePage} de ${pageCount}`}
                   </p>
                 </div>
                 <button
-                  aria-label="Next page"
+                  aria-label="Próxima página"
                   className="btn-quiet size-10 px-0"
                   disabled={activePage === pageCount}
                   onClick={() =>
@@ -1084,10 +1084,10 @@ function PrepareLiveShellContent({
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <label className="grid flex-1 gap-1.5">
                 <span className="text-[0.8125rem] font-semibold text-(--secondary)">
-                  Selected signer
+                  Signatário selecionado
                 </span>
                 <select
-                  aria-label="Selected signer"
+                  aria-label="Signatário selecionado"
                   className="field-input"
                   onChange={(event) => setSelectedSignerId(event.target.value)}
                   value={selectedSignerId}
@@ -1106,7 +1106,7 @@ function PrepareLiveShellContent({
                 type="button"
                 variant="secondary"
               >
-                Open field tools
+                Abrir ferramentas de campo
               </Button>
             </div>
           </div>
@@ -1164,7 +1164,7 @@ function PrepareLiveShellContent({
 
                     {armedTool ? (
                       <button
-                        aria-label={`Place ${getFieldTool(armedTool).label} on page ${activePage}`}
+                        aria-label={`Posicionar ${getFieldTool(armedTool).label} na página ${activePage}`}
                         className="absolute inset-0 z-10 cursor-copy bg-transparent"
                         onClick={(event) =>
                           placeField(
@@ -1181,8 +1181,8 @@ function PrepareLiveShellContent({
                         type="button"
                       >
                         <span className="sr-only">
-                          Place {getFieldTool(armedTool).label} on the document
-                          page
+                          Posicionar {getFieldTool(armedTool).label} na página
+                          do documento
                         </span>
                       </button>
                     ) : null}
@@ -1191,11 +1191,11 @@ function PrepareLiveShellContent({
                       <div className="absolute inset-0 z-1 flex items-center justify-center px-6">
                         <div className="max-w-[300px] rounded-[1.25rem] border-2 border-dashed border-(--border-strong) bg-white/92 px-6 py-7 text-center">
                           <p className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
-                            No fields placed yet
+                            Nenhum campo posicionado ainda
                           </p>
                           <p className="mt-2 text-sm leading-6 text-(--secondary)">
-                            Pick a field, then click the page to place it for
-                            the selected signer.
+                            Escolha um campo e clique na página para
+                            posicioná-lo para o signatário selecionado.
                           </p>
                         </div>
                       </div>
@@ -1214,7 +1214,7 @@ function PrepareLiveShellContent({
                           key={field.id}
                           label={
                             field.type === "radio" && field.label
-                              ? `Radio button: ${field.label}`
+                              ? `Botão de opção: ${field.label}`
                               : getFieldTool(field.type).placeholderLabel
                           }
                           onInteractionChange={setIsFieldInteracting}
@@ -1243,14 +1243,14 @@ function PrepareLiveShellContent({
                     {armedTool ? (
                       <div className="pointer-events-none absolute inset-x-4 bottom-4 z-11 rounded-2xl bg-white/95 px-4 py-3 shadow-(--shadow-lift) ring-1 ring-[rgb(var(--accent-rgb)/0.18)] sm:inset-x-6 sm:bottom-6">
                         <p className="text-[0.8125rem] font-bold text-(--accent-ink)">
-                          Ready to place
+                          Pronto para posicionar
                         </p>
                         <p className="mt-1 text-sm text-(--secondary)">
-                          Click the page to place{" "}
+                          Clique na página para posicionar{" "}
                           <span className="font-semibold text-(--fg)">
                             {getFieldTool(armedTool).label}
                           </span>{" "}
-                          for{" "}
+                          para{" "}
                           <span className="font-semibold text-(--fg)">
                             {selectedSigner.name}
                           </span>
@@ -1287,7 +1287,7 @@ function PrepareLiveShellContent({
         <aside className="hidden lg:block">
           <div className="sticky top-[4.5rem] flex max-h-[calc(100vh-4.5rem)] flex-col gap-4 overflow-y-auto py-5 pr-5">
             <section className="panel space-y-3 rounded-[1.25rem] p-4">
-              <p className="section-eyebrow px-1">Inspector</p>
+              <p className="section-eyebrow px-1">Inspetor</p>
               <div>
                 {selectedField && fieldEditorActions ? (
                   <FieldEditor
@@ -1437,14 +1437,14 @@ function MobileFieldToolsSheet({
   return (
     <div className="fixed inset-0 z-40 lg:hidden">
       <button
-        aria-label="Close field tools"
+        aria-label="Fechar ferramentas de campo"
         className="absolute inset-0 bg-[rgba(28,29,43,0.32)]"
         onClick={onClose}
         tabIndex={-1}
         type="button"
       />
       <div
-        aria-label="Field tools"
+        aria-label="Ferramentas de campo"
         aria-modal="true"
         className="absolute inset-x-0 bottom-0 flex max-h-[calc(100dvh-1rem)] flex-col rounded-t-[1.75rem] bg-white pt-5 shadow-[0_-24px_60px_rgba(28,29,43,0.18)]"
         ref={sheetRef}
@@ -1453,14 +1453,14 @@ function MobileFieldToolsSheet({
         <div className="shrink-0 px-4 pb-4">
           <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-(--surface-strong)" />
           <div className="flex items-center justify-between">
-            <p className="section-eyebrow">Fields</p>
+            <p className="section-eyebrow">Campos</p>
             <button
               className="min-h-11 px-2 text-sm font-bold text-(--accent-ink)"
               onClick={onClose}
               ref={doneRef}
               type="button"
             >
-              Done
+              Concluir
             </button>
           </div>
         </div>
@@ -1510,7 +1510,7 @@ function FieldToolButton({ isActive, onSelect, tool }: FieldToolButtonProps) {
           isActive ? "text-white/85" : "text-(--tertiary)"
         }`}
       >
-        {isActive ? "Placing" : "Place"}
+        {isActive ? "Posicionando" : "Posicionar"}
       </span>
     </button>
   );
@@ -1549,14 +1549,15 @@ function SignerCard({
             {signer.name}
           </p>
           <p className="mt-0.5 text-xs text-(--secondary)">
-            {fieldCount} field{fieldCount === 1 ? "" : "s"} placed
+            {fieldCount}{" "}
+            {fieldCount === 1 ? "campo posicionado" : "campos posicionados"}
           </p>
           <p
             className={`mt-1.5 text-xs font-bold ${
               hasSignatureField ? "text-(--success)" : "text-(--danger)"
             }`}
           >
-            {hasSignatureField ? "Signature ready" : "Signature needed"}
+            {hasSignatureField ? "Assinatura pronta" : "Assinatura necessária"}
           </p>
         </div>
       </div>
@@ -1577,13 +1578,13 @@ function EmptyFieldInspector({
     <div className="well px-4 py-4">
       <p className="text-sm font-bold text-(--fg)">
         {activeTool
-          ? `${activeTool.label} ready to place`
-          : "No field selected"}
+          ? `${activeTool.label} pronto para posicionar`
+          : "Nenhum campo selecionado"}
       </p>
       <p className="mt-1.5 text-sm leading-6 text-(--secondary)">
         {activeTool
-          ? `Click the document to place ${activeTool.label.toLowerCase()} for ${selectedSigner.name}.`
-          : "Select a field on the page to edit its settings, or choose a field tool on the left to place a new one."}
+          ? `Clique no documento para posicionar ${activeTool.label.toLowerCase()} para ${selectedSigner.name}.`
+          : "Selecione um campo na página para editar suas configurações ou escolha uma ferramenta de campo à esquerda para posicionar um novo."}
       </p>
     </div>
   );
@@ -1600,7 +1601,7 @@ function SelectedSignerPanel({
 
   return (
     <section className="panel space-y-3 rounded-[1.25rem] p-4">
-      <p className="section-eyebrow px-1">Selected signer</p>
+      <p className="section-eyebrow px-1">Signatário selecionado</p>
       <div className="flex items-center gap-3 px-1">
         <span
           className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-bold"
@@ -1617,8 +1618,8 @@ function SelectedSignerPanel({
           </p>
           <p className="mt-0.5 text-[0.8125rem] text-(--secondary)">
             {activeTool
-              ? `Placing ${activeTool.label.toLowerCase()}`
-              : "New fields will be assigned here"}
+              ? `Posicionando ${activeTool.label.toLowerCase()}`
+              : "Novos campos serão atribuídos aqui"}
           </p>
         </div>
       </div>
@@ -1679,7 +1680,7 @@ function SaveStatusIndicator({
       </span>
       <div className="min-w-0">
         <p className="font-bold text-(--fg)">
-          {isError ? "Save failed" : isSaving ? "Saving..." : "Saved"}
+          {isError ? "Falha ao salvar" : isSaving ? "Salvando..." : "Salvo"}
         </p>
         {saveError ? (
           <p className="truncate text-xs text-(--danger)">{saveError}</p>
@@ -1691,7 +1692,7 @@ function SaveStatusIndicator({
           onClick={onRetrySave}
           type="button"
         >
-          Retry
+          Tentar novamente
         </button>
       ) : null}
     </div>
@@ -1733,9 +1734,9 @@ function FieldEditor({
   const labelId = `${editorId}-label`;
 
   return (
-    <section aria-label="Field settings" role="region">
+    <section aria-label="Configurações do campo" role="region">
       <div className="px-1">
-        <p className="section-eyebrow">Field settings</p>
+        <p className="section-eyebrow">Configurações do campo</p>
         <p className="mt-1 text-base font-extrabold text-(--fg)">
           {tool.label}
         </p>
@@ -1744,7 +1745,7 @@ function FieldEditor({
       <div className="mt-4 space-y-4">
         <div>
           <p className="px-1 text-[0.8125rem] font-semibold text-(--secondary)">
-            Assigned to
+            Atribuído a
           </p>
           <div className="mt-2 grid gap-2">
             {signers.map((signer) => {
@@ -1780,7 +1781,7 @@ function FieldEditor({
               className="block px-1 text-[0.8125rem] font-semibold text-(--secondary)"
               htmlFor={optionsId}
             >
-              Choices
+              Opções
             </label>
             <textarea
               aria-describedby={`${optionsId}-help`}
@@ -1790,7 +1791,7 @@ function FieldEditor({
                 setOptionsDraft(event.target.value);
                 onSetOptions(parseOptionLines(event.target.value));
               }}
-              placeholder={"Yes\nNo\nNot sure"}
+              placeholder={"Sim\nNão\nNão tenho certeza"}
               spellCheck={false}
               value={shownOptions}
             />
@@ -1803,8 +1804,8 @@ function FieldEditor({
               id={`${optionsId}-help`}
             >
               {optionCount < 2
-                ? "One choice per line. Add at least two."
-                : `One choice per line. ${String(optionCount)} of up to ${String(MAX_FIELD_OPTIONS)}. The signer picks one.`}
+                ? "Uma opção por linha. Adicione pelo menos duas."
+                : `Uma opção por linha. ${String(optionCount)} de até ${String(MAX_FIELD_OPTIONS)}. O signatário escolhe uma.`}
             </p>
           </div>
         ) : null}
@@ -1815,7 +1816,7 @@ function FieldEditor({
               className="block px-1 text-[0.8125rem] font-semibold text-(--secondary)"
               htmlFor={labelId}
             >
-              What this button means
+              Significado deste botão
             </label>
             <input
               aria-describedby={`${labelId}-help`}
@@ -1828,7 +1829,7 @@ function FieldEditor({
                   toWellFormedText(event.target.value).trim() || undefined,
                 );
               }}
-              placeholder="Yes"
+              placeholder="Sim"
               value={shownLabel}
             />
             <p
@@ -1840,8 +1841,8 @@ function FieldEditor({
               id={`${labelId}-help`}
             >
               {groupSize < 2
-                ? "A radio button needs at least one more in its group."
-                : `${String(groupSize)} buttons in this group. The signer picks one.`}
+                ? "Um botão de opção precisa de pelo menos mais um no mesmo grupo."
+                : `${String(groupSize)} botões neste grupo. O signatário escolhe um.`}
             </p>
             <button
               className="btn-quiet mt-2 w-full"
@@ -1849,7 +1850,7 @@ function FieldEditor({
               onClick={onAddRadioButton}
               type="button"
             >
-              + Add a button to this group
+              + Adicionar botão a este grupo
             </button>
           </div>
         ) : null}
@@ -1857,16 +1858,18 @@ function FieldEditor({
         {isOptionalField ? (
           <div>
             <p className="px-1 text-[0.8125rem] font-semibold text-(--secondary)">
-              {field.type === "radio" ? "Required (whole group)" : "Required"}
+              {field.type === "radio"
+                ? "Obrigatório (todo o grupo)"
+                : "Obrigatório"}
             </p>
             <div className="segmented mt-2 flex w-full">
               {[
                 {
-                  label: "Required",
+                  label: "Obrigatório",
                   value: true,
                 },
                 {
-                  label: "Optional",
+                  label: "Opcional",
                   value: false,
                 },
               ].map((option) => (
@@ -1890,7 +1893,7 @@ function FieldEditor({
           type="button"
           variant="ghost"
         >
-          Delete
+          Excluir
         </Button>
       </div>
     </section>
@@ -1939,7 +1942,7 @@ function placeField(
       typeof window !== "undefined" && "crypto" in window
         ? window.crypto.randomUUID()
         : `field-${fieldCounterRef.current}`,
-    label: tool.type === "radio" ? "Option 1" : undefined,
+    label: tool.type === "radio" ? "Opção 1" : undefined,
     options: tool.type === "dropdown" ? [] : undefined,
     page: activePage,
     // Text, number and checkbox fields start optional; a dropdown or a
@@ -2020,7 +2023,7 @@ function addRadioButton(
       {
         ...source,
         id: nextId,
-        label: `Option ${String(group.length + 1)}`,
+        label: `Opção ${String(group.length + 1)}`,
         y: Math.min(1 - source.height, lowest + source.height * 1.6),
       },
     ];

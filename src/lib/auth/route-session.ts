@@ -10,13 +10,13 @@ export async function requireVerifiedSenderSession(request: Request) {
   const session = await getAuthSessionFromHeaders(request.headers);
 
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
   }
 
   if (session.user.emailVerified === true) {
     if (await needsTwoFactorSetup(await getSettings(), session.user)) {
       return NextResponse.json(
-        { error: "Set up two-step sign-in before continuing." },
+        { error: "Configure a verificação em duas etapas antes de continuar." },
         { status: 403 },
       );
     }
@@ -34,7 +34,7 @@ export async function requireVerifiedSenderSession(request: Request) {
 
   return NextResponse.json(
     {
-      error: "Verify your email address before continuing.",
+      error: "Verifique seu endereço de e-mail antes de continuar.",
     },
     { status: 403 },
   );

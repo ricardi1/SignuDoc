@@ -26,7 +26,7 @@ type SaveTemplateDialogProps = {
   }[];
 };
 
-const genericError = "Something went wrong. Please try again.";
+const genericError = "Algo deu errado. Tente novamente.";
 
 /**
  * Asks what to call the template and each place in its signing order, then
@@ -42,7 +42,7 @@ export function SaveTemplateDialog({
   const formId = useId();
   const [name, setName] = useState(initialName);
   const [roleNames, setRoleNames] = useState(() =>
-    signers.map((_, index) => `Signer ${String(index + 1)}`),
+    signers.map((_, index) => `Signatário ${String(index + 1)}`),
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -102,13 +102,13 @@ export function SaveTemplateDialog({
       <DialogContent className="max-w-lg sm:p-8" showCloseButton={false}>
         <form className="space-y-5" onSubmit={handleSubmit}>
           <DialogHeader className="space-y-3">
-            <DialogTitle>Save as a template</DialogTitle>
+            <DialogTitle>Salvar como modelo</DialogTitle>
             <DialogDescription asChild>
               <div className="space-y-2 text-sm leading-6 text-(--secondary)">
                 <p>
-                  A template keeps this document, where its fields are and the
-                  order people sign in. It does not keep anyone&apos;s name or
-                  email address, or anything that was filled in.
+                  Um modelo mantém este documento, a posição dos campos e a
+                  ordem em que as pessoas assinam. Ele não guarda o nome nem o
+                  e-mail de ninguém, nem nada que tenha sido preenchido.
                 </p>
               </div>
             </DialogDescription>
@@ -116,7 +116,7 @@ export function SaveTemplateDialog({
 
           <label className="grid gap-1.5" htmlFor={`${formId}-name`}>
             <span className="text-[0.8125rem] font-semibold text-(--secondary)">
-              Template name
+              Nome do modelo
             </span>
             <input
               autoFocus
@@ -135,11 +135,12 @@ export function SaveTemplateDialog({
 
           <fieldset className="grid gap-3">
             <legend className="text-[0.9375rem] font-extrabold text-(--fg)">
-              Who signs
+              Quem assina
             </legend>
             <p className="text-[0.8125rem] leading-5 text-(--secondary)">
-              Name each place in the signing order, such as Client or Landlord.
-              You say who that is each time you use the template.
+              Nomeie cada posição na ordem de assinatura, como Cliente ou
+              Locador. Você informará quem é cada pessoa sempre que usar o
+              modelo.
             </p>
             {signers.map((signer, index) => (
               <label
@@ -148,7 +149,7 @@ export function SaveTemplateDialog({
                 key={signer.id}
               >
                 <span className="text-[0.8125rem] font-semibold text-(--secondary)">
-                  Signer {index + 1}, here {signer.name}
+                  Signatário {index + 1}, aqui {signer.name}
                 </span>
                 <input
                   className="field-input"
@@ -168,14 +169,14 @@ export function SaveTemplateDialog({
                 />
                 {signer.role === "approver" ? (
                   <span className="text-xs text-(--tertiary)">
-                    Approves or rejects, with no fields.
+                    Aprova ou rejeita, sem campos.
                   </span>
                 ) : null}
               </label>
             ))}
             {hasRepeatedRoleName ? (
               <p className="text-xs font-semibold text-(--danger)" role="alert">
-                Give each signer a different name.
+                Dê um nome diferente para cada signatário.
               </p>
             ) : null}
           </fieldset>
@@ -192,10 +193,10 @@ export function SaveTemplateDialog({
               onClick={onCancel}
               variant="secondary"
             >
-              Cancel
+              Cancelar
             </ShellButton>
             <ShellButton disabled={!canSave} loading={isSaving} type="submit">
-              {isSaving ? "Saving..." : "Save template"}
+              {isSaving ? "Salvando..." : "Salvar modelo"}
             </ShellButton>
           </div>
         </form>

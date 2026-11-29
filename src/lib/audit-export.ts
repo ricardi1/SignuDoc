@@ -77,7 +77,7 @@ export async function exportEnvelopeAuditCsv(
   );
 
   if (!envelope) {
-    throw new AuditExportError("Envelope not found.", 404);
+    throw new AuditExportError("Envelope não encontrado.", 404);
   }
 
   const rows = await queryMany<{
@@ -116,13 +116,13 @@ export async function exportEnvelopeAuditCsv(
   const chain = await verifyAuditChain(envelopeId, database);
   const body = toCsv([
     ["Envelope", envelopeId, envelope.title],
-    ["Part 11 envelope", envelope.part11 ? "yes" : "no"],
-    ["Exported at (UTC)", new Date().toISOString()],
+    ["Envelope Part 11", envelope.part11 ? "sim" : "não"],
+    ["Exportado em (UTC)", new Date().toISOString()],
     [
-      "Hash chain check",
+      "Verificação da cadeia de hash",
       chain.ok
-        ? `intact (${chain.chainedEvents} chained events)`
-        : `BROKEN at sequence ${chain.brokenAtSequence}`,
+        ? `íntegra (${chain.chainedEvents} eventos encadeados)`
+        : `QUEBRADA na sequência ${chain.brokenAtSequence}`,
     ],
     [],
     [
@@ -141,7 +141,7 @@ export async function exportEnvelopeAuditCsv(
     ...rows.map((row) => [
       row.sequence,
       isoTime(row.createdAt),
-      row.event === "signer_corrected" ? "Signer corrected" : row.event,
+      row.event === "signer_corrected" ? "Signatário corrigido" : row.event,
       row.actorType,
       row.actorEmail,
       row.ipAddress,
@@ -169,14 +169,14 @@ export async function exportSystemAuditCsv(
   const events = await listSystemAuditEventsBetween(from, to, database);
   const chain = await verifySystemAuditChain(database);
   const body = toCsv([
-    ["Install audit trail"],
-    ["From (UTC)", isoTime(from), "To (UTC)", isoTime(to)],
-    ["Exported at (UTC)", new Date().toISOString()],
+    ["Trilha de auditoria da instalação"],
+    ["De (UTC)", isoTime(from), "Até (UTC)", isoTime(to)],
+    ["Exportado em (UTC)", new Date().toISOString()],
     [
-      "Hash chain check (whole trail)",
+      "Verificação da cadeia de hash (trilha completa)",
       chain.ok
-        ? `intact (${chain.events} events)`
-        : `BROKEN at sequence ${chain.brokenAtSequence}`,
+        ? `íntegra (${chain.events} eventos)`
+        : `QUEBRADA na sequência ${chain.brokenAtSequence}`,
     ],
     [],
     [

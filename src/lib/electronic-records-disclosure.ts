@@ -30,7 +30,7 @@ export type DisclosureSection = { heading: string; text: string };
 
 function contactFor(party: DisclosureParty): string {
   return party.contactAddress
-    ? `${party.senderName} at ${party.contactAddress}`
+    ? `${party.senderName} em ${party.contactAddress}`
     : party.senderName;
 }
 
@@ -41,24 +41,24 @@ function standardSections(
 ): DisclosureSection[] {
   return [
     {
-      heading: "Using electronic records and signatures",
-      text: `${sender} asks you to receive this document and sign it electronically instead of on paper. If you agree, your electronic signature has the same effect as a handwritten one, and the documents you receive this way count as delivered to you in writing.`,
+      heading: "Uso de registros e assinaturas eletrônicas",
+      text: `${sender} solicita que você receba este documento e o assine eletronicamente em vez de em papel. Se você concordar, sua assinatura eletrônica terá o mesmo efeito de uma assinatura manuscrita, e os documentos recebidos dessa forma serão considerados entregues por escrito.`,
     },
     {
-      heading: "You can choose paper instead",
-      text: `You do not have to agree. To sign on paper instead, or to ask for a paper copy of any document after signing, contact ${contact}. A paper copy is free unless ${sender} tells you otherwise before you ask.`,
+      heading: "Você pode escolher papel em vez disso",
+      text: `Você não é obrigado a concordar. Para assinar em papel ou solicitar uma cópia em papel de qualquer documento após a assinatura, entre em contato com ${contact}. Uma cópia em papel é gratuita, a menos que ${sender} informe o contrário antes da solicitação.`,
     },
     {
-      heading: "Withdrawing your agreement",
-      text: `You can withdraw this agreement at any time before you sign by declining or by telling ${contact}. Withdrawing does not undo a signature you already gave.`,
+      heading: "Revogação do seu consentimento",
+      text: `Você pode revogar este consentimento a qualquer momento antes de assinar, recusando o documento ou informando ${contact}. A revogação não desfaz uma assinatura já realizada.`,
     },
     {
-      heading: "What you need",
-      text: "A current web browser and a device that can open and save PDF files. You will receive the signed document by email, so keep your email address up to date with the sender. Download and keep the signed copy: it is your record.",
+      heading: "O que você precisa",
+      text: "Um navegador web atualizado e um dispositivo capaz de abrir e salvar arquivos PDF. Você receberá o documento assinado por e-mail, portanto mantenha seu endereço de e-mail atualizado com o remetente. Baixe e guarde a cópia assinada: ela é o seu registro.",
     },
     {
-      heading: "This agreement covers",
-      text: "This document and the notices about it that are sent to you through this site.",
+      heading: "O que este acordo abrange",
+      text: "Este documento e as notificações sobre ele enviadas a você através deste site.",
     },
   ];
 }
@@ -81,7 +81,7 @@ export function standardDisclosureTemplate(): string {
 }
 
 export const CONSENT_STATEMENT =
-  "I have read the disclosure above, I can open and save PDF files on this device, and I agree to use electronic records and signatures for this document.";
+  "Li a divulgação acima, consigo abrir e salvar arquivos PDF neste dispositivo e concordo em usar registros e assinaturas eletrônicas para este documento.";
 
 /**
  * A custom disclosure as it is stored: line endings made the same and the
@@ -134,14 +134,14 @@ export function validateCustomDisclosure(
   }
 
   if (normalized.length > DISCLOSURE_MAX_LENGTH) {
-    return `Keep this to ${DISCLOSURE_MAX_LENGTH} characters or fewer.`;
+    return `Mantenha este texto com no máximo ${DISCLOSURE_MAX_LENGTH} caracteres.`;
   }
 
   for (const paragraph of splitParagraphs(normalized)) {
     const { body, heading } = splitHeading(paragraph);
 
     if (heading !== null && (heading.length === 0 || body.length === 0)) {
-      return 'Put some words under each heading. A heading is a line that starts with "## ".';
+      return 'Adicione texto abaixo de cada título. Um título é uma linha que começa com "## ".';
     }
   }
 

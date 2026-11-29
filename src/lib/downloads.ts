@@ -137,7 +137,7 @@ export class DownloadAccessError extends Error {
 /** A link this site issued whose time is up. A new one can be sent. */
 export class ExpiredDownloadLinkError extends DownloadAccessError {
   constructor() {
-    super("This download link has expired.", 410);
+    super("Este link de download expirou.", 410);
     this.name = "ExpiredDownloadLinkError";
   }
 }
@@ -565,13 +565,13 @@ async function buildSignedPdfDownload(
 ): Promise<EnvelopeDownloadResult> {
   if (envelope.status !== "completed") {
     throw new DownloadAccessError(
-      "Signed PDF downloads are available only for completed envelopes.",
+      "O download do PDF assinado está disponível apenas para envelopes concluídos.",
       409,
     );
   }
 
   if (typeof envelope.completedAt !== "number") {
-    throw new DownloadAccessError("Signed PDF is unavailable.", 404);
+    throw new DownloadAccessError("O PDF assinado não está disponível.", 404);
   }
 
   if (envelope.signedPdfKey) {
@@ -593,7 +593,7 @@ async function buildSignedPdfDownload(
   // A file whose fingerprint was recorded cannot be made again: a rebuilt
   // copy would not match it, and handing one out would undo the point.
   if (envelope.signedPdfSha256) {
-    throw new DownloadAccessError("This file is no longer available.", 404);
+    throw new DownloadAccessError("Este arquivo não está mais disponível.", 404);
   }
 
   const [auditEvents, fields, pages, signers] = await Promise.all([
@@ -624,7 +624,7 @@ async function buildSignedPdfDownload(
     // for example after the retention period removed both.
     // The same words as when any other stored file turns out to be gone.
     if (error instanceof StorageObjectNotFoundError) {
-      throw new DownloadAccessError("This file is no longer available.", 404);
+      throw new DownloadAccessError("Este arquivo não está mais disponível.", 404);
     }
 
     throw error;
@@ -673,7 +673,7 @@ async function buildCertificateDownload(
     envelope.status !== "voided"
   ) {
     throw new DownloadAccessError(
-      "Certificate downloads are available only after completion, decline, or void.",
+      "O download do certificado está disponível apenas após conclusão, recusa ou cancelamento.",
       409,
     );
   }
@@ -703,7 +703,7 @@ async function buildCertificateDownload(
       ? envelope.recipientEvidenceSha256
       : envelope.evidenceSha256
   ) {
-    throw new DownloadAccessError("This file is no longer available.", 404);
+    throw new DownloadAccessError("Este arquivo não está mais disponível.", 404);
   }
 
   const [auditEvents, signers, copyRecipients] = await Promise.all([
@@ -772,7 +772,7 @@ export async function getSenderEnvelopeDownload(
   const storageService = createStorageService();
 
   if (!envelope) {
-    throw new DownloadAccessError("Envelope not found.", 404);
+    throw new DownloadAccessError("Envelope não encontrado.", 404);
   }
 
   if (parsedFileType === "signed") {
@@ -799,7 +799,7 @@ export async function getPublicEnvelopeDownloadForToken(
 
   if (!tokenRow) {
     throw new DownloadAccessError(
-      "This download link is invalid or has expired.",
+      "Este link de download é inválido ou expirou.",
       410,
     );
   }
@@ -812,7 +812,7 @@ export async function getPublicEnvelopeDownloadForToken(
 
   if (!envelope) {
     throw new DownloadAccessError(
-      "This download link is invalid or has expired.",
+      "Este link de download é inválido ou expirou.",
       410,
     );
   }
@@ -825,7 +825,7 @@ export async function getPublicEnvelopeDownloadForToken(
     ))
   ) {
     throw new DownloadAccessError(
-      "This download link is invalid or has expired.",
+      "Este link de download é inválido ou expirou.",
       410,
     );
   }
@@ -906,7 +906,7 @@ async function replaceRecipientDownloadLinks(
   // a second pair would leave that email with dead links.
   if (!previousTokens.some((row) => row.tokenHash === presentedTokenHash)) {
     throw new DownloadAccessError(
-      "This download link is invalid or has expired.",
+      "Este link de download é inválido ou expirou.",
       410,
     );
   }
@@ -979,7 +979,7 @@ export async function renewRecipientDownloadLinks(
       envelope.status !== "voided")
   ) {
     throw new DownloadAccessError(
-      "This download link is invalid or has expired.",
+      "Este link de download é inválido ou expirou.",
       410,
     );
   }

@@ -72,7 +72,7 @@ export async function POST(
 
       return NextResponse.json(
         {
-          error: issue?.message ?? "Invalid signing submission.",
+          error: issue?.message ?? "Envio de assinatura inválido.",
         },
         {
           headers: {
@@ -125,7 +125,7 @@ export async function POST(
 
     return NextResponse.json(
       {
-        error: "Unable to finish signing.",
+        error: "Não foi possível concluir a assinatura.",
       },
       {
         headers: {

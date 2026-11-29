@@ -10,17 +10,17 @@ export default function AppError({
 }) {
   return (
     <StatusPanel
-      description="Something went wrong while loading this page. Please try again."
+      description="Algo deu errado ao carregar esta página. Tente novamente."
       footer={
         <button
           className="btn-quiet min-h-11 px-5"
           onClick={reset}
           type="button"
         >
-          Try again
+          Tentar novamente
         </button>
       }
-      title="We couldn't load this page."
+      title="Não foi possível carregar esta página."
       tone="error"
     />
   );

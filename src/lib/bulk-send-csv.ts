@@ -14,12 +14,12 @@ import { duplicateSignerEmailMessage } from "./schemas/signer.ts";
 export const MAX_BULK_SEND_ROWS = 200;
 
 export const missingBulkSendColumnsMessage =
-  "This CSV needs a name and email column for each signer. For one signer, use name,email. For more than one, name the columns after each role, such as Tenant name,Tenant email.";
+  "Este CSV precisa de uma coluna de nome e e-mail para cada signatário. Para um signatário, use name,email. Para mais de um, nomeie as colunas conforme cada função, como Locatário name,Locatário email.";
 
 export const ambiguousBulkSendColumnsMessage =
-  "Two signers in this template have names that only differ in spacing, so their columns read the same. Write each signer's columns with the role name exactly as the template spells it, as in the example CSV.";
+  "Dois signatários neste modelo têm nomes que diferem apenas nos espaços, fazendo com que suas colunas sejam lidas da mesma forma. Escreva as colunas de cada signatário com o nome da função exatamente como aparece no modelo, conforme o CSV de exemplo.";
 
-export const bulkSendCapMessage = `A batch can send at most ${String(MAX_BULK_SEND_ROWS)} envelopes.`;
+export const bulkSendCapMessage = `Um lote pode enviar no máximo ${String(MAX_BULK_SEND_ROWS)} envelopes.`;
 
 export type BulkSendSigner = {
   email: string;
@@ -135,8 +135,8 @@ export function copyRecipientPairError(
   }
 
   return hasName
-    ? "Enter the copy recipient's email, or clear the name."
-    : "Enter the copy recipient's name, or clear the email.";
+    ? "Informe o e-mail do destinatário em cópia ou limpe o nome."
+    : "Informe o nome do destinatário em cópia ou limpe o e-mail.";
 }
 
 function quoteCsvCell(text: string): string {
@@ -349,7 +349,7 @@ export function parseBulkSendCsv(
   const dataRows = table.slice(1);
 
   if (dataRows.length === 0) {
-    return { error: "Add at least one person.", rows: [] };
+    return { error: "Adicione pelo menos uma pessoa.", rows: [] };
   }
 
   const rows = dataRows.map((cells, index) => {
@@ -370,7 +370,7 @@ export function parseBulkSendCsv(
 }
 
 function duplicateRowMessage(rowNumber: number): string {
-  return `This row is the same as row ${String(rowNumber)}.`;
+  return `Esta linha é igual à linha ${String(rowNumber)}.`;
 }
 
 function signerEmailKey(signers: readonly BulkSendSigner[]): string {
@@ -410,23 +410,23 @@ function firstSignerProblem(
 
   for (const signer of signers) {
     if (signer.name.length === 0) {
-      return "Name is required.";
+      return "O nome é obrigatório.";
     }
 
     const named = nameSchema.safeParse(signer.name);
 
     if (!named.success) {
-      return named.error.issues[0]?.message ?? "Name is required.";
+      return named.error.issues[0]?.message ?? "O nome é obrigatório.";
     }
 
     if (signer.email.length === 0) {
-      return "Email is required.";
+      return "O e-mail é obrigatório.";
     }
 
     const addressed = emailSchema.safeParse(signer.email);
 
     if (!addressed.success) {
-      return "Enter a valid email address.";
+      return "Informe um endereço de e-mail válido.";
     }
 
     const email = addressed.data.toLowerCase();
@@ -436,7 +436,7 @@ function firstSignerProblem(
     }
 
     if (copyRecipientEmails.has(email)) {
-      return "This address is already a signer or a copy recipient.";
+      return "Este endereço já é um signatário ou um destinatário em cópia.";
     }
 
     emails.add(email);
@@ -472,7 +472,7 @@ export function validateBulkSendRows(
       results.push(
         skipped(
           row,
-          title.error.issues[0]?.message ?? "Give the envelope a title.",
+          title.error.issues[0]?.message ?? "Dê um título ao envelope.",
         ),
       );
       continue;

@@ -53,7 +53,7 @@ const refSchema = z
   .max(64)
   .regex(
     /^[A-Za-z0-9._:-]+$/,
-    "Use letters, digits, '.', '_', ':' or '-' in a ref.",
+    "Use letras, dígitos, '.', '_', ':' ou '-' em uma referência.",
   );
 
 const metadataSchema = z
@@ -63,7 +63,7 @@ const metadataSchema = z
       Buffer.byteLength(JSON.stringify(value), "utf8") <=
       MAX_API_METADATA_BYTES,
     {
-      message: `Metadata must be at most ${String(MAX_API_METADATA_BYTES)} bytes of JSON.`,
+      message: `Os metadados devem ter no máximo ${String(MAX_API_METADATA_BYTES)} bytes de JSON.`,
     },
   );
 
@@ -72,7 +72,7 @@ export const apiSendOptionsSchema = z.object({
   expiresInDays: deadlineDaysSchema.optional(),
   permittedUseConfirmed: z.literal(true, {
     message:
-      "Set permittedUseConfirmed to true to confirm the envelope is an ordinary business agreement (see /electronic-signatures on your install).",
+      "Defina permittedUseConfirmed como true para confirmar que o envelope é um acordo comercial comum (veja /electronic-signatures na sua instalação).",
   }),
   reminderIntervalDays: reminderIntervalDaysSchema.optional(),
   signatureLevel: z.enum(["simple", "advanced", "qualified"]).optional(),
@@ -126,7 +126,7 @@ export const apiCreateEnvelopeSchema = z
       if (refs.has(signer.ref)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "Each signer needs its own ref.",
+          message: "Cada signatário precisa de sua própria referência.",
           path: ["signers", index, "ref"],
         });
       }
@@ -138,7 +138,7 @@ export const apiCreateEnvelopeSchema = z
       if (!refs.has(field.signer)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: `No signer has the ref "${field.signer}".`,
+          message: `Nenhum signatário possui a referência "${field.signer}".`,
           path: ["fields", index, "signer"],
         });
       }
@@ -162,7 +162,7 @@ export function describeZodError(error: z.ZodError): string {
   const issue = error.issues[0];
 
   if (!issue) {
-    return "The request is not valid.";
+    return "A solicitação não é válida.";
   }
 
   const where = issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";

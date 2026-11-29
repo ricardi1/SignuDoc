@@ -58,7 +58,7 @@ export async function POST(
 
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Choose a deadline between 1 and 365 days from now." },
+      { error: "Escolha um prazo entre 1 e 365 dias a partir de agora." },
       { headers: noStore, status: 400 },
     );
   }
@@ -94,7 +94,7 @@ export async function POST(
     });
 
     return NextResponse.json(
-      { error: "Unable to change the deadline." },
+      { error: "Não foi possível alterar o prazo." },
       { headers: noStore, status: 500 },
     );
   }

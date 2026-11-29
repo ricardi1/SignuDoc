@@ -9,7 +9,7 @@ import type { Team } from "@/lib/teams";
 // envelopes their teammates send, and can download them once finished;
 // only the sender changes an envelope. See src/lib/envelope-access.ts.
 
-const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
+const GENERIC_ERROR_MESSAGE = "Algo deu errado. Tente novamente.";
 
 type TeamsResponse = { error?: string; teams?: Team[] } | null;
 
@@ -122,7 +122,7 @@ export function TeamsPanel() {
   }
 
   async function handleRename(team: Team) {
-    const name = window.prompt("New name for the team", team.name);
+    const name = window.prompt("Novo nome para a equipe", team.name);
 
     if (name === null || name.trim() === team.name) {
       return;
@@ -136,7 +136,7 @@ export function TeamsPanel() {
   async function handleDelete(team: Team) {
     if (
       !window.confirm(
-        `Delete the team "${team.name}"? Its members keep their envelopes, but stop seeing each other's.`,
+        `Excluir a equipe "${team.name}"? Os membros manterão seus envelopes, mas deixarão de ver os dos colegas.`,
       )
     ) {
       return;
@@ -149,13 +149,14 @@ export function TeamsPanel() {
     <div className="space-y-5 border-t border-(--border) pt-8">
       <div className="space-y-2">
         <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
-          Teams
+          Equipes
         </h3>
         <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-          People on a team see the envelopes their teammates send: who has
-          signed, the audit trail, and the signed PDF and certificate once it is
-          finished. Only the sender can change, remind or void an envelope, and
-          drafts stay private. Administrators see every sent envelope.
+          As pessoas de uma equipe veem os envelopes enviados por seus colegas:
+          quem já assinou, a trilha de auditoria e o PDF assinado e o
+          certificado após a conclusão. Apenas o remetente pode alterar, enviar
+          lembretes ou cancelar um envelope, e rascunhos permanecem privados.
+          Administradores veem todos os envelopes enviados.
         </p>
       </div>
 
@@ -171,14 +172,14 @@ export function TeamsPanel() {
       >
         <label className="grid gap-1.5">
           <span className="text-[0.8125rem] font-semibold text-(--secondary)">
-            Team name
+            Nome da equipe
           </span>
           <input
             className="field-input"
             disabled={pending || loading}
             maxLength={80}
             onChange={(event) => setNewName(event.target.value)}
-            placeholder="Sales"
+            placeholder="Vendas"
             type="text"
             value={newName}
           />
@@ -187,22 +188,23 @@ export function TeamsPanel() {
           disabled={pending || loading || newName.trim().length === 0}
           type="submit"
         >
-          Add team
+          Adicionar equipe
         </ShellButton>
       </form>
 
       {teams === null && !error ? (
-        <p className="text-sm text-(--secondary)">Loading teams...</p>
+        <p className="text-sm text-(--secondary)">Carregando equipes...</p>
       ) : null}
 
       {teams && teams.length === 0 ? (
         <p className="text-sm text-(--secondary)">
-          No teams yet. Without one, each person sees only their own envelopes.
+          Nenhuma equipe ainda. Sem uma equipe, cada pessoa vê apenas os
+          próprios envelopes.
         </p>
       ) : null}
 
       {teams && teams.length > 0 ? (
-        <ul aria-label="Teams" className="space-y-3">
+        <ul aria-label="Equipes" className="space-y-3">
           {teams.map((team) => (
             <li className="well space-y-3 p-4" key={team.id}>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -218,7 +220,7 @@ export function TeamsPanel() {
                     onClick={() => void handleRename(team)}
                     type="button"
                   >
-                    Rename
+                    Renomear
                   </button>
                   <button
                     className="btn-quiet btn-quiet-danger"
@@ -226,14 +228,14 @@ export function TeamsPanel() {
                     onClick={() => void handleDelete(team)}
                     type="button"
                   >
-                    Delete
+                    Excluir
                   </button>
                 </div>
               </div>
 
               {team.members.length > 0 ? (
                 <ul
-                  aria-label={`Members of ${team.name}`}
+                  aria-label={`Membros de ${team.name}`}
                   className="space-y-2"
                 >
                   {team.members.map((member) => (
@@ -248,7 +250,7 @@ export function TeamsPanel() {
                         </span>
                       </span>
                       <button
-                        aria-label={`Remove ${member.email} from ${team.name}`}
+                        aria-label={`Remover ${member.email} de ${team.name}`}
                         className="btn-quiet btn-quiet-danger shrink-0"
                         disabled={pending}
                         onClick={() =>
@@ -259,13 +261,15 @@ export function TeamsPanel() {
                         }
                         type="button"
                       >
-                        Remove
+                        Remover
                       </button>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-(--secondary)">No members yet.</p>
+                <p className="text-sm text-(--secondary)">
+                  Nenhum membro ainda.
+                </p>
               )}
 
               <form
@@ -273,7 +277,7 @@ export function TeamsPanel() {
                 onSubmit={(event) => void handleAddMember(event, team)}
               >
                 <input
-                  aria-label={`Email of someone to add to ${team.name}`}
+                  aria-label={`E-mail da pessoa a adicionar em ${team.name}`}
                   className="field-input sm:max-w-xs"
                   disabled={pending}
                   onChange={(event) =>
@@ -282,7 +286,7 @@ export function TeamsPanel() {
                       [team.id]: event.target.value,
                     }))
                   }
-                  placeholder="name@example.com"
+                  placeholder="nome@exemplo.com"
                   type="email"
                   value={memberEmails[team.id] ?? ""}
                 />
@@ -293,7 +297,7 @@ export function TeamsPanel() {
                   }
                   type="submit"
                 >
-                  Add member
+                  Adicionar membro
                 </button>
               </form>
             </li>

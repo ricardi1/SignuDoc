@@ -102,7 +102,7 @@ async function requireAdmin(actor: Actor, tx: DbExecutor) {
   );
 
   if (row?.role !== "admin") {
-    throw new EmbeddingError("Only an administrator can do this.", 403);
+    throw new EmbeddingError("Apenas um administrador pode fazer isso.", 403);
   }
 }
 
@@ -115,7 +115,7 @@ export async function addEmbedOrigin(
 
   if (!origin) {
     throw new EmbeddingError(
-      "Enter one site as https:// and its address, such as https://app.example.com, with no path.",
+      "Informe um site com https:// e seu endereço, como https://app.example.com, sem caminho.",
       400,
     );
   }
@@ -136,7 +136,7 @@ export async function addEmbedOrigin(
 
     if ((count?.count ?? 0) >= MAX_EMBED_ORIGINS) {
       throw new EmbeddingError(
-        `Up to ${String(MAX_EMBED_ORIGINS)} sites can be allowed. Remove one first.`,
+        `Até ${String(MAX_EMBED_ORIGINS)} sites podem ser permitidos. Remova um primeiro.`,
         409,
       );
     }
@@ -182,7 +182,7 @@ export async function removeEmbedOrigin(
     );
 
     if ((removed.rowCount ?? 0) === 0) {
-      throw new EmbeddingError("That site is not on the list.", 404);
+      throw new EmbeddingError("Esse site não está na lista.", 404);
     }
 
     // Links already made for the site stop working at once, opened or
@@ -242,14 +242,14 @@ export async function issueEmbedLink(
 
   if (!origin) {
     throw new EmbeddingError(
-      "origin: give the exact origin of the page that frames the signer, such as https://app.example.com.",
+      "origin: informe a origem exata da página que incorpora a assinatura, como https://app.example.com.",
       400,
     );
   }
 
   if (!(await isEmbedOriginAllowed(origin, database))) {
     throw new EmbeddingError(
-      "origin: this site is not allowed to frame signing pages. An administrator can add it under Settings, Organization, Embedded signing.",
+      "origin: este site não tem permissão para incorporar páginas de assinatura. Um administrador pode adicioná-lo em Configurações, Organização, Assinatura incorporada.",
       403,
     );
   }
@@ -269,7 +269,7 @@ export async function issueEmbedLink(
 
     if (!stillAllowed) {
       throw new EmbeddingError(
-        "origin: this site is not allowed to frame signing pages. An administrator can add it under Settings, Organization, Embedded signing.",
+        "origin: este site não tem permissão para incorporar páginas de assinatura. Um administrador pode adicioná-lo em Configurações, Organização, Assinatura incorporada.",
         403,
       );
     }
@@ -289,12 +289,12 @@ export async function issueEmbedLink(
     );
 
     if (!envelope) {
-      throw new EmbeddingError("Envelope not found.", 404);
+      throw new EmbeddingError("Envelope não encontrado.", 404);
     }
 
     if (envelope.delivery !== "embedded") {
       throw new EmbeddingError(
-        'This envelope\'s signers get their links by email. Send it with delivery "embedded" to sign it in your app.',
+        'Os signatários deste envelope recebem seus links por e-mail. Envie-o com delivery "embedded" para assinar no seu aplicativo.',
         409,
       );
     }
@@ -304,7 +304,7 @@ export async function issueEmbedLink(
       (envelope.expiresAt !== null && envelope.expiresAt <= now)
     ) {
       throw new EmbeddingError(
-        "This envelope is not out for signature any more.",
+        "Este envelope não está mais aguardando assinatura.",
         409,
       );
     }
@@ -320,14 +320,14 @@ export async function issueEmbedLink(
     );
 
     if (!signer) {
-      throw new EmbeddingError("Signer not found.", 404);
+      throw new EmbeddingError("Signatário não encontrado.", 404);
     }
 
     if (signer.status !== "notified") {
       throw new EmbeddingError(
         signer.status === "pending"
-          ? "It is not this signer's turn yet."
-          : "This signer has already finished.",
+          ? "Ainda não é a vez deste signatário."
+          : "Este signatário já concluiu.",
         409,
       );
     }

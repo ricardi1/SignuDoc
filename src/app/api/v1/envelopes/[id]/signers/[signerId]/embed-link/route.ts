@@ -37,7 +37,7 @@ export async function POST(request: Request, context: RouteContext) {
       try {
         body = JSON.parse(text) as { origin?: unknown } | null;
       } catch {
-        return apiError(400, "invalid_request", "The body is not valid JSON.");
+        return apiError(400, "invalid_request", "O corpo não é um JSON válido.");
       }
     }
 

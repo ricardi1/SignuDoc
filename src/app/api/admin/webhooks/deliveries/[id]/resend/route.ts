@@ -14,7 +14,7 @@ export function POST(request: Request, context: RouteContext) {
 
     if (!(await resendWebhookDelivery(id))) {
       return NextResponse.json(
-        { error: "That delivery does not exist, or is being sent right now." },
+        { error: "Essa entrega não existe ou está sendo enviada agora." },
         { headers: noStore, status: 409 },
       );
     }

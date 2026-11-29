@@ -26,7 +26,7 @@ export async function GET(request: Request, context: Context) {
         return apiError(
           404,
           "not_found",
-          "Ask for files/signed or files/certificate.",
+          "Solicite files/signed ou files/certificate.",
         );
       }
 

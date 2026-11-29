@@ -59,7 +59,7 @@ function parseGenerateUrlEvent(body: unknown): GenerateUrlEvent {
     body === null ||
     (body as { type?: unknown }).type !== GENERATE_URL_EVENT
   ) {
-    throw new DirectUploadRequestError("Invalid upload request.");
+    throw new DirectUploadRequestError("Solicitação de envio inválida.");
   }
 
   const payload = (body as { payload?: unknown }).payload;
@@ -69,7 +69,7 @@ function parseGenerateUrlEvent(body: unknown): GenerateUrlEvent {
     payload === null ||
     typeof (payload as { pathname?: unknown }).pathname !== "string"
   ) {
-    throw new DirectUploadRequestError("Invalid upload request.");
+    throw new DirectUploadRequestError("Solicitação de envio inválida.");
   }
 
   return {
@@ -100,12 +100,12 @@ export async function authorizeDirectUpload({
     getSignedToken: async (pathname, _clientPayload, multipart) => {
       if (multipart) {
         throw new DirectUploadRequestError(
-          "Multipart uploads are not supported.",
+          "Envios em múltiplas partes não são suportados.",
         );
       }
 
       if (!isPendingUploadKey(pathname, userId)) {
-        throw new DirectUploadRequestError("Invalid upload destination.");
+        throw new DirectUploadRequestError("Destino de envio inválido.");
       }
 
       const token = await issueToken({

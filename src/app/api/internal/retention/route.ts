@@ -28,7 +28,7 @@ async function handle(request: Request) {
       );
     }
 
-    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
   }
 
   try {

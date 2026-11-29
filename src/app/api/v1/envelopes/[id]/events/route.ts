@@ -17,7 +17,7 @@ export async function GET(request: Request, context: Context) {
 
       return events
         ? apiJson({ data: events, object: "list" })
-        : apiError(404, "not_found", "Envelope not found.");
+        : apiError(404, "not_found", "Envelope não encontrado.");
     },
   );
 }

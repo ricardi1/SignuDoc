@@ -133,18 +133,19 @@ const createAccountSchema = z.object({
 });
 
 const FIELD_MESSAGES: Record<SetupFieldName, string> = {
-  email: "Enter a valid email address",
-  fullName: "Enter your full name",
-  organizationName: "Enter the name of your organization",
-  password: "Password must be at least 15 characters",
-  senderAddress: "Enter a valid email address, or leave this empty",
-  setupToken: "Enter the setup token",
-  supportAddress: "Enter an email address people can write to for help",
+  email: "Informe um endereço de e-mail válido",
+  fullName: "Informe seu nome completo",
+  organizationName: "Informe o nome da sua organização",
+  password: "A senha deve ter pelo menos 15 caracteres",
+  senderAddress: "Informe um endereço de e-mail válido ou deixe em branco",
+  setupToken: "Informe o token de configuração",
+  supportAddress:
+    "Informe um endereço de e-mail para o qual as pessoas possam escrever pedindo ajuda",
 };
 
 // A password over the limit is refused, never shortened: the account must
 // be made with exactly what was typed (issue #56).
-const PASSWORD_TOO_LONG_MESSAGE = "Password must be at most 128 characters";
+const PASSWORD_TOO_LONG_MESSAGE = "A senha deve ter no máximo 128 caracteres";
 
 function toFieldErrors(error: z.ZodError) {
   const fieldErrors: Partial<Record<SetupFieldName, string>> = {};
@@ -267,7 +268,7 @@ function assertSetupToken(
 
   if (state.status === "unclaimed" && expectedToken === undefined) {
     throw new SetupError(
-      "This site already has accounts. Set the SETUP_TOKEN environment variable and redeploy to choose its administrator.",
+      "Este site já possui contas. Defina a variável de ambiente SETUP_TOKEN e faça um novo deploy para escolher o administrador.",
       403,
     );
   }
@@ -276,8 +277,8 @@ function assertSetupToken(
     expectedToken !== undefined &&
     !tokensMatch(providedToken, expectedToken)
   ) {
-    throw new SetupError("The setup token is not correct.", 403, {
-      setupToken: "This is not the setup token for this site",
+    throw new SetupError("O token de configuração está incorreto.", 403, {
+      setupToken: "Este não é o token de configuração deste site",
     });
   }
 }
@@ -302,7 +303,7 @@ export async function completeSetup(
   if (!parsedBase.success) {
     // One answer names every field that needs attention, the account's
     // among them, so nobody fixes one field only to be told about the next.
-    throw new SetupError("Check the highlighted fields.", 400, {
+    throw new SetupError("Verifique os campos destacados.", 400, {
       ...accountFieldErrors(rawInput),
       ...toFieldErrors(parsedBase.error),
     });
@@ -325,7 +326,7 @@ export async function completeSetup(
 
       if (lock.rows[0]?.locked !== true) {
         throw new SetupError(
-          "Setup is already running. Try again in a moment.",
+          "A configuração já está em andamento. Tente novamente em um instante.",
           409,
         );
       }
@@ -333,12 +334,12 @@ export async function completeSetup(
       const state = await readSetupState(tx);
 
       if (state.status === "complete") {
-        throw new SetupError("This site has already been set up.", 409);
+        throw new SetupError("Este site já foi configurado.", 409);
       }
 
       if (state.status === "unmigrated") {
         throw new SetupError(
-          "The database is not ready yet. Deploy again so the tables can be created.",
+          "O banco de dados ainda não está pronto. Faça o deploy novamente para que as tabelas possam ser criadas.",
           503,
         );
       }
@@ -371,7 +372,7 @@ export async function completeSetup(
 
         // Refused here, before any account exists.
         if (!parsedAccount.success || supportAddressErrors.supportAddress) {
-          throw new SetupError("Check the highlighted fields.", 400, {
+          throw new SetupError("Verifique os campos destacados.", 400, {
             ...(parsedAccount.success
               ? {}
               : toFieldErrors(parsedAccount.error)),
@@ -409,7 +410,7 @@ export async function completeSetup(
 
         if (promoted.rowCount !== 1) {
           throw new SetupError(
-            "The administrator account was not created.",
+            "A conta de administrador não foi criada.",
             500,
           );
         }
@@ -436,21 +437,21 @@ export async function completeSetup(
 
       if (!sessionUser) {
         throw new SetupError(
-          "Sign in with the account that should become the administrator, then open this page again.",
+          "Entre com a conta que deve se tornar administradora e abra esta página novamente.",
           401,
         );
       }
 
       if (!sessionUser.emailVerified) {
         throw new SetupError(
-          "Verify your email address before becoming the administrator.",
+          "Confirme seu endereço de e-mail antes de se tornar administrador.",
           403,
         );
       }
 
       if (supportAddressErrors.supportAddress) {
         throw new SetupError(
-          "Check the highlighted fields.",
+          "Verifique os campos destacados.",
           400,
           supportAddressErrors,
         );
@@ -462,7 +463,7 @@ export async function completeSetup(
       );
 
       if (promoted.rowCount !== 1) {
-        throw new SetupError("Your account was not found.", 404);
+        throw new SetupError("Sua conta não foi encontrada.", 404);
       }
 
       // An install that already has accounts keeps the sign-up rule it has

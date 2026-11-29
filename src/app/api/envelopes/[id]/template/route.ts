@@ -58,7 +58,7 @@ export async function POST(
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(
-        { error: error.issues[0]?.message ?? "Invalid template request." },
+        { error: error.issues[0]?.message ?? "Solicitação de modelo inválida." },
         { status: 400 },
       );
     }
@@ -79,7 +79,7 @@ export async function POST(
     });
 
     return NextResponse.json(
-      { error: "Unable to save this as a template." },
+      { error: "Não foi possível salvar isto como um modelo." },
       { status: 500 },
     );
   }

@@ -35,7 +35,7 @@ function readApiErrorMessage(payload: ContactApiPayload): string {
     return payload.error;
   }
 
-  return "Something went wrong. Please try again.";
+  return "Algo deu errado. Tente novamente.";
 }
 
 export function ContactForm() {
@@ -89,18 +89,18 @@ export function ContactForm() {
         const field = issue.path[0];
 
         if (field === "name") {
-          nextErrors.name = "Enter your name";
+          nextErrors.name = "Informe seu nome";
         }
 
         if (field === "email") {
-          nextErrors.email = "Enter a valid email address";
+          nextErrors.email = "Informe um endereço de e-mail válido";
         }
 
         if (field === "message") {
           nextErrors.message =
             issue.code === "too_big"
-              ? "Message must be 5000 characters or fewer"
-              : "Enter a message";
+              ? "A mensagem deve ter no máximo 5000 caracteres"
+              : "Escreva uma mensagem";
         }
       }
 
@@ -151,10 +151,10 @@ export function ContactForm() {
       setValues(defaultValues);
       setErrors({});
       setSuccessMessage(
-        `Your message was sent. We’ll follow up at ${validationResult.data.email} if we need more detail.`,
+        `Sua mensagem foi enviada. Entraremos em contato por ${validationResult.data.email} se precisarmos de mais detalhes.`,
       );
     } catch {
-      setSubmitError("Something went wrong. Please try again.");
+      setSubmitError("Algo deu errado. Tente novamente.");
     } finally {
       setIsSubmitting(false);
     }
@@ -167,7 +167,7 @@ export function ContactForm() {
           aria-hidden="true"
           className="pointer-events-none absolute -left-[10000px] top-auto h-px w-px overflow-hidden"
         >
-          <label htmlFor="company">Company</label>
+          <label htmlFor="company">Empresa</label>
           <input
             autoComplete="off"
             id="company"
@@ -191,10 +191,10 @@ export function ContactForm() {
             autoComplete="name"
             disabled={isSubmitting}
             error={errors.name}
-            label="Name"
+            label="Nome"
             name="contact-name"
             onChange={handleChange("name")}
-            placeholder="Your name"
+            placeholder="Seu nome"
             readOnly={false}
             value={values.name}
           />
@@ -202,10 +202,10 @@ export function ContactForm() {
             autoComplete="email"
             disabled={isSubmitting}
             error={errors.email}
-            label="Email"
+            label="E-mail"
             name="contact-email"
             onChange={handleChange("email")}
-            placeholder="you@example.com"
+            placeholder="voce@exemplo.com"
             readOnly={false}
             type="email"
             value={values.email}
@@ -217,7 +217,7 @@ export function ContactForm() {
             className="text-[0.8125rem] font-semibold text-(--secondary)"
             htmlFor="contact-message"
           >
-            Message
+            Mensagem
           </FieldLabel>
           <Textarea
             aria-describedby="contact-message-description"
@@ -227,7 +227,7 @@ export function ContactForm() {
             id="contact-message"
             name="contact-message"
             onChange={handleChange("message")}
-            placeholder="Tell us what you need, and include any account email, sender name, document title, or link that helps us identify the request."
+            placeholder="Conte-nos o que você precisa e inclua o e-mail da conta, nome do remetente, título do documento ou link que nos ajude a identificar a solicitação."
             value={values.message}
           />
           {errors.message ? (
@@ -242,7 +242,7 @@ export function ContactForm() {
 
         <div className="flex pt-1 sm:justify-end">
           <ShellButton loading={isSubmitting} type="submit">
-            {isSubmitting ? "Sending..." : "Send message"}
+            {isSubmitting ? "Enviando..." : "Enviar mensagem"}
           </ShellButton>
         </div>
       </form>

@@ -949,14 +949,14 @@ async function warnBeforeRetentionDeletion(
 
   await emailService.send(
     {
-      subject: `"${envelope.title}" will be deleted on ${formatDay(deleteOn)}`,
+      subject: `"${envelope.title}" será excluído em ${formatDay(deleteOn)}`,
       template: "retention_notice",
       textBody: [
-        `Hello ${envelope.ownerName},`,
+        `Olá, ${envelope.ownerName},`,
         "",
-        `Your organization keeps finished documents for a set time. "${envelope.title}" and its audit trail will be deleted on or after ${formatDay(deleteOn)}.`,
+        `Sua organização mantém documentos finalizados por um período determinado. "${envelope.title}" e sua trilha de auditoria serão excluídos a partir de ${formatDay(deleteOn)}.`,
         "",
-        "Download the signed PDF and the certificate now if you need to keep them.",
+        "Baixe o PDF assinado e o certificado agora caso precise mantê-los.",
         ...(link ? ["", link] : []),
       ].join("\n"),
       to: envelope.ownerEmail,

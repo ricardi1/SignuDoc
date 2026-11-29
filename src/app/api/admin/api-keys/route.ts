@@ -59,7 +59,7 @@ export async function POST(request: Request) {
 
   if ((await getSettings()).hosted) {
     return NextResponse.json(
-      { error: "API keys are for self-hosted installs." },
+      { error: "Chaves de API são exclusivas para instalações auto-hospedadas." },
       { headers: noStore, status: 400 },
     );
   }
@@ -77,7 +77,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Give the key a name of up to 80 characters, read or write access, and an expiry of 30, 90 or 365 days or none.",
+          "Informe um nome de até 80 caracteres para a chave, acesso de leitura ou escrita e expiração de 30, 90 ou 365 dias ou sem expiração.",
       },
       { headers: noStore, status: 400 },
     );
@@ -112,7 +112,7 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json(
-      { error: "The key could not be created." },
+      { error: "Não foi possível criar a chave." },
       { headers: noStore, status: 500 },
     );
   }

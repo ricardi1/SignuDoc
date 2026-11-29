@@ -31,7 +31,7 @@ export async function POST(request: Request, context: Context) {
       try {
         body = text.trim() ? (JSON.parse(text) as unknown) : {};
       } catch {
-        return apiError(400, "invalid_request", "The body is not valid JSON.");
+        return apiError(400, "invalid_request", "O corpo não é um JSON válido.");
       }
 
       const options = apiSendOptionsSchema.safeParse(body);
@@ -51,7 +51,7 @@ export async function POST(request: Request, context: Context) {
           ? { body: envelope, status: 200 }
           : {
               body: {
-                error: { code: "not_found", message: "Envelope not found." },
+                error: { code: "not_found", message: "Envelope não encontrado." },
               },
               status: 404,
             };

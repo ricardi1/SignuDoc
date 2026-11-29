@@ -97,7 +97,7 @@ export async function GET(
 
     return NextResponse.json(
       {
-        error: "Unable to load this document.",
+        error: "Não foi possível carregar este documento.",
       },
       {
         headers: {

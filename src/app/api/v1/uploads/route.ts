@@ -11,7 +11,7 @@ export async function POST(request: Request) {
       return apiError(
         404,
         "not_found",
-        "This install keeps files on its own disk, so send the PDF in the create request instead.",
+        "Esta instalação armazena arquivos em disco próprio; envie o PDF na solicitação de criação.",
       );
     }
 

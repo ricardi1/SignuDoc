@@ -63,5 +63,5 @@ export function codeForStatus(status: number): ApiErrorCode {
 
 /** The answer when a body is over its limit. */
 export function bodyTooLarge() {
-  return apiError(413, "payload_too_large", "The request is too large.");
+  return apiError(413, "payload_too_large", "A solicitação é grande demais.");
 }

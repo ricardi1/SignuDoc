@@ -32,7 +32,7 @@ async function handle(request: Request) {
   const caller = identifyRetentionCaller(request.headers.get("authorization"));
 
   if (caller === "denied") {
-    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
   }
 
   const settings = readBackupSettings();
@@ -52,7 +52,7 @@ async function handle(request: Request) {
     });
 
     return NextResponse.json(
-      { error: "The backup store is the app's own store." },
+      { error: "O armazenamento de backup é o próprio armazenamento do aplicativo." },
       { status: 500 },
     );
   }

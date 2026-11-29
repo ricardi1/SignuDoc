@@ -18,9 +18,9 @@ import {
 export const signerStatusSchema = z.enum(signerStatuses);
 export const recipientRoleSchema = z.enum(recipientRoles);
 export const duplicateSignerEmailMessage =
-  "Each signer must have a unique email address.";
+  "Cada signatário deve ter um endereço de e-mail único.";
 export const duplicateCopyRecipientEmailMessage =
-  "This address is already a signer or a copy recipient.";
+  "Este endereço já é um signatário ou um destinatário em cópia.";
 
 /** Someone who receives the finished document without signing it. */
 export const copyRecipientSchema = z.object({
@@ -87,7 +87,7 @@ export const signerListSchema = z
       if (signOrders.has(signer.signOrder)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "Each signer must have a unique routing order",
+          message: "Cada signatário deve ter uma ordem de envio única",
           path: [index, "signOrder"],
         });
       }
@@ -166,7 +166,7 @@ export const declineEnvelopeSchema = z.object({
 });
 
 export const missingCorrectedSignerFieldsMessage =
-  "Provide a name, an email address, or both.";
+  "Informe um nome, um endereço de e-mail ou ambos.";
 
 /** Name and/or email for a signer who has not signed or declined. */
 export const correctSentSignerSchema = z

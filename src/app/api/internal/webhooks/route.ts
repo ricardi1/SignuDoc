@@ -19,7 +19,7 @@ async function handle(request: Request) {
   const caller = identifyRetentionCaller(request.headers.get("authorization"));
 
   if (caller === "denied") {
-    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
   }
 
   try {

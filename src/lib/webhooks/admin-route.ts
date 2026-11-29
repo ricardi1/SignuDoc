@@ -26,7 +26,7 @@ export type AdminRouteWords = {
 
 const WEBHOOK_WORDS: AdminRouteWords = {
   failure: "Unexpected failure in a webhook settings request.",
-  hosted: "Webhooks are for self-hosted installs.",
+  hosted: "Webhooks estão disponíveis apenas para instalações auto-hospedadas.",
 };
 
 export async function handleWebhookAdmin(
@@ -85,7 +85,7 @@ export async function handleWebhookAdmin(
     });
 
     return NextResponse.json(
-      { error: "Something went wrong. Try again." },
+      { error: "Algo deu errado. Tente novamente." },
       { headers: noStore, status: 500 },
     );
   }
@@ -109,7 +109,7 @@ export async function readJsonObject(
 /** The answer to a body readJsonObject could not read. */
 export function notAJsonObject(): Response {
   return NextResponse.json(
-    { error: "Send the request as a JSON object." },
+    { error: "Envie a solicitação como um objeto JSON." },
     { headers: noStore, status: 400 },
   );
 }

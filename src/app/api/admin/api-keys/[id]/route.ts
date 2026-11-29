@@ -56,7 +56,7 @@ export async function DELETE(request: Request, context: ApiKeyRouteContext) {
     });
 
     return NextResponse.json(
-      { error: "The key could not be revoked." },
+      { error: "Não foi possível revogar a chave." },
       { headers: noStore, status: 500 },
     );
   }

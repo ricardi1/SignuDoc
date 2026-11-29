@@ -6,10 +6,10 @@ export type ShellNavItem = {
 };
 
 export const primaryNavItems: ShellNavItem[] = [
-  { href: "/dashboard", label: "Documents" },
-  { href: "/templates", label: "Templates" },
-  { href: "/envelopes/new", label: "New envelope" },
-  { href: "/settings", label: "Settings" },
+  { href: "/dashboard", label: "Documentos" },
+  { href: "/templates", label: "Modelos" },
+  { href: "/envelopes/new", label: "Novo envelope" },
+  { href: "/settings", label: "Configurações" },
 ];
 
 export const ChevronLeftIcon = ChevronLeft;

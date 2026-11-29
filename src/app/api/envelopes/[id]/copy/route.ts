@@ -62,7 +62,7 @@ export async function POST(
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json(
-        { error: error.issues[0]?.message ?? "Invalid copy request." },
+        { error: error.issues[0]?.message ?? "Solicitação de cópia inválida." },
         { headers: noStore, status: 400 },
       );
     }
@@ -83,7 +83,7 @@ export async function POST(
     });
 
     return NextResponse.json(
-      { error: "Unable to copy this envelope." },
+      { error: "Não foi possível copiar este envelope." },
       { headers: noStore, status: 500 },
     );
   }

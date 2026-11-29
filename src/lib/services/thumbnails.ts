@@ -129,11 +129,11 @@ export function readJpegDimensions(bytes: Uint8Array): JpegDimensions | null {
 /** Throws unless the bytes are a JPEG small enough to keep as a thumbnail. */
 export function assertThumbnailImage(bytes: Uint8Array): JpegDimensions {
   if (bytes.length === 0) {
-    throw new ThumbnailValidationError("The thumbnail is empty.");
+    throw new ThumbnailValidationError("A miniatura está vazia.");
   }
 
   if (bytes.length > THUMBNAIL_MAX_BYTES) {
-    throw new ThumbnailValidationError("The thumbnail is too large.");
+    throw new ThumbnailValidationError("A miniatura é grande demais.");
   }
 
   const dimensions = readJpegDimensions(bytes);
@@ -144,7 +144,7 @@ export function assertThumbnailImage(bytes: Uint8Array): JpegDimensions {
     bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9;
 
   if (!dimensions || !isWhole) {
-    throw new ThumbnailValidationError("The thumbnail must be a JPEG image.");
+    throw new ThumbnailValidationError("A miniatura deve ser uma imagem JPEG.");
   }
 
   if (
@@ -153,7 +153,7 @@ export function assertThumbnailImage(bytes: Uint8Array): JpegDimensions {
     dimensions.width > THUMBNAIL_MAX_DIMENSION ||
     dimensions.height > THUMBNAIL_MAX_DIMENSION
   ) {
-    throw new ThumbnailValidationError("The thumbnail is not a usable size.");
+    throw new ThumbnailValidationError("A miniatura não tem um tamanho utilizável.");
   }
 
   return dimensions;

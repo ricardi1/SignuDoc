@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 // The sites allowed to show SignuDoc's signing page inside their own pages
 // (embedded signing, through the API). Administrators only.
 
-const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
+const GENERIC_ERROR_MESSAGE = "Algo deu errado. Tente novamente.";
 const EMBED_DOCS_URL =
   "https://github.com/NYLLON-SOFTWARE/SignuDoc/blob/main/docs/api.md#embedded-signing";
 
@@ -108,22 +108,23 @@ export function EmbeddingPanel() {
     <div className="space-y-5 border-t border-(--border) pt-8">
       <div className="space-y-2">
         <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
-          Embedded signing
+          Assinatura incorporada
         </h3>
         <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-          Let an app show the signing page inside its own site, for envelopes it
-          sends through the API with{" "}
+          Permita que um aplicativo exiba a página de assinatura dentro do seu
+          próprio site, para envelopes enviados pela API com{" "}
           <a
             className="font-semibold text-(--accent) underline-offset-4 hover:underline"
             href={EMBED_DOCS_URL}
             rel="noreferrer"
             target="_blank"
           >
-            embedded delivery
+            entrega incorporada
           </a>
-          . No invitations are emailed for those: the app signs the person in
-          and says who they are, so list only sites you trust. Every other page
-          of SignuDoc stays impossible to frame.
+          . Nenhum convite é enviado por e-mail nesses casos: o aplicativo
+          autentica a pessoa e informa quem ela é, portanto liste apenas sites
+          em que você confia. Todas as outras páginas do SignuDoc continuam
+          impossíveis de incorporar em iframes.
         </p>
       </div>
 
@@ -139,7 +140,7 @@ export function EmbeddingPanel() {
             inputMode="url"
             name="embed-origin"
             onChange={(event) => setValue(event.target.value)}
-            placeholder="https://app.example.com"
+            placeholder="https://app.exemplo.com"
             value={value}
           />
         </label>
@@ -149,7 +150,7 @@ export function EmbeddingPanel() {
           onClick={() => void change("POST", value)}
           type="button"
         >
-          {pending?.method === "POST" ? "Adding..." : "Allow site"}
+          {pending?.method === "POST" ? "Adicionando..." : "Permitir site"}
         </button>
       </div>
 
@@ -166,26 +167,27 @@ export function EmbeddingPanel() {
         >
           <span>
             {origins === null
-              ? `The allowed sites could not be loaded. ${listError}`
-              : `The list may be out of date. ${listError}`}
+              ? `Não foi possível carregar os sites permitidos. ${listError}`
+              : `A lista pode estar desatualizada. ${listError}`}
           </span>
           <button
             className="btn-quiet"
             onClick={() => setRevision((current) => current + 1)}
             type="button"
           >
-            Try again
+            Tentar novamente
           </button>
         </div>
       ) : null}
 
       {origins === null ? null : origins.length === 0 ? (
         <p className="text-sm text-(--secondary)">
-          No sites yet, so embedded signing is off.
+          Nenhum site adicionado ainda, portanto a assinatura incorporada está
+          desativada.
         </p>
       ) : (
         <ul
-          aria-label="Sites allowed to embed signing"
+          aria-label="Sites permitidos para incorporar assinatura"
           className="grid max-w-2xl gap-2"
         >
           {origins.map((origin) => (
@@ -197,15 +199,15 @@ export function EmbeddingPanel() {
                 {origin}
               </span>
               <button
-                aria-label={`Remove ${origin}`}
+                aria-label={`Remover ${origin}`}
                 className="btn-quiet btn-quiet-danger"
                 disabled={pending !== null}
                 onClick={() => void change("DELETE", origin)}
                 type="button"
               >
                 {pending?.method === "DELETE" && pending.origin === origin
-                  ? "Removing..."
-                  : "Remove"}
+                  ? "Removendo..."
+                  : "Remover"}
               </button>
             </li>
           ))}

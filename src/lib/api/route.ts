@@ -108,7 +108,7 @@ function internalError(): Response {
   return apiError(
     500,
     "internal_error",
-    "Something went wrong on the install. Try again later.",
+    "Algo deu errado na instalação. Tente novamente mais tarde.",
   );
 }
 
@@ -431,7 +431,7 @@ export const API_EMBED_LINK_LIMIT = {
   key: "api-embed-link",
   limit: 300,
   refusal:
-    "This key has asked for too many signing links for now. Wait and try again.",
+    "Esta chave solicitou links de assinatura demais por enquanto. Aguarde e tente novamente.",
   windowMs: 10 * 60 * 1000,
 };
 
@@ -461,7 +461,7 @@ function accountLimitKey(context: ApiContext, input: AccountLimit) {
 
 function accountLimitRefusal(
   retryAfterSeconds: number,
-  message = "This key has created or sent too many envelopes for now. Wait and try again.",
+  message = "Esta chave criou ou enviou envelopes demais por enquanto. Aguarde e tente novamente.",
 ): Response {
   return apiError(429, "rate_limited", message, {
     "retry-after": String(retryAfterSeconds),

@@ -122,7 +122,7 @@ function returnUrlFor(env: EnvSource): string {
 
   if (!appUrl) {
     throw new SigningMutationError(
-      "Signing with a provider needs the install's public address (APP_URL).",
+      "Assinar com um provedor exige o endereço público da instalação (APP_URL).",
       503,
     );
   }
@@ -169,7 +169,7 @@ export async function startProviderSigning(
 
   if (!provider) {
     throw new SigningMutationError(
-      "The signing provider this document was sent with is not set up any more. Ask the sender to send it again.",
+      "O provedor de assinatura com o qual este documento foi enviado não está mais configurado. Peça ao remetente para enviar novamente.",
       503,
     );
   }
@@ -182,7 +182,7 @@ export async function startProviderSigning(
 
     if (sha256Hex(base) !== context.envelope.revisionSha256) {
       throw new SigningMutationError(
-        "The signed document stored for this envelope has changed. Ask the sender for help.",
+        "O documento assinado armazenado para este envelope foi alterado. Peça ajuda ao remetente.",
         500,
       );
     }
@@ -193,7 +193,7 @@ export async function startProviderSigning(
 
     if (sha256Hex(source) !== context.envelope.sourcePdfHash) {
       throw new SigningMutationError(
-        "The stored document no longer matches the one that was sent for signing.",
+        "O documento armazenado não corresponde mais ao que foi enviado para assinatura.",
         500,
       );
     }
@@ -211,8 +211,8 @@ export async function startProviderSigning(
       name: signer.name,
       reason:
         level === "qualified"
-          ? "Qualified electronic signature"
-          : "Advanced electronic signature",
+          ? "Assinatura eletrônica qualificada"
+          : "Assinatura eletrônica avançada",
       signingTime: new Date(submittedAt * 1000),
     },
   });
@@ -246,7 +246,7 @@ export async function startProviderSigning(
     await storageService.deleteObject(revisionKey).catch(() => undefined);
     console.error(`[signing] ${provider.name} refused to start:`, error);
     throw new SigningMutationError(
-      `${provider.name} could not start the signature. Try again in a moment.`,
+      `${provider.name} não conseguiu iniciar a assinatura. Tente novamente em um instante.`,
       502,
     );
   }
@@ -306,7 +306,7 @@ class SignerNameError extends SignerSignatureError {
 
 function alreadyClaimed(token: string): ProviderSigningError {
   return new ProviderSigningError(
-    "This signing session is already being completed.",
+    "Esta sessão de assinatura já está sendo concluída.",
     "expired",
     token,
   );
@@ -424,7 +424,7 @@ export async function resumeProviderSigning(
 
   if (!session) {
     throw new ProviderSigningError(
-      "This signing session is not known here.",
+      "Esta sessão de assinatura não foi encontrada.",
       "expired",
       null,
     );
@@ -441,7 +441,7 @@ export async function resumeProviderSigning(
 
   if (!secret) {
     throw new ProviderSigningError(
-      "This signing session is not known here.",
+      "Esta sessão de assinatura não foi encontrada.",
       "expired",
       null,
     );
@@ -460,7 +460,7 @@ export async function resumeProviderSigning(
   ) {
     await failSession(session, database, storageService, "pending");
     throw new ProviderSigningError(
-      "This signing session has ended.",
+      "Esta sessão de assinatura foi encerrada.",
       "expired",
       secret.token,
     );
@@ -510,7 +510,7 @@ export async function resumeProviderSigning(
   if (!provider) {
     await failSession(session, database, storageService, "signing");
     throw new ProviderSigningError(
-      "The signing provider is not set up any more.",
+      "O provedor de assinatura não está mais configurado.",
       "failed",
       secret.token,
     );
@@ -531,7 +531,9 @@ export async function resumeProviderSigning(
     await failSession(session, database, storageService, "signing");
     console.error(`[signing] ${provider.name} did not sign:`, error);
     throw new ProviderSigningError(
-      error instanceof SigningProviderError ? error.message : "Signing failed.",
+      error instanceof SigningProviderError
+        ? error.message
+        : "Falha ao assinar.",
       query.get("error") || /cancel/i.test(String(error))
         ? "cancelled"
         : "failed",
@@ -563,7 +565,7 @@ export async function resumeProviderSigning(
     // passed to someone else does not let them sign in their name.
     if (!certificateMatchesName(checked.certificate, session.signerName)) {
       throw new SignerNameError(
-        `The certificate is in the name of ${checked.subject}, not ${session.signerName}, who this document was sent to.`,
+        `O certificado está em nome de ${checked.subject}, e não de ${session.signerName}, para quem este documento foi enviado.`,
       );
     }
     const timestampUrl = readEnv(env, "SEAL_TIMESTAMP_URL");
@@ -588,7 +590,7 @@ export async function resumeProviderSigning(
 
     if (!signedContentDigest(prepared).equals(contentDigest)) {
       throw new SignerSignatureError(
-        "The prepared document changed while the signer was away.",
+        "O documento preparado foi alterado enquanto o signatário estava ausente.",
       );
     }
 
@@ -650,7 +652,7 @@ export async function resumeProviderSigning(
     }
 
     throw new ProviderSigningError(
-      error instanceof Error ? error.message : "Signing failed.",
+      error instanceof Error ? error.message : "Falha ao assinar.",
       "failed",
       secret.token,
       { cause: error },

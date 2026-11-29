@@ -26,7 +26,7 @@ export async function POST(request: Request, context: Context) {
 
       return envelope
         ? apiJson(envelope)
-        : apiError(404, "not_found", "Envelope not found.");
+        : apiError(404, "not_found", "Envelope não encontrado.");
     },
   );
 }

@@ -31,7 +31,7 @@ function formatSignerPerson(name: string | null, email: string | null): string {
     return `${name} <${email}>`;
   }
 
-  return name ?? email ?? "signer";
+  return name ?? email ?? "signatário";
 }
 
 /** Plain words for a signer_corrected audit event, from its stored metadata. */
@@ -50,22 +50,22 @@ export function describeSignerCorrectedEvent(
     previousEmail.toLowerCase() === email.toLowerCase();
 
   if (sameName && previousEmail && email) {
-    return `Signer email corrected from ${previousEmail} to ${email}`;
+    return `E-mail do signatário corrigido de ${previousEmail} para ${email}`;
   }
 
   if (sameEmail && previousName && name) {
-    return `Signer name corrected from ${previousName} to ${name}`;
+    return `Nome do signatário corrigido de ${previousName} para ${name}`;
   }
 
   // Recipient certificates strip addresses. Name-only wording still holds;
   // an email-only change has to be named without the addresses themselves.
   if (!previousEmail && !email && previousName && name) {
     return previousName === name
-      ? "Signer email was corrected"
-      : `Signer name corrected from ${previousName} to ${name}`;
+      ? "O e-mail do signatário foi corrigido"
+      : `Nome do signatário corrigido de ${previousName} para ${name}`;
   }
 
-  return `Signer corrected from ${formatSignerPerson(previousName, previousEmail)} to ${formatSignerPerson(name, email)}`;
+  return `Signatário corrigido de ${formatSignerPerson(previousName, previousEmail)} para ${formatSignerPerson(name, email)}`;
 }
 
 export type RecordAuditEventInput = {

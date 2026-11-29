@@ -8,8 +8,8 @@ import { findPublicSupportAddress } from "@/lib/public-contact";
 
 export const metadata: Metadata = {
   description:
-    "Review the terms that govern use of the SignuDoc public e-signature service.",
-  title: "Terms of Service | SignuDoc",
+    "Revise os termos que regem o uso do serviço público de assinatura eletrônica do SignuDoc.",
+  title: "Termos de Serviço | SignuDoc",
 };
 
 export default async function TermsPage() {
@@ -19,303 +19,312 @@ export default async function TermsPage() {
 
   return (
     <PublicDocumentShell
-      description="These Terms of Service govern your access to and use of SignuDoc. They are written for a launch-stage U.S. e-signature product intended for ordinary business agreements and commercial workflows."
-      lastUpdated="March 21, 2026"
-      title="Terms of Service"
+      description="Estes Termos de Serviço regem o seu acesso e uso do SignuDoc. Eles foram elaborados para um produto de assinatura eletrônica em fase inicial nos EUA, destinado a contratos comerciais comuns e fluxos empresariais."
+      lastUpdated="21 de março de 2026"
+      title="Termos de Serviço"
     >
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          1. Overview
+          1. Visão geral
         </h2>
         <p>
-          By creating an account, uploading a document, sending an envelope, or
-          signing through SignuDoc, you agree to these Terms. If you use
-          SignuDoc on behalf of a company or other organization, you represent
-          that you are authorized to bind that organization to these Terms.
+          Ao criar uma conta, enviar um documento, disparar um envelope ou
+          assinar pelo SignuDoc, você concorda com estes Termos. Se você usar o
+          SignuDoc em nome de uma empresa ou outra organização, declara ter
+          autoridade para vincular essa organização a estes Termos.
         </p>
         <p>
-          SignuDoc provides software for preparing, sending, signing, and
-          storing electronic records. SignuDoc is not a law firm, is not your
-          lawyer, does not give legal advice, and does not determine whether a
-          particular document is legally suitable for electronic signing in any
-          jurisdiction.
+          O SignuDoc fornece software para preparar, enviar, assinar e armazenar
+          registros eletrônicos. O SignuDoc não é um escritório de advocacia,
+          não é seu advogado, não fornece aconselhamento jurídico e não
+          determina se um documento específico é juridicamente adequado para
+          assinatura eletrônica em qualquer jurisdição.
         </p>
         <p>
-          SignuDoc is currently offered for use by U.S.-based businesses and
-          organizations.
+          Atualmente, o SignuDoc é oferecido para uso por empresas e
+          organizações sediadas nos Estados Unidos.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          2. Eligibility and authority
+          2. Elegibilidade e autoridade
         </h2>
         <p>
-          You may use SignuDoc only if you can form a binding contract under
-          applicable law and only for lawful business or organizational
-          purposes. You are responsible for making sure that each sender,
-          signer, and recipient has authority to act for the party they
-          represent.
+          Você só pode usar o SignuDoc se puder celebrar um contrato vinculativo
+          nos termos da lei aplicável e apenas para finalidades comerciais ou
+          organizacionais lícitas. Você é responsável por garantir que cada
+          remetente, signatário e destinatário tenha autoridade para agir pela
+          parte que representa.
         </p>
         <p>
-          You are also responsible for determining whether your transaction
-          requires witnesses, notarization, paper delivery, special retention
-          rules, or a signature form that SignuDoc does not provide.
+          Você também é responsável por determinar se sua transação exige
+          testemunhas, reconhecimento de firma, entrega em papel, regras
+          especiais de retenção ou uma forma de assinatura que o SignuDoc não
+          oferece.
         </p>
       </section>
 
       <section className="space-y-4">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          3. Permitted use and excluded documents
+          3. Uso permitido e documentos excluídos
         </h2>
         <p>
-          SignuDoc is intended for ordinary business agreements and comparable
-          commercial records, such as NDAs, statements of work, vendor
-          agreements, service agreements, procurement approvals, and similar
-          business documents.
+          O SignuDoc destina-se a contratos comerciais comuns e registros
+          empresariais equivalentes, como acordos de confidencialidade (NDAs),
+          declarações de trabalho, contratos com fornecedores, contratos de
+          prestação de serviços, aprovações de compras e documentos empresariais
+          similares.
         </p>
         <p>
-          You must not use SignuDoc for documents or notices that are excluded
-          from SignuDoc&apos;s permitted scope, including:
+          Você não deve usar o SignuDoc para documentos ou notificações
+          excluídos do escopo permitido do SignuDoc, incluindo:
         </p>
         <ul className="list-disc space-y-2 pl-6">
-          <li>wills, codicils, and testamentary trusts;</li>
-          <li>adoption, divorce, or other matters of family law;</li>
+          <li>testamentos, codicilos e fundos testamentários;</li>
+          <li>adoção, divórcio ou outras questões de direito de família;</li>
           <li>
-            court orders, court notices, pleadings, or other official court
-            documents;
+            ordens judiciais, intimações, petições ou outros documentos judiciais
+            oficiais;
           </li>
           <li>
-            notices of utility cancellation or termination, including water,
-            heat, or power;
+            avisos de cancelamento ou interrupção de serviços públicos,
+            incluindo água, aquecimento ou energia elétrica;
           </li>
           <li>
-            notices of default, acceleration, repossession, foreclosure,
-            eviction, or the right to cure involving a primary residence;
+            avisos de inadimplência, vencimento antecipado, retomada de posse,
+            execução hipotecária, despejo ou direito de purgação da mora
+            envolvendo residência principal;
           </li>
           <li>
-            cancellation or termination of health insurance benefits or life
-            insurance benefits;
+            cancelamento ou encerramento de benefícios de plano de saúde ou
+            seguro de vida;
           </li>
           <li>
-            product recall notices or notices of material product failure that
-            risk endangering health or safety;
+            avisos de recall de produtos ou de falha grave de produto com risco
+            à saúde ou segurança;
           </li>
           <li>
-            documents required to accompany the transportation or handling of
-            hazardous materials, pesticides, or other toxic or dangerous
-            materials; and
+            documentos exigidos para acompanhar o transporte ou manuseio de
+            materiais perigosos, pesticidas ou outros materiais tóxicos ou
+            perigosos; e
           </li>
           <li>
-            legally required consumer disclosures or other workflows that
-            require a separate E-SIGN consumer-consent process before the record
-            may be delivered electronically.
+            divulgações obrigatórias ao consumidor ou outros fluxos que exijam
+            um processo separado de consentimento do consumidor sob a ESIGN
+            antes da entrega eletrônica do registro.
           </li>
         </ul>
         <p>
-          If a document falls into a regulated, safety-sensitive, consumer
-          disclosure, estate-planning, court, or family-law category, do not use
-          SignuDoc for that workflow. By sending an envelope, you confirm that
-          the document is an ordinary business agreement within SignuDoc&apos;s
-          permitted use.
+          Se um documento se enquadrar em uma categoria regulada, sensível à
+          segurança, de divulgação ao consumidor, planejamento sucessório,
+          judicial ou de direito de família, não utilize o SignuDoc para esse
+          fluxo. Ao enviar um envelope, você confirma que o documento é um
+          contrato comercial comum dentro do uso permitido do SignuDoc.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          4. Sender responsibilities
+          4. Responsabilidades do remetente
         </h2>
         <p>
-          Senders are responsible for the content they upload, the routing order
-          they configure, the fields they place, the recipients they invite, and
-          the legal sufficiency of the resulting process. You must have the
-          rights and permissions needed to upload the document and request
-          signatures from each recipient.
+          Os remetentes são responsáveis pelo conteúdo enviado, pela ordem de
+          encaminhamento configurada, pelos campos posicionados, pelos
+          destinatários convidados e pela suficiência jurídica do processo
+          resultante. Você deve possuir os direitos e permissões necessários para
+          enviar o documento e solicitar assinaturas de cada destinatário.
         </p>
         <p>
-          You are responsible for maintaining accurate signer contact
-          information, avoiding misleading or deceptive envelopes, and making
-          sure that any required notices, disclosures, or offline procedures are
-          handled outside SignuDoc when needed.
+          Você é responsável por manter informações de contato corretas dos
+          signatários, evitar envelopes enganosos e garantir que quaisquer
+          avisos, divulgações ou procedimentos offline necessários sejam
+          tratados fora do SignuDoc quando exigido.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          5. Electronic signatures and records
+          5. Assinaturas e registros eletrônicos
         </h2>
         <p>
-          For documents within SignuDoc&apos;s permitted scope, SignuDoc is
-          designed to support standard electronic signatures and records used in
-          the United States under laws such as the Electronic Signatures in
-          Global and National Commerce Act (E-SIGN) and state electronic
-          transactions laws such as UETA, where applicable.
+          Para documentos dentro do escopo permitido do SignuDoc, o serviço foi
+          projetado para oferecer suporte a assinaturas e registros eletrônicos
+          padrão utilizados nos Estados Unidos sob leis como a ESIGN (Electronic
+          Signatures in Global and National Commerce Act) e leis estaduais de
+          transações eletrônicas como a UETA, quando aplicável.
         </p>
         <p>
-          SignuDoc does not provide qualified electronic signatures under eIDAS
-          and does not promise that a SignuDoc workflow will satisfy any
-          country-specific trust-service, certificate, identity-proofing, or
-          notarization regime outside the ordinary U.S. electronic-signature
-          context.
+          O SignuDoc não fornece assinaturas eletrônicas qualificadas sob o
+          regulamento eIDAS e não promete que um fluxo no SignuDoc atenderá a
+          regimes específicos de serviços de confiança, certificados, prova de
+          identidade ou reconhecimento de firma fora do contexto padrão de
+          assinatura eletrônica dos EUA.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          6. Account security and acceptable use
+          6. Segurança da conta e uso aceitável
         </h2>
         <p>
-          You are responsible for safeguarding your credentials, restricting
-          access to your account, and promptly notifying SignuDoc if you suspect
-          unauthorized use. You may not use SignuDoc to break the law, infringe
-          rights, transmit malware, harass recipients, scrape data, interfere
-          with service operation, or attempt to bypass access controls or rate
-          limits.
+          Você é responsável por proteger suas credenciais, restringir o acesso
+          à sua conta e notificar prontamente o SignuDoc caso suspeite de uso
+          não autorizado. Você não pode usar o SignuDoc para violar a lei,
+          infringir direitos, transmitir malware, assediar destinatários,
+          extrair dados automaticamente, interferir na operação do serviço ou
+          tentar burlar controles de acesso ou limites de taxa.
         </p>
         <p>
-          You may not use SignuDoc to impersonate another person, to collect
-          signatures through deception, or to send spam or bulk messages that do
-          not relate to an actual signing workflow.
+          Você não pode usar o SignuDoc para se passar por outra pessoa, coletar
+          assinaturas por meio de engano ou enviar spam ou mensagens em massa
+          não relacionadas a um fluxo real de assinatura.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          7. Service changes, availability, and records
+          7. Alterações no serviço, disponibilidade e registros
         </h2>
         <p>
-          SignuDoc may change, improve, suspend, or discontinue features at any
-          time. We may introduce limits on document size, signer count, storage,
-          or retention as the service evolves. We may also remove content or
-          suspend accounts that appear to violate these Terms or create legal,
-          operational, or security risk.
+          O SignuDoc pode alterar, melhorar, suspender ou descontinuar recursos
+          a qualquer momento. Podemos introduzir limites de tamanho de
+          documento, número de signatários, armazenamento ou retenção à medida
+          que o serviço evolui. Também podemos remover conteúdo ou suspender
+          contas que aparentem violar estes Termos ou criar risco jurídico,
+          operacional ou de segurança.
         </p>
         <p>
-          You should download and retain your own copies of important completed
-          documents. SignuDoc&apos;s hosted document storage is a convenience
-          feature and is subject to the retention and deletion practices
-          described in the Privacy Policy.
+          Você deve baixar e manter suas próprias cópias de documentos
+          concluídos importantes. O armazenamento hospedado de documentos do
+          SignuDoc é um recurso de conveniência e está sujeito às práticas de
+          retenção e exclusão descritas na Política de Privacidade.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          8. Intellectual property and your content
+          8. Propriedade intelectual e seu conteúdo
         </h2>
         <p>
-          As between you and SignuDoc, you retain ownership of the documents and
-          data you upload, subject to the rights needed for SignuDoc and its
-          service providers to host, process, transmit, display, secure, and
-          store that content to operate the service.
+          Entre você e o SignuDoc, você mantém a propriedade dos documentos e
+          dados enviados, sujeita aos direitos necessários para que o SignuDoc e
+          seus prestadores de serviço hospedem, processem, transmitam, exibam,
+          protejam e armazenem esse conteúdo para operar o serviço.
         </p>
         <p>
-          SignuDoc and its branding, software, interface, and related materials
-          are protected by applicable intellectual-property laws. Except as
-          expressly allowed by law, you may not copy, resell, reverse engineer,
-          or create derivative works from the service.
+          O SignuDoc e sua marca, software, interface e materiais relacionados
+          são protegidos pelas leis de propriedade intelectual aplicáveis. Salvo
+          quando expressamente permitido por lei, você não pode copiar,
+          revender, fazer engenharia reversa ou criar obras derivadas do
+          serviço.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          9. Suspension, termination, and account closure
+          9. Suspensão, encerramento e exclusão de conta
         </h2>
         <p>
-          You may stop using the service at any time. SignuDoc may suspend or
-          terminate access if we reasonably believe that you violated these
-          Terms, used the service outside its permitted scope, or created
-          security, fraud, or legal risk.
+          Você pode parar de usar o serviço a qualquer momento. O SignuDoc pode
+          suspender ou encerrar o acesso se acreditar razoavelmente que você
+          violou estes Termos, utilizou o serviço fora do escopo permitido ou
+          criou risco de segurança, fraude ou risco jurídico.
         </p>
         <p>
           <LegalInlineText
             parts={buildLegalContactParts("terms_closure", supportAddress)}
           />{" "}
-          Before closing your account, download any documents you want to keep.
-          After closure, SignuDoc may provide a limited export window and then
-          delete stored document files and related envelope records, except
-          limited information kept for security, fraud prevention, legal
-          compliance, or dispute resolution.
+          Antes de encerrar sua conta, baixe todos os documentos que deseja
+          manter. Após o encerramento, o SignuDoc poderá oferecer uma janela
+          limitada de exportação e, em seguida, excluir arquivos de documentos
+          armazenados e registros de envelopes relacionados, exceto informações
+          limitadas mantidas para segurança, prevenção a fraudes, conformidade
+          legal ou resolução de disputas.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          10. Disclaimers
+          10. Isenções de responsabilidade
         </h2>
         <p>
-          SignuDoc is provided on an &quot;as is&quot; and &quot;as
-          available&quot; basis to the maximum extent permitted by law. SignuDoc
-          disclaims all warranties, whether express, implied, statutory, or
-          otherwise, including implied warranties of merchantability, fitness
-          for a particular purpose, title, noninfringement, accuracy,
-          uninterrupted availability, and legal sufficiency for any specific
-          transaction.
+          O SignuDoc é fornecido &quot;no estado em que se encontra&quot; e
+          &quot;conforme disponível&quot;, na máxima extensão permitida por lei.
+          O SignuDoc isenta-se de todas as garantias, expressas, implícitas,
+          estatutárias ou de outra natureza, incluindo garantias implícitas de
+          comercialização, adequação a uma finalidade específica, titularidade,
+          não violação, precisão, disponibilidade ininterrupta e suficiência
+          jurídica para qualquer transação específica.
         </p>
         <p>
-          SignuDoc does not warrant that a particular workflow will be valid in
-          court, accepted by a regulator, or appropriate for a regulated or
-          excluded document type. You should obtain legal advice for questions
-          about document enforceability, retention, consumer disclosures,
-          notarization, or jurisdiction-specific requirements.
+          O SignuDoc não garante que um fluxo específico será válido em juízo,
+          aceito por um órgão regulador ou adequado para um tipo de documento
+          regulado ou excluído. Você deve buscar aconselhamento jurídico para
+          dúvidas sobre validade de documentos, retenção, divulgações ao
+          consumidor, reconhecimento de firma ou requisitos específicos de cada
+          jurisdição.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          11. Limitation of liability
+          11. Limitação de responsabilidade
         </h2>
         <p>
-          To the maximum extent permitted by law, SignuDoc and its affiliates,
-          service providers, licensors, and personnel will not be liable for any
-          indirect, incidental, special, consequential, exemplary, or punitive
-          damages, or for any loss of profits, revenue, goodwill, data, or use,
-          arising out of or relating to the service or these Terms.
+          Na máxima extensão permitida por lei, o SignuDoc e suas afiliadas,
+          prestadores de serviço, licenciadores e equipe não serão responsáveis
+          por quaisquer danos indiretos, incidentais, especiais, consequenciais,
+          exemplares ou punitivos, nem por perda de lucros, receitas, fundo de
+          comércio, dados ou uso, decorrentes ou relacionados ao serviço ou a
+          estes Termos.
         </p>
         <p>
-          To the maximum extent permitted by law, the aggregate liability of
-          SignuDoc for all claims arising out of or relating to the service or
-          these Terms will not exceed the greater of the amount you paid
-          SignuDoc for the service during the 12 months before the event giving
-          rise to the claim or one hundred U.S. dollars (US$100).
+          Na máxima extensão permitida por lei, a responsabilidade total
+          agregada do SignuDoc por todas as reclamações decorrentes ou
+          relacionadas ao serviço ou a estes Termos não excederá o maior valor
+          entre o montante pago por você ao SignuDoc pelo serviço nos 12 meses
+          anteriores ao evento que deu origem à reclamação ou cem dólares
+          americanos (US$ 100).
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          12. Indemnification
+          12. Indenização
         </h2>
         <p>
-          You will defend, indemnify, and hold harmless SignuDoc and its
-          affiliates, service providers, licensors, and personnel from and
-          against claims, losses, damages, liabilities, costs, and expenses
-          (including reasonable attorneys&apos; fees) arising out of or relating
-          to your documents, your use of the service, your breach of these
-          Terms, or your violation of law or the rights of another person.
+          Você defenderá, indenizará e isentará o SignuDoc e suas afiliadas,
+          prestadores de serviço, licenciadores e equipe contra reclamações,
+          perdas, danos, responsabilidades, custos e despesas (incluindo
+          honorários advocatícios razoáveis) decorrentes ou relacionados aos
+          seus documentos, ao seu uso do serviço, à violação destes Termos ou à
+          violação de lei ou de direitos de terceiros.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          13. Governing law and changes
+          13. Lei aplicável e alterações
         </h2>
         <p>
-          Except where applicable law requires otherwise, these Terms are
-          governed by applicable U.S. federal law and the law of the state in
-          which the SignuDoc operator is organized, without regard to
-          conflict-of-law rules. You and SignuDoc agree to the exclusive venue
-          of the state or federal courts serving that location for disputes that
-          may be brought in court.
+          Exceto quando a lei aplicável exigir o contrário, estes Termos são
+          regidos pela legislação federal dos EUA aplicável e pelas leis do
+          estado em que o operador do SignuDoc está constituído, sem considerar
+          regras de conflito de leis. Você e o SignuDoc concordam com o foro
+          exclusivo dos tribunais estaduais ou federais dessa localidade para
+          disputas que possam ser levadas à justiça.
         </p>
         <p>
-          SignuDoc may update these Terms from time to time by posting a revised
-          version on this page. The updated Terms will apply when posted unless
-          a later effective date is stated.
+          O SignuDoc pode atualizar estes Termos periodicamente publicando uma
+          versão revisada nesta página. Os Termos atualizados entram em vigor na
+          data de publicação, salvo indicação de data posterior.
         </p>
       </section>
 
       <section className="space-y-3">
         <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-          14. Contact
+          14. Contato
         </h2>
         <p>
           <LegalInlineText
