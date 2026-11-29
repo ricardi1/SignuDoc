@@ -9,6 +9,7 @@ import {
 import { resolveEnvelopeViewerAccess } from "@/lib/envelope-access";
 import { logRouteError } from "@/lib/security/logging";
 import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
+import { applyPendingWatermark } from "@/lib/services/pdf-watermark";
 import { buildContentDisposition } from "@/lib/services/storage";
 import { recordSystemAuditEvent } from "@/lib/services/system-audit";
 
@@ -64,7 +65,11 @@ export async function GET(
       });
     }
 
-    const responseBody = document.body.slice().buffer as ArrayBuffer;
+    const pdfBytes =
+      document.status !== "completed"
+        ? await applyPendingWatermark(document.body)
+        : document.body;
+    const responseBody = pdfBytes.slice().buffer as ArrayBuffer;
 
     return new Response(responseBody, {
       headers: {
@@ -73,7 +78,7 @@ export async function GET(
           document.fileName,
           "inline",
         ),
-        "content-length": String(document.contentLength),
+        "content-length": String(pdfBytes.length),
         "content-type": document.contentType,
         "x-content-type-options": "nosniff",
       },

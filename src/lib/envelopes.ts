@@ -533,6 +533,7 @@ export type DraftEnvelopeDocument = {
   contentLength: number;
   contentType: string;
   fileName: string;
+  status?: EnvelopeRecord["status"];
 };
 
 /**
@@ -2481,6 +2482,7 @@ export async function getDraftEnvelopeDocumentForUser(
       contentLength: object.contentLength ?? object.body.length,
       contentType: object.contentType ?? "application/pdf",
       fileName: envelope.sourcePdfFilename,
+      status: envelope.status,
     };
   } catch (error) {
     if (

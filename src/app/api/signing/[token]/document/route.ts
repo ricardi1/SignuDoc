@@ -15,6 +15,7 @@ import {
   applyPublicLinkRateLimit,
   buildRateLimitKey,
 } from "@/lib/security/route-controls";
+import { applyPendingWatermark } from "@/lib/services/pdf-watermark";
 import { getClientIpAddress } from "@/lib/security/request";
 
 type SigningDocumentRouteContext = {
@@ -49,7 +50,8 @@ export async function GET(
       database: getDb(),
       verifiedMethods: verifiedMethodsForRequest(token, request),
     });
-    const responseBody = documentObject.body.slice().buffer as ArrayBuffer;
+    const pdfBytes = await applyPendingWatermark(documentObject.body);
+    const responseBody = pdfBytes.slice().buffer as ArrayBuffer;
 
     return new Response(responseBody, {
       headers: {
@@ -61,9 +63,7 @@ export async function GET(
             ? "attachment"
             : "inline"
         }; filename="document.pdf"`,
-        "content-length": String(
-          documentObject.contentLength ?? documentObject.body.length,
-        ),
+        "content-length": String(pdfBytes.length),
         "content-type": documentObject.contentType ?? "application/pdf",
       },
       status: 200,

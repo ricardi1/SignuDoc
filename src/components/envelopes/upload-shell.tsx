@@ -1,6 +1,12 @@
 "use client";
 
-import { FileTextIcon, UploadIcon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  FileTextIcon,
+  PlusIcon,
+  UploadIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -19,6 +25,7 @@ import { StepIndicator } from "@/components/shared/step-indicator";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { cacheDraftPdfBlob } from "@/lib/draft-pdf-cache";
+import { mergePdfFiles } from "@/lib/pdf-merge";
 import {
   renderPdfThumbnail,
   uploadEnvelopeThumbnail,
@@ -43,16 +50,18 @@ const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
 
 type UploadErrorCode = "invalid-type" | "preview-unavailable" | "too-large";
 
-type UploadSummary = {
+type SelectedPdfItem = {
   file: File;
   fileName: string;
+  id: string;
+  sizeBytes: number;
   sizeLabel: string;
 };
 
 const errorMessageMap: Record<UploadErrorCode, string> = {
-  "invalid-type": "Apenas arquivos PDF são suportados. Envie um PDF válido.",
+  "invalid-type": "Apenas arquivos PDF são suportados. Envie PDFs válidos.",
   "preview-unavailable": PREVIEW_UNAVAILABLE_MESSAGE,
-  "too-large": "Este arquivo excede o limite de 20 MB.",
+  "too-large": "O tamanho total dos arquivos excede o limite de 20 MB.",
 };
 
 function formatFileSize(sizeInBytes: number) {
@@ -80,13 +89,15 @@ function UploadShellLayout({
   isBusy,
   isDragActive,
   isSubmitting = false,
+  onContinue,
   onDropzoneKeyDown,
+  onMoveFile,
   onOpenFilePicker,
   onRemoveFile,
   onTitleChange,
-  onContinue,
   previewUrl,
-  summary,
+  selectedFiles,
+  statusLabel,
   title,
   titleError,
   titleHelper,
@@ -98,11 +109,13 @@ function UploadShellLayout({
   isSubmitting?: boolean;
   onContinue?: () => void;
   onDropzoneKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+  onMoveFile: (index: number, direction: "down" | "up") => void;
   onOpenFilePicker: () => void;
-  onRemoveFile: () => void;
+  onRemoveFile: (id: string) => void;
   onTitleChange: (event: ChangeEvent<HTMLInputElement>) => void;
   previewUrl: string | null;
-  summary: UploadSummary | null;
+  selectedFiles: readonly SelectedPdfItem[];
+  statusLabel: string;
   title: string;
   titleError: string | null;
   titleHelper: string | null;
@@ -114,6 +127,10 @@ function UploadShellLayout({
       : isDragActive
         ? "border-(--accent) bg-(--accent-softer)"
         : "border-(--border-strong) bg-(--surface) hover:border-(--accent) hover:bg-(--accent-softer)";
+  const totalBytes = selectedFiles.reduce(
+    (sum, item) => sum + item.sizeBytes,
+    0,
+  );
 
   return (
     <div className="space-y-5">
@@ -150,7 +167,7 @@ function UploadShellLayout({
 
           <div
             aria-busy={isBusy}
-            aria-label="Área de envio de documento"
+            aria-label="Área de envio de documentos"
             className={cn(
               "cursor-pointer rounded-[1.25rem] border-2 border-dashed px-6 py-10 text-center transition sm:px-10 sm:py-12",
               dropzoneClasses,
@@ -175,7 +192,7 @@ function UploadShellLayout({
                   </div>
                   <div className="space-y-1.5">
                     <p className="text-lg font-bold tracking-[-0.02em] text-(--fg)">
-                      Enviando...
+                      {statusLabel}
                     </p>
                     <p className="text-sm leading-6 text-(--secondary)">
                       Validando o PDF antes de prosseguir para a configuração de
@@ -194,7 +211,7 @@ function UploadShellLayout({
                   </span>
                   <div className="space-y-1.5">
                     <p className="text-lg font-bold tracking-[-0.02em] text-(--fg)">
-                      Arraste e solte seu PDF aqui
+                      Arraste e solte um ou mais PDFs aqui
                     </p>
                     <p className="text-sm text-(--secondary)">
                       ou{" "}
@@ -204,7 +221,8 @@ function UploadShellLayout({
                     </p>
                   </div>
                   <p className="text-[0.8125rem] font-medium text-(--tertiary)">
-                    Apenas PDF - máximo de 20 MB
+                    Apenas PDF - máximo de 20 MB no total (múltiplos arquivos
+                    serão unidos na ordem escolhida)
                   </p>
                 </>
               )}
@@ -222,39 +240,115 @@ function UploadShellLayout({
             </div>
           ) : null}
 
-          {summary ? (
-            <section className="well flex items-center gap-4 p-3.5 pr-4">
-              <span className="flex h-[4.5rem] w-14 shrink-0 items-center justify-center">
-                {previewUrl ? (
-                  // A blob: URL drawn in this browser from the chosen file.
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    alt=""
-                    className="max-h-full max-w-full rounded-[0.375rem] bg-white shadow-[0_1px_2px_rgba(28,29,43,0.08),0_4px_10px_rgba(28,29,43,0.10)] ring-1 ring-[rgba(28,29,43,0.06)]"
-                    src={previewUrl}
-                  />
-                ) : (
-                  <span className="inline-flex size-11 items-center justify-center rounded-xl bg-white text-(--accent)">
-                    <FileTextIcon aria-hidden="true" className="size-5" />
-                  </span>
-                )}
-              </span>
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="truncate text-sm font-bold text-(--fg)">
-                  {summary.fileName}
-                </p>
-                <p className="text-[0.8125rem] text-(--tertiary)">
-                  {summary.sizeLabel}
-                </p>
+          {selectedFiles.length > 0 ? (
+            <section className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-bold text-(--fg)">
+                    {selectedFiles.length === 1
+                      ? "1 PDF selecionado"
+                      : `${selectedFiles.length} PDFs selecionados (${formatFileSize(totalBytes)} no total)`}
+                  </p>
+                  {selectedFiles.length > 1 ? (
+                    <p className="text-xs text-(--secondary)">
+                      Os arquivos serão mesclados automaticamente em um único
+                      PDF na ordem abaixo.
+                    </p>
+                  ) : null}
+                </div>
+                <button
+                  className="btn-quiet text-xs"
+                  disabled={isBusy}
+                  onClick={onOpenFilePicker}
+                  type="button"
+                >
+                  <PlusIcon aria-hidden="true" className="size-3.5" />
+                  Adicionar mais PDFs
+                </button>
               </div>
-              <Button
-                onClick={onRemoveFile}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                Remover
-              </Button>
+
+              <ol className="space-y-2.5">
+                {selectedFiles.map((item, index) => (
+                  <li
+                    className="well flex items-center gap-3.5 p-3.5 pr-4"
+                    key={item.id}
+                  >
+                    <span className="flex h-[4.5rem] w-14 shrink-0 items-center justify-center">
+                      {index === 0 && previewUrl ? (
+                        // A blob: URL drawn in this browser from the first file.
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          alt=""
+                          className="max-h-full max-w-full rounded-[0.375rem] bg-white shadow-[0_1px_2px_rgba(28,29,43,0.08),0_4px_10px_rgba(28,29,43,0.10)] ring-1 ring-[rgba(28,29,43,0.06)]"
+                          src={previewUrl}
+                        />
+                      ) : (
+                        <span className="inline-flex size-11 items-center justify-center rounded-xl bg-white text-(--accent)">
+                          <FileTextIcon aria-hidden="true" className="size-5" />
+                        </span>
+                      )}
+                    </span>
+
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        {selectedFiles.length > 1 ? (
+                          <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-(--accent-soft) text-xs font-bold text-(--accent)">
+                            {index + 1}
+                          </span>
+                        ) : null}
+                        <p className="truncate text-sm font-bold text-(--fg)">
+                          {item.fileName}
+                        </p>
+                      </div>
+                      <p className="text-[0.8125rem] text-(--tertiary)">
+                        {item.sizeLabel}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {selectedFiles.length > 1 ? (
+                        <>
+                          <button
+                            aria-label={`Subir ${item.fileName}`}
+                            className="btn-quiet px-2 py-1.5"
+                            disabled={isBusy || index === 0}
+                            onClick={() => onMoveFile(index, "up")}
+                            type="button"
+                          >
+                            <ArrowUpIcon
+                              aria-hidden="true"
+                              className="size-4"
+                            />
+                          </button>
+                          <button
+                            aria-label={`Descer ${item.fileName}`}
+                            className="btn-quiet px-2 py-1.5"
+                            disabled={
+                              isBusy || index === selectedFiles.length - 1
+                            }
+                            onClick={() => onMoveFile(index, "down")}
+                            type="button"
+                          >
+                            <ArrowDownIcon
+                              aria-hidden="true"
+                              className="size-4"
+                            />
+                          </button>
+                        </>
+                      ) : null}
+                      <Button
+                        disabled={isBusy}
+                        onClick={() => onRemoveFile(item.id)}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        Remover
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ol>
             </section>
           ) : null}
 
@@ -323,15 +417,16 @@ type UploadShellProps = {
 export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
   const router = useRouter();
   const [title, setTitle] = useState("");
-  const [summary, setSummary] = useState<UploadSummary | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<SelectedPdfItem[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [serverTitleError, setServerTitleError] = useState<string | null>(null);
   const [isCreatingDraft, setIsCreatingDraft] = useState(false);
+  const [statusLabel, setStatusLabel] = useState("Enviando...");
   const [autoFilledTitle, setAutoFilledTitle] = useState<string | null>(null);
   const [isDragActive, setIsDragActive] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  // The first page of the chosen file as a small picture: shown beside the
+  // The first page of the first file as a small picture: shown beside the
   // file name here, then saved as the envelope's dashboard thumbnail.
   const thumbnailRef = useRef<Promise<Blob | null> | null>(null);
 
@@ -365,21 +460,6 @@ export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
     });
   }
 
-  function resetSelection(clearTitle: boolean) {
-    startThumbnail(null);
-    setSummary(null);
-    setErrorMessage(null);
-    setIsCreatingDraft(false);
-
-    if (clearTitle) {
-      setTitle((currentTitle) =>
-        autoFilledTitle && currentTitle === autoFilledTitle ? "" : currentTitle,
-      );
-    }
-
-    setAutoFilledTitle(null);
-  }
-
   async function parseResponse<T>(
     response: Response,
   ): Promise<{ data: T | null; error: string | null }> {
@@ -402,57 +482,130 @@ export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
     };
   }
 
-  function beginUpload(file: File) {
-    if (!isClientVisiblePdf(file)) {
-      setErrorMessage(errorMessageMap["invalid-type"]);
-      setSummary(null);
-      startThumbnail(null);
+  function appendFiles(incomingFiles: readonly File[]) {
+    setIsDragActive(false);
+
+    if (incomingFiles.length === 0) {
       return;
     }
 
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      setErrorMessage(errorMessageMap["too-large"]);
-      setSummary(null);
-      startThumbnail(null);
-      return;
+    for (const file of incomingFiles) {
+      if (!isClientVisiblePdf(file)) {
+        setErrorMessage(errorMessageMap["invalid-type"]);
+        return;
+      }
     }
 
-    startThumbnail(file);
-
-    const titleSuggestion = suggestEnvelopeTitle(file.name);
-
-    setSummary({
+    const addedItems: SelectedPdfItem[] = incomingFiles.map((file) => ({
       file,
       fileName: file.name,
+      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      sizeBytes: file.size,
       sizeLabel: formatFileSize(file.size),
-    });
+    }));
+
+    const nextFiles = [...selectedFiles, ...addedItems];
+    const combinedSize = nextFiles.reduce(
+      (sum, item) => sum + item.sizeBytes,
+      0,
+    );
+
+    if (combinedSize > MAX_FILE_SIZE_BYTES) {
+      setErrorMessage(errorMessageMap["too-large"]);
+      return;
+    }
+
+    const previousFirst = selectedFiles[0]?.file ?? null;
+    const nextFirst = nextFiles[0]?.file ?? null;
+
+    setSelectedFiles(nextFiles);
     setErrorMessage(null);
 
-    if (title.trim().length === 0) {
-      setTitle(titleSuggestion);
-      setAutoFilledTitle(titleSuggestion);
+    if (nextFirst && nextFirst !== previousFirst) {
+      startThumbnail(nextFirst);
+    }
+
+    if (
+      nextFirst &&
+      (title.trim().length === 0 ||
+        (autoFilledTitle !== null && title === autoFilledTitle))
+    ) {
+      const suggestion = suggestEnvelopeTitle(nextFirst.name);
+      setTitle(suggestion);
+      setAutoFilledTitle(suggestion);
       setServerTitleError(null);
     }
   }
 
-  function handleFileSelection(file: File | null) {
-    setIsDragActive(false);
-
-    if (!file) {
-      return;
-    }
-
-    beginUpload(file);
-  }
-
   function handleInputChange(event: ChangeEvent<HTMLInputElement>) {
-    const selectedFile = event.target.files?.[0] ?? null;
-    handleFileSelection(selectedFile);
+    const files = event.target.files ? Array.from(event.target.files) : [];
+    appendFiles(files);
     event.target.value = "";
   }
 
-  function handleRemoveFile() {
-    resetSelection(true);
+  function handleMoveFile(index: number, direction: "down" | "up") {
+    const targetIndex = direction === "up" ? index - 1 : index + 1;
+
+    if (
+      targetIndex < 0 ||
+      targetIndex >= selectedFiles.length ||
+      isCreatingDraft
+    ) {
+      return;
+    }
+
+    const nextFiles = [...selectedFiles];
+    const [moved] = nextFiles.splice(index, 1);
+    nextFiles.splice(targetIndex, 0, moved!);
+
+    const previousFirst = selectedFiles[0]?.file ?? null;
+    const nextFirst = nextFiles[0]?.file ?? null;
+
+    setSelectedFiles(nextFiles);
+
+    if (nextFirst !== previousFirst) {
+      startThumbnail(nextFirst);
+      if (
+        nextFirst &&
+        autoFilledTitle !== null &&
+        title === autoFilledTitle
+      ) {
+        const suggestion = suggestEnvelopeTitle(nextFirst.name);
+        setTitle(suggestion);
+        setAutoFilledTitle(suggestion);
+      }
+    }
+  }
+
+  function handleRemoveFile(id: string) {
+    const nextFiles = selectedFiles.filter((item) => item.id !== id);
+    const previousFirst = selectedFiles[0]?.file ?? null;
+    const nextFirst = nextFiles[0]?.file ?? null;
+
+    setSelectedFiles(nextFiles);
+    setErrorMessage(null);
+
+    if (nextFiles.length === 0) {
+      startThumbnail(null);
+      if (autoFilledTitle && title === autoFilledTitle) {
+        setTitle("");
+      }
+      setAutoFilledTitle(null);
+      return;
+    }
+
+    if (nextFirst !== previousFirst) {
+      startThumbnail(nextFirst);
+      if (
+        nextFirst &&
+        autoFilledTitle !== null &&
+        title === autoFilledTitle
+      ) {
+        const suggestion = suggestEnvelopeTitle(nextFirst.name);
+        setTitle(suggestion);
+        setAutoFilledTitle(suggestion);
+      }
+    }
   }
 
   function handleTitleChange(event: ChangeEvent<HTMLInputElement>) {
@@ -481,7 +634,7 @@ export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
   }
 
   async function handleContinue() {
-    if (isCreatingDraft || !summary) {
+    if (isCreatingDraft || selectedFiles.length === 0) {
       return;
     }
 
@@ -493,17 +646,39 @@ export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
     }
 
     setIsCreatingDraft(true);
+    setStatusLabel(
+      selectedFiles.length > 1 ? "Mesclando e enviando PDFs..." : "Enviando...",
+    );
     setErrorMessage(null);
     setServerTitleError(null);
 
-    // Taken now, with the file. The file can still be removed and another
-    // chosen while the draft is being created, and that one's picture must
-    // not end up on this draft.
     const thumbnailForDraft = thumbnailRef.current;
 
     try {
+      let consolidatedFile: File;
+
       try {
-        await assertPdfPreviewRenderable(summary.file);
+        consolidatedFile = await mergePdfFiles(
+          selectedFiles.map((item) => item.file),
+        );
+      } catch (error) {
+        setErrorMessage(
+          error instanceof Error
+            ? error.message
+            : "Não foi possível mesclar os arquivos PDF selecionados.",
+        );
+        setIsCreatingDraft(false);
+        return;
+      }
+
+      if (consolidatedFile.size > MAX_FILE_SIZE_BYTES) {
+        setErrorMessage(errorMessageMap["too-large"]);
+        setIsCreatingDraft(false);
+        return;
+      }
+
+      try {
+        await assertPdfPreviewRenderable(consolidatedFile);
       } catch (error) {
         console.error(
           "Failed to validate the PDF preview before draft creation.",
@@ -514,7 +689,7 @@ export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
         return;
       }
 
-      const draftInput = { file: summary.file, title: title.trim() };
+      const draftInput = { file: consolidatedFile, title: title.trim() };
       const response = directUploadPrefix
         ? await createDraftFromDirectUpload({
             ...draftInput,
@@ -536,7 +711,7 @@ export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
         }
 
         if (failure.clearSelectedFile) {
-          setSummary(null);
+          setSelectedFiles([]);
           startThumbnail(null);
         }
 
@@ -545,7 +720,7 @@ export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
       }
 
       try {
-        await cacheDraftPdfBlob(payload.data.envelopeId, summary.file);
+        await cacheDraftPdfBlob(payload.data.envelopeId, consolidatedFile);
       } catch (error) {
         console.error(
           "Failed to cache the uploaded PDF for local preview.",
@@ -553,7 +728,6 @@ export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
         );
       }
 
-      // Not waited for: the dashboard draws one later if this is lost.
       const createdEnvelopeId = payload.data.envelopeId;
 
       void thumbnailForDraft?.then((thumbnail) =>
@@ -580,7 +754,7 @@ export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
       : null;
   const canContinue =
     !isCreatingDraft &&
-    summary != null &&
+    selectedFiles.length > 0 &&
     validateEnvelopeTitle(title) === null;
 
   return (
@@ -599,13 +773,17 @@ export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
           return;
         }
 
-        handleFileSelection(event.dataTransfer.files?.[0] ?? null);
+        const dropped = event.dataTransfer.files
+          ? Array.from(event.dataTransfer.files)
+          : [];
+        appendFiles(dropped);
       }}
     >
       <input
         accept=".pdf,application/pdf"
-        aria-label="Enviar PDF"
+        aria-label="Enviar PDFs"
         className="sr-only"
+        multiple
         onChange={handleInputChange}
         ref={fileInputRef}
         type="file"
@@ -618,11 +796,13 @@ export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
         isSubmitting={isCreatingDraft}
         onContinue={handleContinue}
         onDropzoneKeyDown={handleDropzoneKeyDown}
+        onMoveFile={handleMoveFile}
         onOpenFilePicker={openFilePicker}
         onRemoveFile={handleRemoveFile}
         onTitleChange={handleTitleChange}
         previewUrl={previewUrl}
-        summary={summary}
+        selectedFiles={selectedFiles}
+        statusLabel={statusLabel}
         title={title}
         titleError={titleError}
         titleHelper={titleHelper}
