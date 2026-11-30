@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import test from "node:test";
 
 import {
@@ -73,4 +74,18 @@ test("a changed body, or an old timestamp, does not verify", () => {
     ),
   );
   assert.ok(!verifyWebhook(secret, { ...input, signatureHeader }, 1000 + 301));
+});
+
+test("webhookHeaders includes Content-Type and X-SignuDoc-Signature HMAC-SHA256", () => {
+  const secret = generateWebhookSecret();
+  const body = JSON.stringify({ event: "webhook.test", ok: true });
+  const headers = webhookHeaders([secret], {
+    body,
+    id: "msg_test",
+    timestamp: 1000,
+  });
+
+  const expected = `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
+  assert.equal(headers["Content-Type"], "application/json");
+  assert.equal(headers["X-SignuDoc-Signature"], expected);
 });

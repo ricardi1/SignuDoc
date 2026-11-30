@@ -38,19 +38,27 @@ export function signWebhook(
   return `v1,${signature}`;
 }
 
-/** The three headers for one try, signed with every secret given. */
+/** The headers for one try, signed with every secret given. */
 export function webhookHeaders(
   secrets: string[],
   input: { body: string; id: string; timestamp: number },
 ): Record<string, string> {
+  const primarySecret = secrets[0];
+  const signuDocSignature = primarySecret
+    ? `sha256=${createHmac("sha256", primarySecret).update(input.body).digest("hex")}`
+    : undefined;
+
   return {
-    "content-type": "application/json",
-    "user-agent": "SignuDoc-Webhooks/1",
+    "Content-Type": "application/json",
+    "User-Agent": "SignuDoc-Webhooks/1",
     "webhook-id": input.id,
     "webhook-signature": secrets
       .map((secret) => signWebhook(secret, input))
       .join(" "),
     "webhook-timestamp": String(input.timestamp),
+    ...(signuDocSignature
+      ? { "X-SignuDoc-Signature": signuDocSignature }
+      : {}),
   };
 }
 

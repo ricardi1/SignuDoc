@@ -139,10 +139,10 @@ async function deliverSingleWebhook(
     const response = await fetch(webhook.url, {
       body,
       headers: {
-        "content-type": "application/json",
-        "user-agent": "SignuDoc-Webhooks/1.0",
-        "x-signudoc-event": event,
-        "x-signudoc-signature": signature,
+        "Content-Type": "application/json",
+        "User-Agent": "SignuDoc-Webhooks/1.0",
+        "X-SignuDoc-Event": event,
+        "X-SignuDoc-Signature": signature,
       },
       method: "POST",
       signal: AbortSignal.timeout(10_000),
