@@ -22,7 +22,8 @@ const NO_STORE = { "cache-control": "private, no-store" };
 const fieldInputSchema = z.object({
   height: z.number().positive().max(1).optional(),
   label: z.string().trim().max(120).optional(),
-  page: z.number().int().positive().default(1),
+  page: z.number().int().positive().optional(),
+  pageNumber: z.number().int().positive().optional(),
   required: z.boolean().optional().default(true),
   type: z
     .enum(["signature", "initials", "date", "text", "name", "checkbox"])
@@ -385,10 +386,11 @@ export async function handleWorkspaceV1CreateEnvelope(
 
     // Map provided fields or generate a clean default signature field per signer/witness
     // when send_immediately is true so integrations don't fail on missing coordinates.
+    const maxPage = Math.max(1, draft.envelope.pageCount || 1);
     const fieldsToSave: Array<{
       height: number;
       label?: string;
-      pageNumber: number;
+      page: number;
       required: boolean;
       signerId: string;
       type: "checkbox" | "date" | "initials" | "name" | "signature" | "text";
@@ -403,13 +405,11 @@ export async function handleWorkspaceV1CreateEnvelope(
 
       if (explicitFields.length > 0) {
         for (const field of explicitFields) {
+          const resolvedPage = field.page ?? field.pageNumber ?? 1;
           fieldsToSave.push({
             height: field.height ?? (field.type === "signature" ? 0.065 : 0.04),
             ...(field.label ? { label: field.label } : {}),
-            pageNumber: Math.min(
-              Math.max(1, field.page),
-              draft.envelope.pageCount,
-            ),
+            page: Math.min(Math.max(1, resolvedPage), maxPage),
             required: field.required,
             signerId: savedSigner.id,
             type: field.type,
@@ -427,7 +427,7 @@ export async function handleWorkspaceV1CreateEnvelope(
         const row = Math.floor(index / 2);
         fieldsToSave.push({
           height: 0.065,
-          pageNumber: draft.envelope.pageCount,
+          page: maxPage,
           required: true,
           signerId: savedSigner.id,
           type: "signature",
