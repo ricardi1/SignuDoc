@@ -1473,14 +1473,18 @@ export function SigningLiveShell({
                   <div
                     className="relative overflow-hidden rounded-md bg-white shadow-[0_1px_2px_rgba(28,29,43,0.08),0_12px_32px_rgba(28,29,43,0.12)]"
                     style={{
+                      backgroundColor: "#ffffff",
+                      colorScheme: "light",
                       width: `${zoomLevel * 100}%`,
                     }}
                   >
                     <div
-                      className="relative overflow-hidden"
+                      className="relative overflow-hidden bg-white"
                       data-field-viewport
                       style={{
                         aspectRatio: `${activePageRecord?.widthPt ?? 8.5} / ${activePageRecord?.heightPt ?? 11}`,
+                        backgroundColor: "#ffffff",
+                        colorScheme: "light",
                       }}
                     >
                       <PdfPageCanvas

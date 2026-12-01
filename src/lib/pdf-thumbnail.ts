@@ -55,10 +55,17 @@ export async function renderPdfThumbnail(
 
     // A JPEG has no transparency: without this a page with no background
     // of its own would come out black.
+    context.save();
     context.fillStyle = "#ffffff";
     context.fillRect(0, 0, canvas.width, canvas.height);
+    context.restore();
 
-    await page.render({ canvas, canvasContext: context, viewport }).promise;
+    await page.render({
+      background: "#ffffff",
+      canvas,
+      canvasContext: context,
+      viewport,
+    }).promise;
     page.cleanup();
 
     return await new Promise<Blob>((resolve, reject) => {

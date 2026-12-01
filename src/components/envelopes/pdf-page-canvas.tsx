@@ -188,8 +188,13 @@ export function PdfPageCanvas({
         canvas.style.height = `${viewport.height}px`;
         context.setTransform(1, 0, 0, 1, 0, 0);
         context.clearRect(0, 0, canvas.width, canvas.height);
+        context.save();
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.restore();
 
         renderTask = page.render({
+          background: "#ffffff",
           canvasContext: context,
           transform:
             outputScale === 1
@@ -235,14 +240,16 @@ export function PdfPageCanvas({
   return (
     <div
       aria-label={`Página ${pageNumber} do PDF renderizada`}
-      className="absolute inset-0 flex items-center justify-center"
+      className="absolute inset-0 flex items-center justify-center bg-white"
       role="img"
+      style={{ backgroundColor: "#ffffff", colorScheme: "light" }}
     >
       <canvas
-        className={`max-h-full max-w-full ${
+        className={`max-h-full max-w-full bg-white ${
           renderState === "ready" ? "opacity-100" : "opacity-0"
         }`}
         ref={canvasRef}
+        style={{ backgroundColor: "#ffffff", colorScheme: "light" }}
       />
       {renderState !== "ready" ? (
         <div className="absolute inset-0 z-1 flex items-center justify-center bg-white/92 px-6 text-center">
