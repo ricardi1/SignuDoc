@@ -11,6 +11,7 @@ import { Part11Panel } from "@/components/settings/part11-panel";
 import { PeoplePanel } from "@/components/settings/people-panel";
 import { SecurityPanel } from "@/components/settings/security-panel";
 import { SignerDataPanel } from "@/components/settings/signer-data-panel";
+import { StickySaveBar } from "@/components/settings/StickySaveBar";
 import { TeamsPanel } from "@/components/settings/teams-panel";
 import { WebhooksPanel } from "@/components/settings/webhooks-panel";
 import {
@@ -260,10 +261,29 @@ export function OrganizationSettings({
     );
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const isOrgFormDirty =
+    values.organizationName !== savedValues.organizationName ||
+    values.brandColor !== savedValues.brandColor ||
+    values.termsUrl !== savedValues.termsUrl ||
+    values.privacyUrl !== savedValues.privacyUrl ||
+    values.consentDisclosure !== savedValues.consentDisclosure ||
+    values.retentionDays !== savedValues.retentionDays ||
+    values.senderAddress !== savedValues.senderAddress ||
+    values.supportAddress !== savedValues.supportAddress ||
+    values.signupMode !== savedValues.signupMode ||
+    values.allowedEmailDomains !== savedValues.allowedEmailDomains;
 
+  function handleDiscard() {
     if (isSaving) {
+      return;
+    }
+    setValues(savedValues);
+    setErrors({});
+    setFeedback(null);
+  }
+
+  function triggerSave() {
+    if (isSaving || !isOrgFormDirty) {
       return;
     }
 
@@ -273,6 +293,11 @@ export function OrganizationSettings({
     }
 
     void saveSettings(false);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    triggerSave();
   }
 
   async function saveSettings(disclosureNoticeAgreed: boolean) {
@@ -698,9 +723,9 @@ export function OrganizationSettings({
               </div>
             ) : null}
 
-            <ShellButton className="w-fit" loading={isSaving} type="submit">
-              {isSaving ? "Salvando..." : "Salvar configurações da organização"}
-            </ShellButton>
+            <button className="sr-only" type="submit">
+              Salvar configurações da organização
+            </button>
           </form>
         ) : null}
 
@@ -779,6 +804,15 @@ export function OrganizationSettings({
 
         {showAssinatura ? <SignerDataPanel /> : null}
       </div>
+
+      {showSettingsForm ? (
+        <StickySaveBar
+          isDirty={isOrgFormDirty}
+          isSaving={isSaving}
+          onDiscard={handleDiscard}
+          onSave={triggerSave}
+        />
+      ) : null}
     </section>
   );
 }

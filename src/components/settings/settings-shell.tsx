@@ -6,6 +6,7 @@ import { useBranding } from "@/components/layout/branding-provider";
 import { FieldShell, ShellButton } from "@/components/shared/form-shell";
 import { PageHeader } from "@/components/shared/page-header";
 import { SessionsPanel } from "@/components/settings/sessions-panel";
+import { StickySaveBar } from "@/components/settings/StickySaveBar";
 import { TwoFactorPanel } from "@/components/settings/two-factor-panel";
 import {
   Dialog,
@@ -204,16 +205,29 @@ export function SettingsShell({
   const [closureConfirmation, setClosureConfirmation] = useState("");
 
   const isBusy = pendingAction !== null;
-  const isDirty =
+  const isProfileDirty =
     profileValues.fullName.trim() !== savedProfileValues.fullName.trim() ||
     profileValues.email.trim().toLowerCase() !==
-      savedProfileValues.email.trim().toLowerCase() ||
+      savedProfileValues.email.trim().toLowerCase();
+  const isPasswordDirty =
     passwordValues.currentPassword.length > 0 ||
     passwordValues.newPassword.length > 0;
+  const isDirty = isProfileDirty || isPasswordDirty;
 
   useEffect(() => {
     onDirtyChange?.(isDirty);
   }, [isDirty, onDirtyChange]);
+
+  function handleDiscardChanges() {
+    if (isBusy) {
+      return;
+    }
+    setProfileValues(savedProfileValues);
+    setProfileErrors({});
+    setPasswordValues(defaultPasswordValues);
+    setPasswordErrors({});
+    setFeedback(null);
+  }
 
   useEffect(() => {
     if (!isDirty) {
@@ -263,8 +277,8 @@ export function SettingsShell({
     };
   }
 
-  async function handleProfileSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleProfileSubmit(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
 
     if (isBusy) {
       return;
@@ -406,8 +420,8 @@ export function SettingsShell({
     }
   }
 
-  async function handlePasswordSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handlePasswordSubmit(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
 
     if (isBusy) {
       return;
@@ -601,8 +615,20 @@ export function SettingsShell({
     }
   }
 
+  async function handleSaveAll() {
+    if (isBusy) {
+      return;
+    }
+    if (isProfileDirty) {
+      await handleProfileSubmit();
+    }
+    if (isPasswordDirty) {
+      await handlePasswordSubmit();
+    }
+  }
+
   return (
-    <div className="space-y-5">
+    <div className={isDirty ? "space-y-5 pb-20" : "space-y-5"}>
       {!hideHeader ? (
         <PageHeader
           description="Gerencie seus dados pessoais e credenciais de acesso."
@@ -644,15 +670,9 @@ export function SettingsShell({
                 entrada atual e depois na nova caixa de entrada.
               </p>
 
-              <ShellButton
-                className="w-fit"
-                loading={pendingAction === "profile"}
-                type="submit"
-              >
-                {pendingAction === "profile"
-                  ? "Salvando..."
-                  : "Salvar alterações"}
-              </ShellButton>
+              <button className="sr-only" type="submit">
+                Salvar alterações
+              </button>
             </form>
           </div>
 
@@ -688,15 +708,9 @@ export function SettingsShell({
                 </div>
 
                 <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                  <ShellButton
-                    className="w-fit"
-                    loading={pendingAction === "password"}
-                    type="submit"
-                  >
-                    {pendingAction === "password"
-                      ? "Atualizando..."
-                      : "Atualizar senha"}
-                  </ShellButton>
+                  <button className="sr-only" type="submit">
+                    Atualizar senha
+                  </button>
                   <ShellButton
                     disabled={isBusy}
                     loading={pendingAction === "reset"}
@@ -756,6 +770,12 @@ export function SettingsShell({
           onConfirm={handleClosureSubmit}
         />
       ) : null}
+      <StickySaveBar
+        isDirty={isDirty}
+        isSaving={pendingAction === "profile" || pendingAction === "password"}
+        onDiscard={handleDiscardChanges}
+        onSave={() => void handleSaveAll()}
+      />
     </div>
   );
 }

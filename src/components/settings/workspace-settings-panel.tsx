@@ -9,6 +9,8 @@ import {
   type FormEvent,
 } from "react";
 
+import { BrandingLivePreview } from "@/components/settings/BrandingLivePreview";
+import { StickySaveBar } from "@/components/settings/StickySaveBar";
 import { FieldShell, ShellButton } from "@/components/shared/form-shell";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
@@ -78,19 +80,59 @@ export function WorkspaceSettingsPanel({
 
   const [values, setValues] = useState(initialSettings);
   const [savedValues, setSavedValues] = useState(initialSettings);
+  const [pendingLogoFile, setPendingLogoFile] = useState<File | null>(null);
+  const [pendingLogoPreviewUrl, setPendingLogoPreviewUrl] = useState<
+    string | null
+  >(null);
+  const [pendingRemoveLogo, setPendingRemoveLogo] = useState(false);
   const [evolutionApiKey, setEvolutionApiKey] = useState("");
   const [clearEvolutionApiKey, setClearEvolutionApiKey] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   useEffect(() => {
     setValues(initialSettings);
     setSavedValues(initialSettings);
+    setPendingLogoFile(null);
+    setPendingRemoveLogo(false);
     setEvolutionApiKey("");
     setClearEvolutionApiKey(false);
     setFeedback(null);
   }, [initialSettings]);
+
+  // Manage object URL lifecycle for staged logo uploads.
+  useEffect(() => {
+    if (!pendingLogoFile) {
+      setPendingLogoPreviewUrl(null);
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(pendingLogoFile);
+    setPendingLogoPreviewUrl(objectUrl);
+
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [pendingLogoFile]);
+
+  const isIdentidadeDirty =
+    values.organizationName !== savedValues.organizationName ||
+    values.brandColor !== savedValues.brandColor ||
+    values.termsUrl !== savedValues.termsUrl ||
+    values.privacyUrl !== savedValues.privacyUrl ||
+    values.consentDisclosure !== savedValues.consentDisclosure ||
+    pendingLogoFile !== null ||
+    pendingRemoveLogo;
+
+  const isCanaisDirty =
+    values.senderAddress !== savedValues.senderAddress ||
+    values.supportAddress !== savedValues.supportAddress ||
+    values.evolutionInstanceName !== savedValues.evolutionInstanceName ||
+    values.evolutionApiUrl !== savedValues.evolutionApiUrl ||
+    evolutionApiKey.trim().length > 0 ||
+    clearEvolutionApiKey;
+
+  const isAnyDirty = isIdentidadeDirty || isCanaisDirty;
 
   useEffect(() => {
     if (!onDirtySectionsChange) {
@@ -98,35 +140,16 @@ export function WorkspaceSettingsPanel({
     }
 
     const dirty: WorkspaceSettingsSection[] = [];
-    if (
-      values.organizationName !== savedValues.organizationName ||
-      values.brandColor !== savedValues.brandColor ||
-      values.termsUrl !== savedValues.termsUrl ||
-      values.privacyUrl !== savedValues.privacyUrl ||
-      values.consentDisclosure !== savedValues.consentDisclosure
-    ) {
+    if (isIdentidadeDirty) {
       dirty.push("identidade");
     }
 
-    if (
-      values.senderAddress !== savedValues.senderAddress ||
-      values.supportAddress !== savedValues.supportAddress ||
-      values.evolutionInstanceName !== savedValues.evolutionInstanceName ||
-      values.evolutionApiUrl !== savedValues.evolutionApiUrl ||
-      evolutionApiKey.trim().length > 0 ||
-      clearEvolutionApiKey
-    ) {
+    if (isCanaisDirty) {
       dirty.push("canais");
     }
 
     onDirtySectionsChange(dirty);
-  }, [
-    clearEvolutionApiKey,
-    evolutionApiKey,
-    onDirtySectionsChange,
-    savedValues,
-    values,
-  ]);
+  }, [isCanaisDirty, isIdentidadeDirty, onDirtySectionsChange]);
 
   function handleFieldChange(
     field:
@@ -147,9 +170,20 @@ export function WorkspaceSettingsPanel({
     };
   }
 
-  async function handleSave(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function handleDiscard() {
     if (isSaving) {
+      return;
+    }
+    setValues(savedValues);
+    setPendingLogoFile(null);
+    setPendingRemoveLogo(false);
+    setEvolutionApiKey("");
+    setClearEvolutionApiKey(false);
+    setFeedback(null);
+  }
+
+  async function saveChanges() {
+    if (isSaving || !isAnyDirty) {
       return;
     }
 
@@ -157,6 +191,50 @@ export function WorkspaceSettingsPanel({
     setFeedback(null);
 
     try {
+      let nextLogoUrl = values.logoUrl;
+
+      if (pendingLogoFile) {
+        const formData = new FormData();
+        formData.set("logo", pendingLogoFile);
+        const logoResponse = await fetch(
+          `/api/workspaces/${encodeURIComponent(values.workspaceId)}/logo`,
+          {
+            body: formData,
+            method: "POST",
+          },
+        );
+        const logoPayload = (await logoResponse.json().catch(() => null)) as {
+          error?: string;
+          logoUrl?: string;
+        } | null;
+
+        if (!logoResponse.ok || !logoPayload?.logoUrl) {
+          setFeedback({
+            message:
+              logoPayload?.error ?? "Não foi possível enviar o logotipo.",
+            tone: "error",
+          });
+          return;
+        }
+
+        nextLogoUrl = logoPayload.logoUrl;
+      } else if (pendingRemoveLogo) {
+        const logoResponse = await fetch(
+          `/api/workspaces/${encodeURIComponent(values.workspaceId)}/logo`,
+          { method: "DELETE" },
+        );
+
+        if (!logoResponse.ok) {
+          setFeedback({
+            message: "Não foi possível remover o logotipo.",
+            tone: "error",
+          });
+          return;
+        }
+
+        nextLogoUrl = null;
+      }
+
       const response = await fetch(
         `/api/workspaces/${encodeURIComponent(values.workspaceId)}/settings`,
         {
@@ -194,8 +272,14 @@ export function WorkspaceSettingsPanel({
         return;
       }
 
-      setValues(payload.settings);
-      setSavedValues(payload.settings);
+      const mergedSettings: WorkspaceSettingsView = {
+        ...payload.settings,
+        logoUrl: nextLogoUrl ?? payload.settings.logoUrl,
+      };
+      setValues(mergedSettings);
+      setSavedValues(mergedSettings);
+      setPendingLogoFile(null);
+      setPendingRemoveLogo(false);
       setEvolutionApiKey("");
       setClearEvolutionApiKey(false);
       setFeedback({
@@ -213,10 +297,15 @@ export function WorkspaceSettingsPanel({
     }
   }
 
-  async function handleLogoUpload(event: ChangeEvent<HTMLInputElement>) {
+  function handleSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void saveChanges();
+  }
+
+  function handleLogoSelect(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file || isUploadingLogo) {
+    if (!file || isSaving) {
       return;
     }
 
@@ -228,93 +317,46 @@ export function WorkspaceSettingsPanel({
       return;
     }
 
-    setIsUploadingLogo(true);
+    setPendingLogoFile(file);
+    setPendingRemoveLogo(false);
     setFeedback(null);
-
-    try {
-      const formData = new FormData();
-      formData.set("logo", file);
-
-      const response = await fetch(
-        `/api/workspaces/${encodeURIComponent(values.workspaceId)}/logo`,
-        {
-          body: formData,
-          method: "POST",
-        },
-      );
-      const payload = (await response.json().catch(() => null)) as {
-        error?: string;
-        logoUrl?: string;
-      } | null;
-
-      if (!response.ok || !payload?.logoUrl) {
-        setFeedback({
-          message: payload?.error ?? "Não foi possível enviar o logotipo.",
-          tone: "error",
-        });
-        return;
-      }
-
-      setValues((current) => ({ ...current, logoUrl: payload.logoUrl! }));
-      setSavedValues((current) => ({ ...current, logoUrl: payload.logoUrl! }));
-      setFeedback({
-        message: "Logotipo da empresa atualizado.",
-        tone: "success",
-      });
-      router.refresh();
-    } catch {
-      setFeedback({
-        message: "Erro de comunicação ao enviar o logotipo.",
-        tone: "error",
-      });
-    } finally {
-      setIsUploadingLogo(false);
-    }
   }
 
-  async function handleLogoRemove() {
-    if (isUploadingLogo) {
+  function handleLogoRemove() {
+    if (isSaving) {
       return;
     }
 
-    setIsUploadingLogo(true);
-    setFeedback(null);
-
-    try {
-      const response = await fetch(
-        `/api/workspaces/${encodeURIComponent(values.workspaceId)}/logo`,
-        { method: "DELETE" },
-      );
-
-      if (!response.ok) {
-        setFeedback({
-          message: "Não foi possível remover o logotipo.",
-          tone: "error",
-        });
-        return;
-      }
-
-      setValues((current) => ({ ...current, logoUrl: null }));
-      setSavedValues((current) => ({ ...current, logoUrl: null }));
-      setFeedback({
-        message: "Logotipo removido. A empresa agora herda o logotipo global.",
-        tone: "success",
-      });
-      router.refresh();
-    } finally {
-      setIsUploadingLogo(false);
+    if (pendingLogoFile) {
+      setPendingLogoFile(null);
+      setFeedback(null);
+      return;
     }
+
+    setPendingRemoveLogo(true);
+    setFeedback(null);
   }
 
   if (activeSection === "hidden") {
     return null;
   }
 
+  const stagedWorkspaceLogo = pendingLogoPreviewUrl
+    ? pendingLogoPreviewUrl
+    : pendingRemoveLogo
+      ? null
+      : values.logoUrl;
   const effectiveLogoPreview =
-    values.logoUrl ?? values.globalDefaults.logoUrl ?? null;
+    stagedWorkspaceLogo ?? values.globalDefaults.logoUrl ?? null;
 
-  return (
-    <section className="panel space-y-6 p-6 sm:p-8">
+  const formCard = (
+    <section
+      className={
+        isAnyDirty
+          ? "panel space-y-6 p-6 pb-20 sm:p-8 sm:pb-24"
+          : "panel space-y-6 p-6 sm:p-8"
+      }
+    >
       <div className="space-y-2">
         <p className="section-eyebrow">Empresa / Workspace: {workspaceName}</p>
         <h2 className="text-2xl font-extrabold tracking-[-0.03em] text-(--fg)">
@@ -377,7 +419,13 @@ export function WorkspaceSettingsPanel({
                 <h3 className="text-base font-extrabold text-(--fg)">
                   Logotipo da empresa
                 </h3>
-                <InheritedBadge inherited={values.logoUrl === null} />
+                <InheritedBadge
+                  disabled={isSaving}
+                  inherited={stagedWorkspaceLogo === null}
+                  onRestore={
+                    stagedWorkspaceLogo !== null ? handleLogoRemove : undefined
+                  }
+                />
               </div>
               <div className="flex flex-wrap items-center gap-4">
                 {effectiveLogoPreview ? (
@@ -398,23 +446,22 @@ export function WorkspaceSettingsPanel({
                   <input
                     accept="image/png,image/jpeg,image/webp"
                     className="hidden"
-                    onChange={(event) => void handleLogoUpload(event)}
+                    onChange={handleLogoSelect}
                     ref={fileInputRef}
                     type="file"
                   />
                   <ShellButton
-                    disabled={isUploadingLogo}
-                    loading={isUploadingLogo}
+                    disabled={isSaving}
                     onClick={() => fileInputRef.current?.click()}
                     type="button"
                     variant="secondary"
                   >
-                    {values.logoUrl ? "Trocar logotipo" : "Enviar logotipo"}
+                    {stagedWorkspaceLogo ? "Trocar logotipo" : "Enviar logotipo"}
                   </ShellButton>
-                  {values.logoUrl ? (
+                  {stagedWorkspaceLogo ? (
                     <ShellButton
-                      disabled={isUploadingLogo}
-                      onClick={() => void handleLogoRemove()}
+                      disabled={isSaving}
+                      onClick={handleLogoRemove}
                       type="button"
                       variant="ghost"
                     >
@@ -425,6 +472,11 @@ export function WorkspaceSettingsPanel({
               </div>
               <p className="text-xs text-(--tertiary)">
                 PNG, JPEG ou WebP de até 512 KB.
+                {pendingLogoFile
+                  ? ` Novo arquivo selecionado (${pendingLogoFile.name}) — clique em Salvar alterações para aplicar.`
+                  : pendingRemoveLogo
+                    ? " Remoção pendente — clique em Salvar alterações para confirmar."
+                    : ""}
               </p>
             </div>
 
@@ -776,10 +828,44 @@ export function WorkspaceSettingsPanel({
           </>
         )}
 
-        <ShellButton className="w-fit" loading={isSaving} type="submit">
-          {isSaving ? "Salvando..." : `Salvar configurações de ${workspaceName}`}
-        </ShellButton>
+        <button className="sr-only" type="submit">
+          Salvar configurações de {workspaceName}
+        </button>
       </form>
     </section>
+  );
+
+  return (
+    <>
+      {activeSection === "identidade" ? (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
+          {formCard}
+          <BrandingLivePreview
+            brandColor={values.brandColor}
+            consentDisclosure={values.consentDisclosure}
+            globalDefaults={{
+              ...values.globalDefaults,
+              defaultConsentDisclosure: values.defaultConsentDisclosure,
+            }}
+            isDirty={isIdentidadeDirty}
+            logoPreviewUrl={stagedWorkspaceLogo}
+            organizationName={values.organizationName}
+            privacyUrl={values.privacyUrl}
+            senderAddress={values.senderAddress}
+            supportAddress={values.supportAddress}
+            termsUrl={values.termsUrl}
+          />
+        </div>
+      ) : (
+        formCard
+      )}
+
+      <StickySaveBar
+        isDirty={isAnyDirty}
+        isSaving={isSaving}
+        onDiscard={handleDiscard}
+        onSave={() => void saveChanges()}
+      />
+    </>
   );
 }
