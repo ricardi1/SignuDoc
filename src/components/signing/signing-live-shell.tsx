@@ -2,9 +2,9 @@
 
 import {
   CheckCircle2Icon,
-  DownloadIcon,
   MapPinIcon,
   PaperclipIcon,
+  PenToolIcon,
   UploadIcon,
 } from "lucide-react";
 import Image from "next/image";
@@ -16,17 +16,24 @@ import {
   type ReactNode,
 } from "react";
 
-import {
-  PdfPageCanvas,
-  type PdfPageRenderState,
-} from "@/components/envelopes/pdf-page-canvas";
-import { Brand } from "@/components/layout/brand";
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-} from "@/components/layout/nav-items";
+import { useBranding } from "@/components/layout/branding-provider";
 import { PublicLegalFooter } from "@/components/layout/public-legal-links";
+import { PdfContinuousViewer } from "@/components/signing/PdfContinuousViewer";
+import { SigningConfirmSheet } from "@/components/signing/SigningConfirmSheet";
+import {
+  SigningTrustHeader,
+  type SigningWorkspaceBranding,
+} from "@/components/signing/SigningTrustHeader";
+import {
+  DEFAULT_BRAND_COLOR,
+  getContrastingTextColor,
+  normalizeBrandColor,
+} from "@/lib/brand-color";
 import { formatBrazilDate } from "@/lib/format-date";
+import {
+  formatSignerRoleLabel,
+  formatTaxIdDisplay,
+} from "@/lib/signing-format";
 import {
   beginDocumentPanGesture,
   clampDocumentZoomLevel,
@@ -501,6 +508,10 @@ export function SigningLiveShell({
   onComplete,
   record,
   signatureProblem = null,
+  signedCount = 0,
+  signerTaxId = null,
+  totalSigners = 1,
+  workspaceBranding,
 }: {
   /** The site framing an embedded signing page, told when it is done. */
   embedOrigin?: string | null;
@@ -508,27 +519,39 @@ export function SigningLiveShell({
   onComplete?: () => void;
   record: SigningPayload;
   signatureProblem?: ProviderSignatureProblem | null;
+  signedCount?: number;
+  signerTaxId?: string | null;
+  totalSigners?: number;
+  workspaceBranding?: SigningWorkspaceBranding;
 }) {
+  const providerBranding = useBranding();
+  const effectiveBranding: SigningWorkspaceBranding = workspaceBranding ?? {
+    brandColor: providerBranding.brandColor ?? null,
+    logoUrl: providerBranding.logoUrl ?? null,
+    organizationName: providerBranding.productName,
+    privacyUrl: null,
+    supportAddress: null,
+    termsUrl: null,
+  };
+  const brandHex =
+    normalizeBrandColor(effectiveBranding.brandColor) ?? DEFAULT_BRAND_COLOR;
+  const brandTextColor = getContrastingTextColor(brandHex);
+  const signerRoleLabel = formatSignerRoleLabel(record.signer.role);
+  const signerTaxIdFormatted = formatTaxIdDisplay(signerTaxId);
+
   const [hasDeclined, setHasDeclined] = useState(false);
-  const [activePage, setActivePage] = useState(
-    record.currentSignerFields[0]?.page ??
-      record.visibleFields[0]?.page ??
-      record.pages[0]?.pageNumber ??
-      1,
-  );
   const [checkboxValues, setCheckboxValues] = useState<Record<string, boolean>>(
     {},
   );
   const [consentedAt, setConsentedAt] = useState(record.consentedAt);
-  const [isConsentChecked, setIsConsentChecked] = useState(false);
-  const [isSavingConsent, setIsSavingConsent] = useState(false);
-  const [consentError, setConsentError] = useState<string | null>(null);
+  const [isConsentChecked, setIsConsentChecked] = useState(
+    record.consentedAt !== null,
+  );
   const [declineError, setDeclineError] = useState<string | null>(null);
   const [declineReason, setDeclineReason] = useState("");
   const [isDeclineDialogOpen, setIsDeclineDialogOpen] = useState(false);
   const [isDeclining, setIsDeclining] = useState(false);
   const [isFinishDialogOpen, setIsFinishDialogOpen] = useState(false);
-  const [isDocumentPanning, setIsDocumentPanning] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Part 11 envelopes: the signer's email address and password, given again
   // for this signature, and their confirmation of what it means.
@@ -547,8 +570,9 @@ export function SigningLiveShell({
     (isMeaningConfirmed &&
       reauthEmail.trim().length > 0 &&
       reauthPassword.length > 0);
-  const [pdfRenderState, setPdfRenderState] =
-    useState<PdfPageRenderState>("loading");
+  const [pdfRenderState, setPdfRenderState] = useState<
+    "error" | "loading" | "ready"
+  >("loading");
   const [signatureValues, setSignatureValues] = useState<
     Record<string, SignatureEntry>
   >({});
@@ -570,7 +594,6 @@ export function SigningLiveShell({
   const checkedAnswersRef = useRef<Record<string, string>>({});
   const latestTextValuesRef = useRef(textValues);
   const [drawnSignatureVersion, setDrawnSignatureVersion] = useState(0);
-  const [zoomLevel, setZoomLevel] = useState(DEFAULT_DOCUMENT_ZOOM_LEVEL);
   const [geolocation, setGeolocation] = useState<{
     accuracy?: number | null;
     lat?: number | null;
@@ -586,18 +609,7 @@ export function SigningLiveShell({
   >(null);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [localDateLabel] = useState(() => formatBrazilDate(new Date()));
-  const paperGridRef = useRef<HTMLDivElement | null>(null);
-  const documentPanGestureRef = useRef<DocumentPanGesture | null>(null);
 
-  const activePageRecord =
-    record.pages.find((page) => page.pageNumber === activePage) ??
-    record.pages[0];
-  const pageCurrentFields = record.currentSignerFields.filter(
-    (field) => field.page === activePage,
-  );
-  const pageVisibleFields = record.visibleFields.filter(
-    (field) => field.page === activePage,
-  );
   const enteredValues: EnteredValues = {
     checkboxValues,
     signatureValues,
@@ -788,15 +800,6 @@ export function SigningLiveShell({
     return () => window.clearTimeout(timer);
   }, [record.currentSignerFields, record.fieldFitUrl, textValues]);
 
-  function applyZoomLevel(nextZoomLevel: number) {
-    if (nextZoomLevel <= DEFAULT_DOCUMENT_ZOOM_LEVEL) {
-      setIsDocumentPanning(false);
-      documentPanGestureRef.current = null;
-    }
-
-    setZoomLevel(nextZoomLevel);
-  }
-
   function handleSignatureFieldClick(field: SigningCurrentField) {
     const fieldType = getSignatureFieldType(field);
 
@@ -829,7 +832,12 @@ export function SigningLiveShell({
   }
 
   async function handleFinishSigning() {
-    if (!canFinish || isSubmitting || !isReauthReady) {
+    if (
+      !canFinish ||
+      isSubmitting ||
+      !isReauthReady ||
+      (consentedAt === null && !isConsentChecked)
+    ) {
       return;
     }
 
@@ -837,6 +845,37 @@ export function SigningLiveShell({
     setSubmitError(null);
 
     try {
+      // Garante o registro de consentimento legal no backend antes da assinatura
+      if (consentedAt === null) {
+        const consentResponse = await fetch(record.consentUrl, {
+          body: JSON.stringify({
+            disclosureVersion: record.disclosure.version,
+          }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        });
+        const consentPayload = (await consentResponse
+          .json()
+          .catch(() => null)) as {
+          consentedAt?: number;
+          error?: string;
+        } | null;
+
+        if (
+          !consentResponse.ok ||
+          typeof consentPayload?.consentedAt !== "number"
+        ) {
+          setSubmitError(
+            consentPayload?.error ??
+              "Não foi possível registrar seu consentimento agora. Tente novamente.",
+          );
+          setIsSubmitting(false);
+          return;
+        }
+
+        setConsentedAt(consentPayload.consentedAt);
+      }
+
       const geolocationPayload = record.requestGeolocation
         ? (geolocation ?? { status: "skipped" as const })
         : undefined;
@@ -930,36 +969,6 @@ export function SigningLiveShell({
     }
   }
 
-  async function handleConsent() {
-    setIsSavingConsent(true);
-    setConsentError(null);
-
-    try {
-      const response = await fetch(record.consentUrl, {
-        body: JSON.stringify({ disclosureVersion: record.disclosure.version }),
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      });
-      const payload = (await response.json().catch(() => null)) as {
-        consentedAt?: number;
-        error?: string;
-      } | null;
-
-      if (!response.ok || typeof payload?.consentedAt !== "number") {
-        setConsentError(
-          payload?.error ?? "Não foi possível salvar sua concordância agora.",
-        );
-        return;
-      }
-
-      setConsentedAt(payload.consentedAt);
-    } catch {
-      setConsentError("Não foi possível salvar sua concordância agora.");
-    } finally {
-      setIsSavingConsent(false);
-    }
-  }
-
   async function handleDeclineSigning() {
     if (isDeclining) {
       return;
@@ -1013,38 +1022,6 @@ export function SigningLiveShell({
     }
   }
 
-  function beginDocumentPan(event: ReactPointerEvent<HTMLDivElement>) {
-    documentPanGestureRef.current = beginDocumentPanGesture({
-      event,
-      scrollContainer: paperGridRef.current,
-      shouldIgnoreTarget: (target) =>
-        Boolean(target.closest("[data-signing-field='true']")),
-      zoomLevel,
-    });
-  }
-
-  function handleDocumentPanMove(event: ReactPointerEvent<HTMLDivElement>) {
-    moveDocumentPanGesture({
-      event,
-      gesture: documentPanGestureRef.current,
-      onPanStart: () => setIsDocumentPanning(true),
-      scrollContainer: paperGridRef.current,
-    });
-  }
-
-  function endDocumentPan(event: ReactPointerEvent<HTMLDivElement>) {
-    if (
-      endDocumentPanGesture({
-        event,
-        gesture: documentPanGestureRef.current,
-        onPanEnd: () => setIsDocumentPanning(false),
-        scrollContainer: paperGridRef.current,
-      })
-    ) {
-      documentPanGestureRef.current = null;
-    }
-  }
-
   if (hasDeclined) {
     const confirmation = isApprover
       ? rejectedConfirmation
@@ -1054,51 +1031,25 @@ export function SigningLiveShell({
       <SigningStateScreen
         description={confirmation.description}
         focusHeading
+        supportAddress={effectiveBranding.supportAddress}
         title={confirmation.title}
+        workspaceBranding={effectiveBranding}
       />
     );
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-20 bg-[rgba(243,244,248,0.88)] backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-[1320px] items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4">
-          <div className="flex min-w-0 items-center gap-5">
-            <Brand href="/" />
-            <div className="hidden min-w-0 border-l border-(--border-strong) pl-5 sm:block">
-              <p className="truncate text-sm font-bold text-(--fg)">
-                {record.envelopeTitle}
-              </p>
-              <p className="mt-0.5 truncate text-[0.8125rem] text-(--tertiary)">
-                De {record.senderName}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <a
-              className="btn-quiet min-h-11 px-3 sm:px-4"
-              download="document.pdf"
-              href={`${record.documentUrl}?download=1`}
-            >
-              <DownloadIcon aria-hidden="true" className="size-4" />
-              <span className="sr-only sm:not-sr-only">Baixar PDF</span>
-            </a>
-            <ShellButton
-              className="min-h-11 px-4"
-              disabled={isSubmitting || isDeclining}
-              onClick={() => {
-                setDeclineError(null);
-                setIsDeclineDialogOpen(true);
-              }}
-              variant="secondary"
-            >
-              {isApprover ? "Rejeitar" : "Recusar"}
-            </ShellButton>
-          </div>
-        </div>
-      </header>
+    <div className="flex min-h-screen flex-col bg-[#f5f6fa]">
+      <SigningTrustHeader
+        branding={effectiveBranding}
+        documentTitle={record.envelopeTitle}
+        signedCount={signedCount}
+        signerName={record.signer.name}
+        signerRoleLabel={signerRoleLabel}
+        totalSigners={totalSigners}
+      />
 
-      <main className="mx-auto flex w-full max-w-[1320px] flex-1 flex-col gap-5 px-4 pb-8 pt-1 sm:px-6">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-3 pb-28 pt-4 sm:px-6 sm:pb-28">
         {isApprover ? (
           <div className="notice notice-accent" role="status">
             {record.senderName} solicita que você revise &ldquo;
@@ -1114,73 +1065,56 @@ export function SigningLiveShell({
             )}
           </div>
         ) : null}
-        <section className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="flex min-w-0 flex-col gap-4">
-            <div className="panel rounded-[1.25rem] px-4 py-3">
-              <div className="flex flex-col gap-3 xl:grid xl:grid-cols-[1fr_auto_1fr] xl:items-center">
-                <div className="flex justify-center xl:justify-start">
-                  <DocumentZoomControls
-                    onDecrease={() =>
-                      applyZoomLevel(
-                        clampDocumentZoomLevel(zoomLevel - DOCUMENT_ZOOM_STEP),
-                      )
-                    }
-                    onIncrease={() =>
-                      applyZoomLevel(
-                        clampDocumentZoomLevel(zoomLevel + DOCUMENT_ZOOM_STEP),
-                      )
-                    }
-                    onReset={() => applyZoomLevel(DEFAULT_DOCUMENT_ZOOM_LEVEL)}
-                    zoomLevel={zoomLevel}
-                  />
-                </div>
 
-                <div className="flex items-center justify-center gap-3">
-                  <button
-                    aria-label="Página anterior"
-                    className="btn-quiet size-10 px-0"
-                    disabled={activePage === 1}
-                    onClick={() =>
-                      setActivePage((page) => Math.max(1, page - 1))
-                    }
-                    type="button"
-                  >
-                    <ChevronLeftIcon className="size-4" />
-                  </button>
-                  <div className="min-w-[7.5rem] text-center">
-                    <p className="sr-only">Página do documento</p>
-                    <p className="text-sm font-bold text-(--fg)">
-                      {`Página ${activePage} de ${record.pageCount}`}
-                    </p>
-                  </div>
-                  <button
-                    aria-label="Próxima página"
-                    className="btn-quiet size-10 px-0"
-                    disabled={activePage === record.pageCount}
-                    onClick={() =>
-                      setActivePage((page) =>
-                        Math.min(record.pageCount, page + 1),
-                      )
-                    }
-                    type="button"
-                  >
-                    <ChevronRightIcon className="size-4" />
-                  </button>
-                </div>
-
-                <div className="flex justify-center xl:justify-end">
-                  <SigningToolbarStatus
-                    hasLockedFields={pageVisibleFields.length > 0}
-                    pageHasNoFields={
-                      isDocumentReady &&
-                      pageCurrentFields.length === 0 &&
-                      pageVisibleFields.length === 0
-                    }
-                    remainingFields={remainingFields}
-                  />
-                </div>
-              </div>
+        {!isApprover && actionSummaryFields.length > 0 ? (
+          <div className="panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-wider text-(--tertiary)">
+                Campos para preencher
+              </p>
+              <p className="mt-0.5 text-sm font-bold text-(--fg)">
+                {remainingFields === 0
+                  ? "Todos os campos obrigatórios preenchidos"
+                  : `${remainingFields} ${remainingFields === 1 ? "campo obrigatório restante" : "campos obrigatórios restantes"}`}
+              </p>
+              {invalidNumberCount > 0 ? (
+                <p
+                  className="mt-1 text-xs font-semibold text-(--danger)"
+                  role="alert"
+                >
+                  Um campo numérico marcado em vermelho não contém um número.{" "}
+                  {NUMBER_ENTRY_MESSAGE}
+                </p>
+              ) : null}
+              {tooLongFields.map((field) => (
+                <p
+                  className="mt-1 text-xs font-semibold text-(--danger)"
+                  key={field.id}
+                  role="alert"
+                >
+                  Uma caixa de texto na página {field.page} excedeu o limite de{" "}
+                  {tooLongAnswers[field.id]} caracteres.
+                </p>
+              ))}
             </div>
+            <div className="w-full sm:w-44">
+              <div
+                aria-hidden="true"
+                className="h-2 overflow-hidden rounded-full bg-(--surface-strong)"
+              >
+                <div
+                  className={`h-full rounded-full transition-[width] duration-300 ${
+                    remainingFields === 0 ? "bg-(--success)" : "bg-(--accent)"
+                  }`}
+                  style={{ width: `${completionPercent}%` }}
+                />
+              </div>
+              <p className="mt-1 text-right text-[0.7rem] font-semibold text-(--tertiary)">
+                {completionPercent}% preenchido
+              </p>
+            </div>
+          </div>
+        ) : null}
 
             {record.requestGeolocation ? (
               <div
@@ -1447,237 +1381,136 @@ export function SigningLiveShell({
               </div>
             ) : null}
 
-            <div className="panel overflow-hidden rounded-[1.25rem]">
-              <div
-                className={`relative overflow-auto p-3 sm:p-6 ${
-                  zoomLevel > DEFAULT_DOCUMENT_ZOOM_LEVEL
-                    ? isDocumentPanning
-                      ? "cursor-grabbing"
-                      : "cursor-grab"
-                    : ""
-                }`}
-                data-paper-grid
-                onPointerCancel={endDocumentPan}
-                onPointerDown={beginDocumentPan}
-                onPointerMove={handleDocumentPanMove}
-                onPointerUp={endDocumentPan}
-                ref={paperGridRef}
-              >
-                <div
-                  className={`mx-auto ${
-                    zoomLevel > DEFAULT_DOCUMENT_ZOOM_LEVEL
-                      ? "w-full"
-                      : "flex justify-center"
-                  }`}
-                >
-                  <div
-                    className="relative overflow-hidden rounded-md bg-white shadow-[0_1px_2px_rgba(28,29,43,0.08),0_12px_32px_rgba(28,29,43,0.12)]"
-                    style={{
-                      backgroundColor: "#ffffff",
-                      colorScheme: "light",
-                      width: `${zoomLevel * 100}%`,
-                    }}
-                  >
-                    <div
-                      className="relative overflow-hidden bg-white"
-                      data-field-viewport
-                      style={{
-                        aspectRatio: `${activePageRecord?.widthPt ?? 8.5} / ${activePageRecord?.heightPt ?? 11}`,
-                        backgroundColor: "#ffffff",
-                        colorScheme: "light",
-                      }}
-                    >
-                      <PdfPageCanvas
-                        documentUrl={record.documentUrl}
-                        onRenderStateChange={setPdfRenderState}
-                        pageNumber={activePage}
+            <PdfContinuousViewer
+              documentUrl={record.documentUrl}
+              onDocumentStateChange={setPdfRenderState}
+              pages={record.pages}
+              renderPageOverlay={(pageNumber) => {
+                if (!isDocumentReady) {
+                  return null;
+                }
+                const visibleForPage = record.visibleFields.filter(
+                  (field) => field.page === pageNumber,
+                );
+                const currentForPage = record.currentSignerFields.filter(
+                  (field) => field.page === pageNumber,
+                );
+                if (
+                  visibleForPage.length === 0 &&
+                  currentForPage.length === 0
+                ) {
+                  return null;
+                }
+
+                return (
+                  <>
+                    {visibleForPage.map((field) => (
+                      <VisibleFieldStamp field={field} key={field.id} />
+                    ))}
+                    {currentForPage.map((field) => (
+                      <CurrentSignerField
+                        checkboxValue={Boolean(checkboxValues[field.id])}
+                        field={field}
+                        isInvalid={isInvalidEntry(field)}
+                        key={field.id}
+                        localDateLabel={localDateLabel}
+                        onCheckboxChange={(checked) => {
+                          setSubmitError(null);
+                          setCheckboxValues((current) => {
+                            const next = {
+                              ...current,
+                              [field.id]: checked,
+                            };
+
+                            if (field.type === "radio" && checked) {
+                              for (const button of getRadioGroup(
+                                field,
+                                record.currentSignerFields,
+                              )) {
+                                if (button.id !== field.id) {
+                                  next[button.id] = false;
+                                }
+                              }
+                            }
+
+                            return next;
+                          });
+                        }}
+                        onSignatureClick={() =>
+                          handleSignatureFieldClick(field)
+                        }
+                        onTextChange={(value) => {
+                          setSubmitError(null);
+                          setTextValues((current) => ({
+                            ...current,
+                            [field.id]: value,
+                          }));
+                        }}
+                        signatureEntry={signatureValues[field.id]}
+                        signerName={record.signer.name}
+                        textValue={textValues[field.id] ?? ""}
+                        tooLongMessage={
+                          tooLongAnswers[field.id] !== undefined
+                            ? describeTooLongAnswer(tooLongAnswers[field.id]!)
+                            : null
+                        }
                       />
-
-                      {isDocumentReady
-                        ? pageVisibleFields.map((field) => (
-                            <VisibleFieldStamp field={field} key={field.id} />
-                          ))
-                        : null}
-
-                      {isDocumentReady
-                        ? pageCurrentFields.map((field) => (
-                            <CurrentSignerField
-                              checkboxValue={Boolean(checkboxValues[field.id])}
-                              field={field}
-                              key={field.id}
-                              localDateLabel={localDateLabel}
-                              isInvalid={isInvalidEntry(field)}
-                              tooLongMessage={
-                                tooLongAnswers[field.id] !== undefined
-                                  ? describeTooLongAnswer(
-                                      tooLongAnswers[field.id]!,
-                                    )
-                                  : null
-                              }
-                              signerName={record.signer.name}
-                              onCheckboxChange={(checked) => {
-                                setSubmitError(null);
-                                setCheckboxValues((current) => {
-                                  const next = {
-                                    ...current,
-                                    [field.id]: checked,
-                                  };
-
-                                  // Choosing one radio button lets go of
-                                  // the others in its group.
-                                  if (field.type === "radio" && checked) {
-                                    for (const button of getRadioGroup(
-                                      field,
-                                      record.currentSignerFields,
-                                    )) {
-                                      if (button.id !== field.id) {
-                                        next[button.id] = false;
-                                      }
-                                    }
-                                  }
-
-                                  return next;
-                                });
-                              }}
-                              onSignatureClick={() =>
-                                handleSignatureFieldClick(field)
-                              }
-                              onTextChange={(value) => {
-                                setSubmitError(null);
-                                setTextValues((current) => ({
-                                  ...current,
-                                  [field.id]: value,
-                                }));
-                              }}
-                              signatureEntry={signatureValues[field.id]}
-                              textValue={textValues[field.id] ?? ""}
-                            />
-                          ))
-                        : null}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <aside className="min-w-0 space-y-4 xl:sticky xl:top-[5.25rem] xl:self-start">
-            <section className="panel rounded-[1.25rem] p-5">
-              <p className="section-eyebrow">
-                {isApprover ? "Aprovador" : "Signatário atual"}
-              </p>
-              <div className="mt-3 flex items-center gap-3">
-                <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-(--accent-soft) text-[0.9375rem] font-bold text-(--accent-ink)">
-                  {getSignerInitials(record.signer.name)}
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-[0.9375rem] font-bold text-(--fg)">
-                    {record.signer.name}
-                  </p>
-                  <p className="truncate text-sm text-(--secondary)">
-                    {record.signer.email}
-                  </p>
-                </div>
-              </div>
-
-              <div className="well mt-5 p-4" hidden={isApprover}>
-                <p className="section-eyebrow">Pronto para concluir</p>
-                <p className="mt-1.5 text-[0.9375rem] font-bold text-(--fg)">
-                  {remainingFields === 0
-                    ? "Todos os campos obrigatórios preenchidos"
-                    : `${remainingFields} ${remainingFields === 1 ? "campo obrigatório restante" : "campos obrigatórios restantes"}`}
-                </p>
-                {invalidNumberCount > 0 ? (
-                  <p
-                    className="mt-1.5 text-[0.8125rem] font-semibold leading-5 text-(--danger)"
-                    role="alert"
-                  >
-                    Um campo numérico marcado em vermelho não contém um número.{" "}
-                    {NUMBER_ENTRY_MESSAGE}
-                  </p>
-                ) : null}
-                {tooLongFields.map((field) => (
-                  <p
-                    className="mt-1.5 text-[0.8125rem] font-semibold leading-5 text-(--danger)"
-                    key={field.id}
-                    role="alert"
-                  >
-                    Uma caixa de texto na página {field.page} está cheia: reduza
-                    sua resposta para {tooLongAnswers[field.id]} caracteres ou
-                    menos para que tudo caiba no documento.
-                  </p>
-                ))}
-                <div
-                  aria-hidden="true"
-                  className="mt-3 h-2 overflow-hidden rounded-full bg-(--surface-strong)"
-                >
-                  <div
-                    className={`h-full rounded-full transition-[width] duration-300 ${
-                      remainingFields === 0 ? "bg-(--success)" : "bg-(--accent)"
-                    }`}
-                    style={{ width: `${completionPercent}%` }}
-                  />
-                </div>
-                <p className="mt-3 text-[0.8125rem] leading-5 text-(--secondary)">
-                  Os valores dos signatários anteriores permanecem visíveis, mas
-                  bloqueados. Apenas os campos atribuídos a você são
-                  interativos.
-                </p>
-              </div>
-
-              <div className="mt-4">
-                <ShellButton
-                  className="w-full"
-                  disabled={!canFinish || isDeclining || isSubmitting}
-                  onClick={() => {
-                    setSubmitError(null);
-                    setIsFinishDialogOpen(true);
-                  }}
-                >
-                  {isApprover ? "Aprovar" : "Concluir"}
-                </ShellButton>
-              </div>
-            </section>
-
-            <section
-              className="panel rounded-[1.25rem] p-5"
-              hidden={isApprover}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <p className="section-eyebrow">Campos atribuídos</p>
-                <span className="pill pill-neutral">
-                  {actionSummaryFields.length}
-                </span>
-              </div>
-              <div className="mt-3 space-y-2">
-                {actionSummaryFields.map((field) => (
-                  <FieldStatusRow
-                    isComplete={isFieldComplete(
-                      field,
-                      record.currentSignerFields,
-                      enteredValues,
-                    )}
-                    isInvalid={isInvalidEntry(field)}
-                    key={field.id}
-                    label={`${getSummaryLabel(field)} · Página ${field.page}`}
-                    value={getCompletionValue(
-                      field,
-                      record.currentSignerFields,
-                      {
-                        ...enteredValues,
-                        localDateLabel,
-                        signerName: record.signer.name,
-                      },
-                    )}
-                  />
-                ))}
-              </div>
-            </section>
-          </aside>
-        </section>
+                    ))}
+                  </>
+                );
+              }}
+            />
       </main>
 
       <PublicLegalFooter />
+
+      {/* Barra Inferior Fixa (Sticky Action Bar) com safe-area para iPhone */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-(--border) bg-white/92 backdrop-blur-md shadow-[0_-4px_20px_rgba(15,23,42,0.08)]">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
+          <button
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-(--border) bg-white px-4 text-sm font-semibold text-(--secondary) transition hover:border-(--border-strong) hover:text-(--fg) disabled:opacity-50"
+            disabled={isSubmitting || isDeclining}
+            onClick={() => {
+              setDeclineError(null);
+              setIsDeclineDialogOpen(true);
+            }}
+            type="button"
+          >
+            {isApprover ? "Rejeitar" : "Recusar"}
+          </button>
+
+          <div className="flex flex-1 items-center justify-end gap-3">
+            {!canFinish && remainingFields > 0 ? (
+              <span className="hidden text-xs font-semibold text-(--secondary) sm:inline">
+                Faltam {remainingFields}{" "}
+                {remainingFields === 1 ? "campo obrigatório" : "campos obrigatórios"}
+              </span>
+            ) : null}
+            <button
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold shadow-sm transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-[210px]"
+              disabled={!canFinish || isDeclining || isSubmitting}
+              onClick={() => {
+                setSubmitError(null);
+                setIsFinishDialogOpen(true);
+              }}
+              style={{
+                backgroundColor: brandHex,
+                color: brandTextColor,
+              }}
+              type="button"
+            >
+              <PenToolIcon aria-hidden="true" className="size-4" />
+              <span>
+                {isApprover
+                  ? "Aprovar documento"
+                  : !canFinish && remainingFields > 0
+                    ? `Preencher (${remainingFields})`
+                    : "Assinar documento"}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
 
       {signatureModal ? (
         <SignatureModal
@@ -1719,202 +1552,46 @@ export function SigningLiveShell({
         />
       ) : null}
 
-      {isFinishDialogOpen ? (
-        <DialogFrame
-          description={
-            isApprover
-              ? `Você está aprovando "${record.envelopeTitle}" de ${record.senderName}.`
-              : `Você está assinando "${record.envelopeTitle}" de ${record.senderName}.`
+      <SigningConfirmSheet
+        branding={effectiveBranding}
+        confirmDisabled={
+          !isReauthReady || (consentedAt === null && !isConsentChecked)
+        }
+        confirmLabel={
+          isApprover
+            ? "Confirmar aprovação"
+            : providerSignature
+              ? `Continuar para ${providerSignature.providerName}`
+              : "Confirmar assinatura"
+        }
+        errorMessage={submitError}
+        isApprover={isApprover}
+        isConsentChecked={consentedAt !== null || isConsentChecked}
+        isMeaningConfirmed={isMeaningConfirmed}
+        isSubmitting={isSubmitting}
+        onClose={() => {
+          if (isSubmitting) {
+            return;
           }
-          title={isApprover ? "Aprovar este documento?" : "Concluir assinatura?"}
-          onClose={() => {
-            if (isSubmitting) {
-              return;
-            }
-
-            setIsFinishDialogOpen(false);
-            setSubmitError(null);
-          }}
-        >
-          {isApprover ? (
-            <p className="text-sm leading-6 text-(--secondary)">
-              Ao clicar em Aprovar, você confirma que revisou este documento e o
-              aprova. Sua aprovação será registrada na trilha de auditoria e no
-              certificado. Nenhuma assinatura será adicionada ao documento.
-            </p>
-          ) : providerSignature ? (
-            <div className="grid gap-3 text-sm leading-6 text-(--secondary)">
-              <p>
-                Este documento solicita{" "}
-                {providerSignature.level === "qualified"
-                  ? "uma assinatura eletrônica qualificada"
-                  : "uma assinatura eletrônica avançada"}
-                , feita com um certificado em seu próprio nome.
-              </p>
-              <p>
-                Em seguida, {providerSignature.providerName} solicitará que você
-                confirme sua identidade e aprove a assinatura. Ao concluir, você
-                retornará para cá. Ao continuar, você confirma que sua
-                assinatura tem a intenção de ser juridicamente vinculante para
-                este documento.
-              </p>
-            </div>
-          ) : (
-            <p className="text-sm leading-6 text-(--secondary)">
-              Ao clicar em Concluir assinatura, você confirma que sua assinatura
-              eletrônica tem a intenção de ser juridicamente vinculante para
-              este documento.
-            </p>
-          )}
-          {part11 ? (
-            <div className="grid gap-4">
-              <div className="well rounded-xl px-3.5 py-3">
-                <p className="text-xs font-semibold text-(--tertiary)">
-                  Significado da sua assinatura
-                </p>
-                <p className="mt-0.5 text-sm font-semibold text-(--fg)">
-                  {part11.meaningLabel}: {part11.meaningStatement}
-                </p>
-              </div>
-              <label className="flex items-start gap-3 text-sm leading-6 text-(--secondary)">
-                <Checkbox
-                  aria-label="Confirmo o significado da minha assinatura"
-                  checked={isMeaningConfirmed}
-                  className="mt-1"
-                  disabled={isSubmitting}
-                  onCheckedChange={(checked) =>
-                    setIsMeaningConfirmed(checked === true)
-                  }
-                />
-                <span>
-                  Confirmo este significado. Meu nome, a data e hora e este
-                  significado serão impressos junto à minha assinatura.
-                </span>
-              </label>
-              <p className="text-sm leading-6 text-(--secondary)">
-                Informe o e-mail e a senha da sua conta para assinar.
-              </p>
-              <FieldShell
-                autoComplete="username"
-                disabled={isSubmitting}
-                label="Endereço de e-mail"
-                name="reauth-email"
-                onChange={(event) => setReauthEmail(event.target.value)}
-                readOnly={false}
-                type="email"
-                value={reauthEmail}
-              />
-              <FieldShell
-                autoComplete="current-password"
-                disabled={isSubmitting}
-                label="Senha"
-                name="reauth-password"
-                onChange={(event) => setReauthPassword(event.target.value)}
-                readOnly={false}
-                type="password"
-                value={reauthPassword}
-              />
-            </div>
-          ) : null}
-          {submitError ? (
-            <div className="notice notice-danger" role="alert">
-              {submitError}
-            </div>
-          ) : null}
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <ShellButton
-              disabled={isDeclining || isSubmitting}
-              onClick={() => {
-                setIsFinishDialogOpen(false);
-                setSubmitError(null);
-              }}
-              variant="secondary"
-            >
-              Voltar
-            </ShellButton>
-            <ShellButton
-              disabled={!isReauthReady}
-              loading={isSubmitting}
-              onClick={handleFinishSigning}
-            >
-              {isApprover
-                ? isSubmitting
-                  ? "Aprovando..."
-                  : "Aprovar"
-                : providerSignature
-                  ? isSubmitting
-                    ? "Preparando..."
-                    : `Continuar para ${providerSignature.providerName}`
-                  : isSubmitting
-                    ? "Concluindo..."
-                    : "Concluir assinatura"}
-            </ShellButton>
-          </div>
-        </DialogFrame>
-      ) : null}
-
-      {consentedAt === null && !isDeclineDialogOpen ? (
-        <DialogFrame
-          description={`${record.senderName} enviou "${record.envelopeTitle}" para você ${isApprover ? "revisar e aprovar" : "assinar"} eletronicamente.`}
-          onClose={() => undefined}
-          title={isApprover ? "Antes de aprovar" : "Antes de assinar"}
-        >
-          <div className="well max-h-[45vh] space-y-4 overflow-y-auto px-4 py-4 text-sm leading-6 text-(--secondary) sm:px-5">
-            {record.disclosure.sections.map((section, index) => (
-              <section key={`${index}-${section.heading}`}>
-                {section.heading ? (
-                  <h3 className="font-bold text-(--fg)">{section.heading}</h3>
-                ) : null}
-                <p
-                  className={
-                    section.heading
-                      ? "mt-1 whitespace-pre-line"
-                      : "whitespace-pre-line"
-                  }
-                >
-                  {section.text}
-                </p>
-              </section>
-            ))}
-          </div>
-          <label className="flex items-start gap-3 text-sm leading-6 text-(--fg)">
-            <Checkbox
-              aria-label="Concordo em usar registros e assinaturas eletrônicas"
-              checked={isConsentChecked}
-              className="mt-1"
-              disabled={isSavingConsent}
-              onCheckedChange={(checked) =>
-                setIsConsentChecked(checked === true)
-              }
-            />
-            <span>{record.disclosure.statement}</span>
-          </label>
-          {consentError ? (
-            <div className="notice notice-danger" role="alert">
-              {consentError}
-            </div>
-          ) : null}
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <ShellButton
-              disabled={isSavingConsent}
-              onClick={() => {
-                setDeclineError(null);
-                setIsDeclineDialogOpen(true);
-              }}
-              variant="secondary"
-            >
-              {isApprover ? "Rejeitar" : "Recusar"}
-            </ShellButton>
-            <ShellButton
-              disabled={!isConsentChecked}
-              loading={isSavingConsent}
-              onClick={handleConsent}
-            >
-              Concordar e continuar
-            </ShellButton>
-          </div>
-        </DialogFrame>
-      ) : null}
+          setIsFinishDialogOpen(false);
+          setSubmitError(null);
+        }}
+        onConfirm={() => {
+          void handleFinishSigning();
+        }}
+        onConsentCheckedChange={setIsConsentChecked}
+        onMeaningConfirmedChange={setIsMeaningConfirmed}
+        onReauthEmailChange={setReauthEmail}
+        onReauthPasswordChange={setReauthPassword}
+        open={isFinishDialogOpen}
+        part11={part11}
+        providerSignature={providerSignature}
+        reauthEmail={reauthEmail}
+        reauthPassword={reauthPassword}
+        record={record}
+        signerRoleLabel={signerRoleLabel}
+        signerTaxIdFormatted={signerTaxIdFormatted}
+      />
 
       {isDeclineDialogOpen ? (
         <DialogFrame

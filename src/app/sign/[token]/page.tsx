@@ -2,20 +2,21 @@ import { cookies, headers } from "next/headers";
 
 import { BrandingProvider } from "@/components/layout/branding-provider";
 import { SigningShell } from "@/components/signing/signing-shell";
+import type { SigningWorkspaceBranding } from "@/components/signing/SigningTrustHeader";
 import { brandPaletteVariables, buildBrandPalette } from "@/lib/brand-color";
-import { getDb, queryOne } from "@/lib/db/connection";
+import { getDb } from "@/lib/db/connection";
 import {
   getClientIpAddress,
   getRequestUserAgent,
 } from "@/lib/security/request";
 import type { SigningVerificationState } from "@/lib/schemas/signing";
-import { hashOpaqueToken } from "@/lib/services/opaque-tokens";
 import { verifiedMethodsFromCookies } from "@/lib/signer-checks";
 import {
   SigningAccessError,
   SigningVerificationRequiredError,
   getSigningPayloadForToken,
 } from "@/lib/signing";
+import { getPublicSigningContext } from "@/lib/signing-context";
 import { getEffectiveWorkspaceSettings } from "@/lib/workspace-settings";
 
 type SignPageProps = {
@@ -47,12 +48,14 @@ export default async function SignPage({
     null;
   let verification: SigningVerificationState | null = null;
 
+  const database = getDb();
+
   try {
     const requestHeaders = await headers();
     const cookieStore = await cookies();
 
     record = await getSigningPayloadForToken(token, {
-      database: getDb(),
+      database,
       requestMeta: {
         ipAddress: getClientIpAddress(requestHeaders),
         userAgent: getRequestUserAgent(requestHeaders),
@@ -72,42 +75,45 @@ export default async function SignPage({
     }
   }
 
-  const database = getDb();
-  let workspaceId: string | null = null;
-
-  try {
-    const tokenRow = await queryOne<{ workspaceId: string | null }>(
-      database,
-      `
-        SELECT e.workspace_id AS "workspaceId"
-        FROM signers s
-        JOIN envelopes e ON e.id = s.envelope_id
-        WHERE s.signing_token_hash = $1
-        LIMIT 1
-      `,
-      [hashOpaqueToken(token)],
-    );
-    workspaceId = tokenRow?.workspaceId ?? null;
-  } catch {
-    workspaceId = null;
-  }
-
-  const effective = await getEffectiveWorkspaceSettings(workspaceId, database);
+  const publicContext = await getPublicSigningContext(token, database);
+  const effective = await getEffectiveWorkspaceSettings(
+    publicContext.workspaceId,
+    database,
+  );
   const palette = effective.branding.brandColor
     ? buildBrandPalette(effective.branding.brandColor)
     : null;
   const colorVars = palette ? brandPaletteVariables(palette) : undefined;
 
+  const workspaceBranding: SigningWorkspaceBranding = {
+    brandColor: effective.brandColor ?? effective.branding.brandColor ?? null,
+    logoUrl: effective.logoUrl ?? effective.branding.logoUrl ?? null,
+    organizationName:
+      effective.organizationName ??
+      effective.productName ??
+      effective.branding.productName,
+    privacyUrl: effective.privacyUrl ?? null,
+    supportAddress: effective.supportAddress ?? null,
+    termsUrl: effective.termsUrl ?? null,
+  };
+
   return (
     <BrandingProvider branding={effective.branding}>
       <div style={colorVars as React.CSSProperties | undefined}>
         <SigningShell
+          currentSignerSignedAt={publicContext.currentSigner?.signedAt ?? null}
+          downloadUrl={publicContext.downloadUrl}
           initialState={initialState}
           key={token}
           record={record ?? undefined}
           signatureProblem={signatureProblem}
+          signedCount={publicContext.signedCount}
+          signers={publicContext.signers}
+          signerTaxId={publicContext.currentSigner?.taxId ?? null}
           token={token}
+          totalSigners={publicContext.totalSigners}
           verification={verification ?? undefined}
+          workspaceBranding={workspaceBranding}
         />
       </div>
     </BrandingProvider>

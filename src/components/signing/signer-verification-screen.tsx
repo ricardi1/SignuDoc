@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Brand } from "@/components/layout/brand";
 import { PublicLegalFooter } from "@/components/layout/public-legal-links";
 import { FieldShell, ShellButton } from "@/components/shared/form-shell";
+import { OtpCodeInput } from "@/components/signing/OtpCodeInput";
 import type { SigningVerificationState } from "@/lib/schemas/signing";
 
 type Method = SigningVerificationState["required"][number];
@@ -260,18 +261,37 @@ export function SignerVerificationScreen({
                 value={email}
               />
             ) : null}
-            <FieldShell
-              autoComplete={
-                method === "account" ? "current-password" : "one-time-code"
-              }
-              helper={copy.helper}
-              label={copy.label}
-              name="signer-code"
-              onChange={(event) => setCode(event.target.value)}
-              readOnly={false}
-              type={method === "account" ? "password" : "text"}
-              value={code}
-            />
+            {method === "email_code" || method === "whatsapp_otp" ? (
+              <div className="space-y-2">
+                <label className="block text-[0.8125rem] font-semibold text-(--secondary)">
+                  {copy.label}
+                </label>
+                <OtpCodeInput
+                  disabled={isChecking}
+                  onChange={(nextValue) => {
+                    setCode(nextValue);
+                    setError(null);
+                  }}
+                  value={code}
+                />
+                <p className="text-xs leading-5 text-(--tertiary)">
+                  {copy.helper}
+                </p>
+              </div>
+            ) : (
+              <FieldShell
+                autoComplete={
+                  method === "account" ? "current-password" : "one-time-code"
+                }
+                helper={copy.helper}
+                label={copy.label}
+                name="signer-code"
+                onChange={(event) => setCode(event.target.value)}
+                readOnly={false}
+                type={method === "account" ? "password" : "text"}
+                value={code}
+              />
+            )}
             {notice ? (
               <p className="notice notice-accent" role="status">
                 {notice}

@@ -4,6 +4,7 @@ import type {
   SigningPayload,
   SigningVerificationState,
 } from "@/lib/schemas/signing";
+import type { PublicSignerSummary } from "@/lib/signing-format";
 import { EmbedParentMessage } from "./embed-parent-message";
 import { SignerVerificationScreen } from "./signer-verification-screen";
 import { SigningStateScreen } from "./signing-state-screen";
@@ -11,11 +12,19 @@ import {
   SigningLiveShell,
   type ProviderSignatureProblem,
 } from "./signing-live-shell";
+import type { SigningWorkspaceBranding } from "./SigningTrustHeader";
 
 type SigningUnavailableState =
-  "already-signed" | "completed" | "declined" | "error" | "expired" | "voided";
+  | "already-signed"
+  | "completed"
+  | "declined"
+  | "error"
+  | "expired"
+  | "voided";
 
 type SigningShellProps = {
+  currentSignerSignedAt?: number | null;
+  downloadUrl?: string | null;
   /**
    * Set on an embedded signing page: the site framing it, which is told
    * when the signer signs or declines, or why the page cannot be used.
@@ -25,8 +34,13 @@ type SigningShellProps = {
   record?: SigningPayload;
   /** Set when the signer came back from a signing provider without signing. */
   signatureProblem?: ProviderSignatureProblem | null;
+  signedCount?: number;
+  signers?: PublicSignerSummary[];
+  signerTaxId?: string | null;
   token: string;
+  totalSigners?: number;
   verification?: SigningVerificationState;
+  workspaceBranding?: SigningWorkspaceBranding;
 };
 
 const tokenStateCopy: Record<
@@ -34,43 +48,51 @@ const tokenStateCopy: Record<
   { description: string; title: string }
 > = {
   error: {
-    title: "Algo deu errado. Tente novamente.",
+    title: "Link de assinatura indisponível",
     description:
-      "Não foi possível carregar este documento agora. Recarregue a página ou solicite um novo link de assinatura ao remetente.",
+      "Não foi possível localizar ou carregar este documento. Verifique se o link está completo ou fale com o suporte para receber um novo acesso.",
   },
   expired: {
-    title: "Este link expirou",
-    description: "Solicite um novo link de assinatura ao remetente.",
+    title: "Este link de assinatura expirou",
+    description:
+      "O prazo para assinar este documento foi encerrado. Solicite um novo link ao remetente ou entre em contato com o suporte.",
   },
   "already-signed": {
-    title: "Você já concluiu",
+    title: "Você já assinou este documento",
     description:
-      "Você já assinou ou aprovou este documento. Nenhuma ação adicional é necessária.",
+      "Sua assinatura já está registrada com segurança. Nenhuma ação adicional é necessária.",
   },
   completed: {
-    title: "Este envelope foi concluído",
+    title: "Contrato concluído por todas as partes",
     description:
-      "Todos já assinaram este documento. Nenhuma ação adicional é necessária.",
+      "Todos os signatários já finalizaram este documento. Você pode baixar a cópia assinada abaixo.",
   },
   voided: {
     title: "Este envelope foi cancelado",
     description:
-      "O remetente cancelou este documento. Nenhuma ação adicional é necessária.",
+      "O remetente cancelou este documento antes da conclusão. Caso tenha dúvidas, entre em contato com o suporte.",
   },
   declined: {
     title: "Este envelope foi recusado",
     description:
-      "Um signatário recusou ou um aprovador rejeitou este documento. Nenhuma ação adicional é necessária.",
+      "Uma das partes recusou ou rejeitou este documento. Nenhuma ação adicional é necessária.",
   },
 };
 
 export function SigningShell({
+  currentSignerSignedAt = null,
+  downloadUrl = null,
   embedOrigin = null,
   initialState,
   record,
   signatureProblem,
+  signedCount = 0,
+  signers = [],
+  signerTaxId = null,
   token,
+  totalSigners = 1,
   verification,
+  workspaceBranding,
 }: SigningShellProps) {
   if (record) {
     return (
@@ -78,6 +100,10 @@ export function SigningShell({
         embedOrigin={embedOrigin}
         record={record}
         signatureProblem={signatureProblem}
+        signedCount={signedCount}
+        signerTaxId={signerTaxId}
+        totalSigners={totalSigners}
+        workspaceBranding={workspaceBranding}
       />
     );
   }
@@ -103,7 +129,23 @@ export function SigningShell({
             ? "Peça ao aplicativo que você está usando um novo link de assinatura."
             : tokenState.description
         }
+        downloadUrl={
+          state === "already-signed" || state === "completed"
+            ? downloadUrl
+            : null
+        }
+        signedAt={state === "already-signed" ? currentSignerSignedAt : null}
+        signers={signers}
+        supportAddress={workspaceBranding?.supportAddress ?? null}
         title={tokenState.title}
+        variant={
+          state === "already-signed"
+            ? "already-signed"
+            : state === "completed"
+              ? "completed"
+              : "error"
+        }
+        workspaceBranding={workspaceBranding}
       />
     </>
   );

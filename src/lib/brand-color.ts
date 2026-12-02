@@ -116,6 +116,25 @@ export function contrastRatio(first: string, second: string): number {
 }
 
 /**
+ * Calcula a cor de texto com maior contraste WCAG (`#ffffff` ou `#111827`)
+ * sobre uma cor de fundo hexadecimal (`brand_color`).
+ * Helper puro compatível com Server e Client Components.
+ */
+export function getContrastingTextColor(
+  backgroundColor: string | null | undefined,
+  fallback: string = DEFAULT_BRAND_COLOR,
+): "#111827" | "#ffffff" {
+  const normalized =
+    normalizeBrandColor(backgroundColor) ??
+    normalizeBrandColor(fallback) ??
+    DEFAULT_BRAND_COLOR;
+  const whiteContrast = contrastRatio(normalized, "#ffffff");
+  const darkContrast = contrastRatio(normalized, "#111827");
+
+  return whiteContrast >= darkContrast ? "#ffffff" : "#111827";
+}
+
+/**
  * The color, darkened a little at a time until text in it (or white text on
  * it) is readable against every background given. Black always is, so this
  * ends.
