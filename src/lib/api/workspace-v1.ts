@@ -11,6 +11,12 @@ import {
   sendDraftEnvelope,
 } from "@/lib/envelopes";
 import { setEnvelopeOrganization } from "@/lib/folders-tags";
+import {
+  computeAnchorFieldRect,
+  extractPdfAnchorMatches,
+  selectAnchorMatches,
+  type PdfAnchorMatch,
+} from "@/lib/pdf-anchors";
 import { normalizeBrazilPhone } from "@/lib/phone";
 import { normalizeTaxId } from "@/lib/tax-id";
 import { MAX_UPLOAD_SIZE_BYTES } from "@/lib/types/domain";
@@ -33,7 +39,33 @@ const fieldInputSchema = z.object({
   y: z.number().min(0).max(1),
 });
 
+const anchorFieldInputSchema = z.object({
+  anchor_tag: z.string().trim().min(1, "anchor_tag é obrigatório.").max(120),
+  fallback_height: z.number().positive().max(1).optional(),
+  fallback_page: z.number().int().positive().optional(),
+  fallback_width: z.number().positive().max(1).optional(),
+  fallback_x: z.number().min(0).max(1).optional(),
+  fallback_y: z.number().min(0).max(1).optional(),
+  height: z.number().positive().optional().default(48),
+  label: z.string().trim().max(120).optional(),
+  match_mode: z.enum(["first", "last", "all"]).optional().default("last"),
+  required: z.boolean().optional().default(true),
+  type: z
+    .enum(["signature", "initials", "date", "text", "name", "checkbox"])
+    .optional()
+    .default("signature"),
+  width: z.number().positive().optional().default(180),
+  x_offset: z.number().optional().default(0),
+  y_offset: z.number().optional().default(0),
+});
+
+const rootAnchorFieldInputSchema = anchorFieldInputSchema.extend({
+  signer_email: z.string().trim().email().optional(),
+  signer_index: z.number().int().min(0).optional(),
+});
+
 const signerInputSchema = z.object({
+  anchor_fields: z.array(anchorFieldInputSchema).optional(),
   email: z.string().trim().email("E-mail do signatário inválido."),
   fields: z.array(fieldInputSchema).optional(),
   name: z.string().trim().min(1, "Nome do signatário é obrigatório.").max(160),
@@ -45,6 +77,7 @@ const signerInputSchema = z.object({
 
 export const workspaceV1CreateEnvelopeSchema = z.object({
   external_id: z.string().trim().min(1).max(160).nullable().optional(),
+  fields: z.array(rootAnchorFieldInputSchema).optional(),
   file_name: z.string().trim().min(1).max(255).optional().default("documento.pdf"),
   folder_id: z.string().trim().min(1).nullable().optional(),
   pdf_base64: z.string().trim().min(1, "O campo pdf_base64 é obrigatório."),
@@ -384,8 +417,79 @@ export async function handleWorkspaceV1CreateEnvelope(
       database,
     );
 
-    // Map provided fields or generate a clean default signature field per signer/witness
-    // when send_immediately is true so integrations don't fail on missing coordinates.
+    // Collect all requested anchor_fields (signer-level + root-level)
+    const rootAnchorFieldsBySignerIndex = new Map<
+      number,
+      Array<z.infer<typeof anchorFieldInputSchema>>
+    >();
+    const allAnchorTags = new Set<string>();
+
+    sortedSigners.forEach((signer) => {
+      for (const af of signer.anchor_fields ?? []) {
+        allAnchorTags.add(af.anchor_tag);
+      }
+    });
+
+    for (const rf of input.fields ?? []) {
+      let targetIndex = -1;
+      if (typeof rf.signer_index === "number" && rf.signer_index < sortedSigners.length) {
+        targetIndex = rf.signer_index;
+      } else if (rf.signer_email) {
+        const needle = rf.signer_email.toLowerCase();
+        targetIndex = sortedSigners.findIndex(
+          (s) => s.email.toLowerCase() === needle,
+        );
+      }
+      if (targetIndex >= 0) {
+        const existing = rootAnchorFieldsBySignerIndex.get(targetIndex) ?? [];
+        existing.push(rf);
+        rootAnchorFieldsBySignerIndex.set(targetIndex, existing);
+        allAnchorTags.add(rf.anchor_tag);
+      }
+    }
+
+    const hasAnchorRequests = allAnchorTags.size > 0;
+    let pdfAnchorMatches: PdfAnchorMatch[] = [];
+    if (hasAnchorRequests) {
+      try {
+        pdfAnchorMatches = await extractPdfAnchorMatches(
+          pdfBytes,
+          Array.from(allAnchorTags),
+        );
+      } catch (anchorError) {
+        console.warn("[api/v1/envelopes] Falha ao extrair tags âncora do PDF:", {
+          envelopeId,
+          error:
+            anchorError instanceof Error
+              ? anchorError.message
+              : String(anchorError),
+          external_id: input.external_id ?? null,
+          workspace_id: auth.workspaceId,
+        });
+      }
+    }
+
+    const anchorResolution: {
+      matched: Array<{
+        anchor_tag: string;
+        page: number;
+        signer_email: string;
+        type: string;
+        x: number;
+        y: number;
+      }>;
+      unmatched: Array<{
+        anchor_tag: string;
+        signer_email: string;
+        type: string;
+      }>;
+    } = {
+      matched: [],
+      unmatched: [],
+    };
+
+    // Map anchor fields + explicit fields, or generate a clean default signature field
+    // per signer/witness when send_immediately is true so integrations don't fail.
     const maxPage = Math.max(1, draft.envelope.pageCount || 1);
     const fieldsToSave: Array<{
       height: number;
@@ -402,6 +506,87 @@ export async function handleWorkspaceV1CreateEnvelope(
     savedSigners.signers.forEach((savedSigner, index) => {
       const sourceSigner = sortedSigners[index];
       const explicitFields = sourceSigner?.fields ?? [];
+      const signerAnchorFields = [
+        ...(sourceSigner?.anchor_fields ?? []),
+        ...(rootAnchorFieldsBySignerIndex.get(index) ?? []),
+      ];
+      let placedForSigner = 0;
+
+      for (const af of signerAnchorFields) {
+        const selected = selectAnchorMatches(
+          pdfAnchorMatches,
+          af.anchor_tag,
+          af.match_mode,
+        );
+
+        if (selected.length > 0) {
+          for (const match of selected) {
+            const rect = computeAnchorFieldRect(match, {
+              height: af.height,
+              width: af.width,
+              xOffset: af.x_offset,
+              yOffset: af.y_offset,
+            });
+            fieldsToSave.push({
+              height: rect.height,
+              ...(af.label ? { label: af.label } : {}),
+              page: Math.min(Math.max(1, rect.pageNumber), maxPage),
+              required: af.required,
+              signerId: savedSigner.id,
+              type: af.type,
+              width: rect.width,
+              x: rect.x,
+              y: rect.y,
+            });
+            placedForSigner += 1;
+            anchorResolution.matched.push({
+              anchor_tag: af.anchor_tag,
+              page: rect.pageNumber,
+              signer_email: savedSigner.email,
+              type: af.type,
+              x: Number(rect.x.toFixed(4)),
+              y: Number(rect.y.toFixed(4)),
+            });
+          }
+        } else {
+          console.warn("[api/v1/envelopes] Anchor tag não encontrada no PDF:", {
+            anchor_tag: af.anchor_tag,
+            envelopeId,
+            external_id: input.external_id ?? null,
+            signer_email: savedSigner.email,
+            workspace_id: auth.workspaceId,
+          });
+          anchorResolution.unmatched.push({
+            anchor_tag: af.anchor_tag,
+            signer_email: savedSigner.email,
+            type: af.type,
+          });
+
+          if (
+            af.fallback_x !== undefined &&
+            af.fallback_y !== undefined
+          ) {
+            const fbPage = Math.min(
+              Math.max(1, af.fallback_page ?? maxPage),
+              maxPage,
+            );
+            fieldsToSave.push({
+              height:
+                af.fallback_height ?? (af.type === "signature" ? 0.065 : 0.04),
+              ...(af.label ? { label: af.label } : {}),
+              page: fbPage,
+              required: af.required,
+              signerId: savedSigner.id,
+              type: af.type,
+              width:
+                af.fallback_width ?? (af.type === "signature" ? 0.28 : 0.22),
+              x: Math.min(Math.max(0.02, af.fallback_x), 0.7),
+              y: Math.min(Math.max(0.02, af.fallback_y), 0.9),
+            });
+            placedForSigner += 1;
+          }
+        }
+      }
 
       if (explicitFields.length > 0) {
         for (const field of explicitFields) {
@@ -417,8 +602,12 @@ export async function handleWorkspaceV1CreateEnvelope(
             x: Math.min(Math.max(0.02, field.x), 0.7),
             y: Math.min(Math.max(0.02, field.y), 0.9),
           });
+          placedForSigner += 1;
         }
-      } else if (
+      }
+
+      if (
+        placedForSigner === 0 &&
         input.send_immediately &&
         savedSigner.role !== "approver"
       ) {
@@ -480,6 +669,7 @@ export async function handleWorkspaceV1CreateEnvelope(
 
     return NextResponse.json(
       {
+        ...(hasAnchorRequests ? { anchor_resolution: anchorResolution } : {}),
         external_id: input.external_id ?? null,
         id: envelopeId,
         signers: savedSigners.signers.map((signer) => ({
