@@ -1,10 +1,16 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { isAdminUser } from "@/lib/auth/admin";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
+import { parseDashboardStatusChip } from "@/lib/dashboard-envelopes";
 import {
   buildCreateEnvelopeResponse,
   createDraftEnvelope,
+  getDashboardStatusCounts,
+  listAllEnvelopesForAdmin,
+  listEnvelopesForUser,
+  listTeamEnvelopesForUser,
 } from "@/lib/envelopes";
 import { getDb } from "@/lib/db/connection";
 import { envelopeTitleSchema } from "@/lib/schemas/common";
@@ -26,8 +32,88 @@ import {
   type StorageService,
 } from "@/lib/services/storage";
 import { isPendingUploadKey } from "@/lib/services/storage-keys";
+import { listTeamsForUser } from "@/lib/teams";
 import { MAX_REQUEST_BODY_BYTES } from "@/lib/types/domain";
 import { resolveActiveWorkspaceFromRequest } from "@/lib/workspace-context";
+
+export async function GET(request: Request) {
+  const sessionResult = await requireVerifiedSenderSession(request);
+  if (sessionResult instanceof Response) {
+    return sessionResult;
+  }
+
+  const session = sessionResult;
+  const database = getDb();
+  const url = new URL(request.url);
+  const statusChip = parseDashboardStatusChip(url.searchParams.get("status"));
+  const search = (url.searchParams.get("q") ?? "").trim().slice(0, 160);
+  const rawView = (url.searchParams.get("view") ?? "mine").trim().toLowerCase();
+  const parsedPage = Number.parseInt(url.searchParams.get("page") ?? "1", 10);
+  const page = Number.isSafeInteger(parsedPage) && parsedPage > 1 ? parsedPage : 1;
+
+  try {
+    const [{ activeWorkspace }, isAdmin, teams] = await Promise.all([
+      resolveActiveWorkspaceFromRequest(session.user.id, request, database),
+      isAdminUser(session.user.id, database),
+      listTeamsForUser(session.user.id, database),
+    ]);
+
+    const scope: "all" | "mine" | "team" =
+      rawView === "all" && isAdmin
+        ? "all"
+        : rawView === "team" && teams.length > 0
+          ? "team"
+          : "mine";
+
+    const filters = {
+      limit: 48,
+      page,
+      ...(search ? { search } : {}),
+      statusChip,
+      workspaceId: activeWorkspace.id,
+    };
+
+    const [listResult, counts] = await Promise.all([
+      scope === "all"
+        ? listAllEnvelopesForAdmin(session.user.id, filters, database)
+        : scope === "team"
+          ? listTeamEnvelopesForUser(session.user.id, filters, database)
+          : listEnvelopesForUser(session.user.id, filters, database),
+      getDashboardStatusCounts(
+        session.user.id,
+        scope,
+        activeWorkspace.id,
+        database,
+      ),
+    ]);
+
+    return NextResponse.json(
+      {
+        counts,
+        envelopes: listResult.envelopes,
+        hasMore: listResult.hasMore,
+        workspaceId: activeWorkspace.id,
+      },
+      {
+        headers: { "cache-control": "private, no-store" },
+        status: 200,
+      },
+    );
+  } catch (error) {
+    logRouteError(error, {
+      category: "envelope_list_failure",
+      ipAddress: getClientIpAddress(request.headers),
+      message: "Unexpected failure while listing workspace envelopes.",
+      path: getRequestPathname(request),
+      userId: session.user.id,
+    });
+
+    return NextResponse.json(
+      { error: "Não foi possível carregar os envelopes agora." },
+      { headers: { "cache-control": "private, no-store" }, status: 500 },
+    );
+  }
+}
 
 export async function POST(request: Request) {
   const sessionResult = await requireVerifiedSenderSession(request);

@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import {
   parseDashboardView,
@@ -5,8 +7,14 @@ import {
 } from "@/components/dashboard/dashboard-documents-surface";
 import { isAdminUser } from "@/lib/auth/admin";
 import { getAuthSession } from "@/lib/auth/server";
+import {
+  parseDashboardStatusChip,
+  type DashboardStatusChip,
+  type DashboardStatusCounts,
+} from "@/lib/dashboard-envelopes";
 import { getDb } from "@/lib/db/connection";
 import {
+  getDashboardStatusCounts,
   listAllEnvelopesForAdmin,
   listEnvelopesForUser,
   listTeamEnvelopesForUser,
@@ -35,16 +43,22 @@ function firstValue(value: string | string[] | undefined): string {
 function buildDashboardHref({
   page,
   search,
+  status,
   view,
 }: {
   page: number;
   search: string;
+  status: DashboardStatusChip;
   view: DashboardView;
 }): string {
   const params = new URLSearchParams();
 
   if (view !== "mine") {
     params.set("view", view);
+  }
+
+  if (status !== "all") {
+    params.set("status", status);
   }
 
   if (search) {
@@ -67,6 +81,7 @@ export default async function DashboardPage({
   const database = getDb();
   const params = await searchParams;
   const requestedView = parseDashboardView(firstValue(params.view));
+  const statusChip = parseDashboardStatusChip(firstValue(params.status));
   const search = firstValue(params.q).trim().slice(0, 160);
   const requestedPage = Number.parseInt(firstValue(params.page), 10);
   const page =
@@ -74,14 +89,18 @@ export default async function DashboardPage({
       ? requestedPage
       : 1;
   let result: DashboardEnvelopePage | undefined;
+  let counts: DashboardStatusCounts = {
+    all: 0,
+    completed: 0,
+    expired_or_voided: 0,
+    overdue: 0,
+    pending: 0,
+  };
   let initialState: "default" | "empty" | "error" = "error";
-  // Whose envelopes can be shown: one's own, one's teams' too when one is
-  // on a team, and every sent one for an administrator.
   let views: DashboardView[] = ["mine"];
   let view: DashboardView = "mine";
   let folders: FolderRecord[] = [];
   let tags: TagRecord[] = [];
-
   let activeWorkspaceId: string | undefined;
 
   try {
@@ -113,20 +132,32 @@ export default async function DashboardPage({
       limit: DASHBOARD_PAGE_SIZE,
       page,
       ...(search ? { search } : {}),
+      statusChip,
       ...(activeWorkspaceId ? { workspaceId: activeWorkspaceId } : {}),
     };
 
-    result = !session
-      ? { envelopes: [], hasMore: false }
-      : view === "all"
-        ? await listAllEnvelopesForAdmin(session.user.id, filters, database)
-        : view === "team"
-          ? await listTeamEnvelopesForUser(session.user.id, filters, database)
-          : await listEnvelopesForUser(session.user.id, filters, database);
-    // Nothing at all yet, as opposed to nothing that matches or nothing
-    // on this page.
+    if (!session) {
+      result = { envelopes: [], hasMore: false };
+    } else {
+      const [loadedResult, loadedCounts] = await Promise.all([
+        view === "all"
+          ? listAllEnvelopesForAdmin(session.user.id, filters, database)
+          : view === "team"
+            ? listTeamEnvelopesForUser(session.user.id, filters, database)
+            : listEnvelopesForUser(session.user.id, filters, database),
+        getDashboardStatusCounts(
+          session.user.id,
+          view,
+          activeWorkspaceId,
+          database,
+        ),
+      ]);
+      result = loadedResult;
+      counts = loadedCounts;
+    }
+
     initialState =
-      result.envelopes.length === 0 && !search && page === 1
+      counts.all === 0 && !search && statusChip === "all" && page === 1
         ? "empty"
         : "default";
   } catch {
@@ -134,25 +165,37 @@ export default async function DashboardPage({
   }
 
   return (
-    <DashboardShell
-      // A new search or view starts the shell afresh, with its own search box.
-      key={`${view}:${search}`}
-      envelopes={result?.envelopes}
-      initialFolders={folders}
-      initialSearch={search}
-      initialState={initialState}
-      initialTags={tags}
-      pagination={{
-        newerHref:
-          page > 1
-            ? buildDashboardHref({ page: page - 1, search, view })
+    <Suspense fallback={null}>
+      <DashboardShell
+        envelopes={result?.envelopes}
+        initialCounts={counts}
+        initialFolders={folders}
+        initialSearch={search}
+        initialState={initialState}
+        initialStatus={statusChip}
+        initialTags={tags}
+        pagination={{
+          newerHref:
+            page > 1
+              ? buildDashboardHref({
+                  page: page - 1,
+                  search,
+                  status: statusChip,
+                  view,
+                })
+              : undefined,
+          olderHref: result?.hasMore
+            ? buildDashboardHref({
+                page: page + 1,
+                search,
+                status: statusChip,
+                view,
+              })
             : undefined,
-        olderHref: result?.hasMore
-          ? buildDashboardHref({ page: page + 1, search, view })
-          : undefined,
-      }}
-      view={views.length > 1 ? view : undefined}
-      views={views}
-    />
+        }}
+        view={views.length > 1 ? view : undefined}
+        views={views}
+      />
+    </Suspense>
   );
 }

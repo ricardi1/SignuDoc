@@ -3,6 +3,12 @@ import { randomUUID } from "node:crypto";
 import { type Branding } from "./branding.ts";
 import { removeUnclaimedEnvelopeCertificates } from "./certificate-cleanup.ts";
 import {
+  OVERDUE_DAYS,
+  type DashboardSignerSummary,
+  type DashboardStatusChip,
+  type DashboardStatusCounts,
+} from "./dashboard-envelopes.ts";
+import {
   listEnvelopeOrganizations,
   type FolderRecord,
   type TagRecord,
@@ -372,15 +378,20 @@ type PersistedFieldRecord = FieldRecord & {
 };
 
 export type DashboardEnvelopeListItem = {
+  completedAt?: number | null;
   contextLine: string;
+  createdAt?: number;
   createdAtLabel: string;
   /** Out for signature and past its deadline. */
   expired?: boolean;
+  expiresAt?: number | null;
   folder?: FolderRecord | null;
   id: string;
   searchableEmails: readonly string[];
   /** Who sent it, in a team's list or in an administrator's of all. */
   senderLabel?: string;
+  sentAt?: number | null;
+  signers?: readonly DashboardSignerSummary[];
   status: EnvelopeRecord["status"];
   /** What the status pill says: the status, or how far signing has got. */
   statusLabel: string;
@@ -2071,9 +2082,13 @@ export type DashboardEnvelopePage = {
   hasMore: boolean;
 };
 
+export type DashboardEnvelopeFilters = Partial<EnvelopeListFilters> & {
+  statusChip?: DashboardStatusChip;
+};
+
 export async function listEnvelopesForUser(
   userId: string,
-  filters: Partial<EnvelopeListFilters> = {},
+  filters: DashboardEnvelopeFilters = {},
   database: DbExecutor = getDb(),
 ): Promise<DashboardEnvelopePage> {
   return listEnvelopes(userId, "mine", filters, database);
@@ -2086,7 +2101,7 @@ export async function listEnvelopesForUser(
  */
 export async function listTeamEnvelopesForUser(
   userId: string,
-  filters: Partial<EnvelopeListFilters> = {},
+  filters: DashboardEnvelopeFilters = {},
   database: DbExecutor = getDb(),
 ): Promise<DashboardEnvelopePage> {
   return listEnvelopes(userId, "team", filters, database);
@@ -2099,10 +2114,69 @@ export async function listTeamEnvelopesForUser(
  */
 export async function listAllEnvelopesForAdmin(
   adminUserId: string,
-  filters: Partial<EnvelopeListFilters> = {},
+  filters: DashboardEnvelopeFilters = {},
   database: DbExecutor = getDb(),
 ): Promise<DashboardEnvelopePage> {
   return listEnvelopes(adminUserId, "all", filters, database);
+}
+
+/**
+ * Contadores agregados por status para os chips do dashboard,
+ * estritamente filtrados pelo workspace_id ativo (sem N+1).
+ */
+export async function getDashboardStatusCounts(
+  viewerUserId: string,
+  scope: "all" | "mine" | "team",
+  workspaceId: string | undefined,
+  database: DbExecutor = getDb(),
+): Promise<DashboardStatusCounts> {
+  const nowUnix = Math.floor(Date.now() / 1000);
+  const overdueCutoff = nowUnix - OVERDUE_DAYS * 86_400;
+  const values: unknown[] = [viewerUserId, nowUnix, overdueCutoff];
+  const clauses = [envelopeListScopeClause(scope)];
+
+  if (workspaceId) {
+    clauses.push(`workspace_id = $${String(values.length + 1)}`);
+    values.push(workspaceId);
+  }
+
+  const row = await queryOne<{
+    all: string | number;
+    completed: string | number;
+    expired_or_voided: string | number;
+    overdue: string | number;
+    pending: string | number;
+  }>(
+    database,
+    `
+      SELECT
+        COUNT(*) AS all,
+        COUNT(*) FILTER (
+          WHERE status = 'sent' AND (expires_at IS NULL OR expires_at > $2)
+        ) AS pending,
+        COUNT(*) FILTER (WHERE status = 'completed') AS completed,
+        COUNT(*) FILTER (
+          WHERE status IN ('voided', 'declined')
+             OR (status = 'sent' AND expires_at IS NOT NULL AND expires_at <= $2)
+        ) AS expired_or_voided,
+        COUNT(*) FILTER (
+          WHERE status = 'sent'
+            AND (expires_at IS NULL OR expires_at > $2)
+            AND COALESCE(sent_at, created_at) <= $3
+        ) AS overdue
+      FROM envelopes
+      WHERE ${clauses.join(" AND ")}
+    `,
+    values,
+  );
+
+  return {
+    all: Number(row?.all ?? 0),
+    completed: Number(row?.completed ?? 0),
+    expired_or_voided: Number(row?.expired_or_voided ?? 0),
+    overdue: Number(row?.overdue ?? 0),
+    pending: Number(row?.pending ?? 0),
+  };
 }
 
 /** Whose envelopes a list shows: the viewer's, their teams', or all. */
@@ -2122,10 +2196,11 @@ function envelopeListScopeClause(scope: EnvelopeListScope): string {
 async function listEnvelopes(
   viewerUserId: string,
   scope: EnvelopeListScope,
-  filters: Partial<EnvelopeListFilters>,
+  filters: DashboardEnvelopeFilters,
   database: DbExecutor,
 ): Promise<DashboardEnvelopePage> {
-  const parsedFilters = envelopeListFiltersSchema.parse(filters);
+  const { statusChip, ...restFilters } = filters;
+  const parsedFilters = envelopeListFiltersSchema.parse(restFilters);
   // Lists of other people's envelopes name and search each sender.
   const showsSenders = scope !== "mine";
   const values: unknown[] = [viewerUserId];
@@ -2142,10 +2217,46 @@ async function listEnvelopes(
     clauses.push(`status = $${String(nextParamIndex)}`);
     values.push(parsedFilters.status);
     nextParamIndex += 1;
+  } else if (statusChip && statusChip !== "all") {
+    const nowUnix = Math.floor(Date.now() / 1000);
+    if (statusChip === "completed") {
+      clauses.push(`status = 'completed'`);
+    } else if (statusChip === "pending") {
+      clauses.push(
+        `status = 'sent' AND (expires_at IS NULL OR expires_at > $${String(nextParamIndex)})`,
+      );
+      values.push(nowUnix);
+      nextParamIndex += 1;
+    } else if (statusChip === "expired_or_voided") {
+      clauses.push(
+        `(status IN ('voided', 'declined') OR (status = 'sent' AND expires_at IS NOT NULL AND expires_at <= $${String(nextParamIndex)}))`,
+      );
+      values.push(nowUnix);
+      nextParamIndex += 1;
+    } else if (statusChip === "overdue") {
+      const overdueCutoff = nowUnix - OVERDUE_DAYS * 86_400;
+      clauses.push(
+        `status = 'sent' AND (expires_at IS NULL OR expires_at > $${String(nextParamIndex)}) AND COALESCE(sent_at, created_at) <= $${String(nextParamIndex + 1)}`,
+      );
+      values.push(nowUnix, overdueCutoff);
+      nextParamIndex += 2;
+    }
   }
 
   if (parsedFilters.search) {
     const searchPlaceholder = `$${String(nextParamIndex)}`;
+    const digitsOnly = parsedFilters.search.replace(/\D/g, "");
+    let digitsClause = "";
+    values.push(`%${escapeLike(parsedFilters.search.toLowerCase())}%`);
+    nextParamIndex += 1;
+
+    if (digitsOnly.length >= 3) {
+      const digitsPlaceholder = `$${String(nextParamIndex)}`;
+      digitsClause = ` OR regexp_replace(COALESCE(signers.tax_id, ''), '[^0-9]', '', 'g') LIKE ${digitsPlaceholder} ESCAPE '\\'`;
+      values.push(`%${escapeLike(digitsOnly)}%`);
+      nextParamIndex += 1;
+    }
+
     clauses.push(
       `(
         lower(title) LIKE ${searchPlaceholder} ESCAPE '\\'
@@ -2153,7 +2264,10 @@ async function listEnvelopes(
           SELECT 1
           FROM signers
           WHERE signers.envelope_id = envelopes.id
-            AND lower(signers.email) LIKE ${searchPlaceholder} ESCAPE '\\'
+            AND (
+              lower(signers.email) LIKE ${searchPlaceholder} ESCAPE '\\'
+              OR lower(signers.name) LIKE ${searchPlaceholder} ESCAPE '\\'${digitsClause}
+            )
         )${
           // Across a team or the install, the sender too.
           showsSenders
@@ -2171,8 +2285,6 @@ async function listEnvelopes(
         }
       )`,
     );
-    values.push(`%${escapeLike(parsedFilters.search.toLowerCase())}%`);
-    nextParamIndex += 1;
   }
 
   const limitPlaceholder = `$${String(nextParamIndex)}`;
@@ -2247,6 +2359,18 @@ async function listEnvelopes(
       tags: [],
     };
 
+    const signerSummaries: DashboardSignerSummary[] = signers.map((s) => ({
+      email: s.email,
+      id: s.id,
+      lastNotifiedAt: s.lastNotifiedAt ?? null,
+      lastNudgedAt: s.lastNudgedAt ?? null,
+      name: s.name,
+      role: s.role ?? "signer",
+      signedAt: s.signedAt ?? null,
+      status: s.status,
+      taxId: s.taxId ?? null,
+    }));
+
     return {
       ...(sendersById
         ? {
@@ -2258,9 +2382,12 @@ async function listEnvelopes(
               : "Remetente desconhecido",
           }
         : {}),
+      completedAt: envelope.completedAt ?? null,
       contextLine: buildDashboardContextLine(envelope, signers, fields),
+      createdAt: envelope.createdAt,
       createdAtLabel: formatShortDate(envelope.createdAt),
       expired: isEnvelopeExpired(envelope, Math.floor(Date.now() / 1000)),
+      expiresAt: envelope.expiresAt ?? null,
       folder: organization.folder,
       id: envelope.id,
       // The search on the server matches copy recipients too.
@@ -2270,6 +2397,8 @@ async function listEnvelopes(
         // Across a team or the install, the sender too.
         ...(sender ? [sender] : []),
       ].map((recipient) => recipient.email),
+      sentAt: envelope.sentAt ?? null,
+      signers: signerSummaries,
       status: envelope.status,
       statusLabel: buildDashboardStatusLabel(envelope, signers),
       tags: organization.tags,
