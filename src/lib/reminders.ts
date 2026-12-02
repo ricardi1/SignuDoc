@@ -19,6 +19,7 @@ import {
 import { type SignerRecord } from "./schemas/signer.ts";
 import { getBranding } from "./settings.ts";
 import { sendWhatsAppSigningReminder } from "./whatsapp.ts";
+import { getEffectiveWorkspaceSettingsForEnvelope } from "./workspace-settings.ts";
 import {
   lockEnvelopeAuditChain,
   recordAuditEvent,
@@ -583,12 +584,16 @@ async function deliverReminder(
 ): Promise<void> {
   const template = kind === "automatic" ? "automatic_reminder" : "manual_nudge";
   let reminderMessageId: string | undefined;
+  const effectiveSettings = await getEffectiveWorkspaceSettingsForEnvelope(
+    persisted.envelopeId,
+    database,
+  );
 
   try {
     reminderMessageId = (
       await emailService.send(
         buildReminderEmail({
-          branding: await getBranding(),
+          branding: effectiveSettings.branding,
           envelopeId: persisted.envelopeId,
           envelopeTitle: persisted.envelopeTitle,
           expiresAt: persisted.envelopeExpiresAt,
@@ -700,6 +705,7 @@ async function deliverReminder(
         senderName: persisted.senderName,
         signerName: persisted.signerName,
         signingUrl: persisted.issuedLink.url,
+        workspaceId: effectiveSettings.workspaceId,
       });
     } catch (error) {
       console.error(

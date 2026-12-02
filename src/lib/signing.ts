@@ -16,6 +16,10 @@ import {
   sendWhatsAppSigningInvitation,
 } from "./whatsapp.ts";
 import {
+  getEffectiveWorkspaceSettingsForEnvelope,
+  resolveEnvelopeWorkspaceId,
+} from "./workspace-settings.ts";
+import {
   type DbExecutor,
   type DbPool,
   getDb,
@@ -1274,7 +1278,11 @@ async function sendCompletionEmails(input: {
   const attach = fitsAsAttachments(attachments);
   const senderName = normalizeSenderName(input.sender);
   const issuedAt = Math.floor(Date.now() / 1000);
-  const branding = await getBranding();
+  const effectiveWorkspace = await getEffectiveWorkspaceSettingsForEnvelope(
+    input.envelopeId,
+    input.database,
+  );
+  const branding = effectiveWorkspace.branding;
   // Signers first, then the people who only get a copy: the place in this
   // list is part of each message's idempotency key.
   const recipients = [
@@ -1389,6 +1397,7 @@ async function sendCompletionEmails(input: {
         envelopeTitle: input.envelopeTitle,
         phone: signer.phone,
         signerName: signer.name,
+        workspaceId: effectiveWorkspace.workspaceId,
       });
     } catch (error) {
       console.error(
@@ -1549,7 +1558,11 @@ export async function sendSignerEmailCode(
   }
 
   const issued = issueEmailCode();
-  const branding = await getBranding();
+  const effectiveWorkspace = await getEffectiveWorkspaceSettingsForEnvelope(
+    context.envelope.id,
+    database,
+  );
+  const branding = effectiveWorkspace.branding;
   // Claim the resend window and save the code in one statement, so two
   // tabs cannot both send, leaving one emailed code already replaced.
   const presentedTokenHash = hashOpaqueToken(token);
@@ -1630,6 +1643,7 @@ export async function sendSignerEmailCode(
       expiresMinutes: minutes,
       phone: state.phone,
       signerName: context.signer.name,
+      workspaceId: effectiveWorkspace.workspaceId,
     });
 
     if (!deliveryResult.ok) {
@@ -1683,7 +1697,9 @@ export async function sendSignerEmailCode(
     };
   }
 
-  const resolvedEmailService = emailService ?? createEmailService();
+  const resolvedEmailService =
+    emailService ??
+    createEmailService({ workspaceId: effectiveWorkspace.workspaceId });
   const textBody = [
     `Olá, ${context.signer.name},`,
     "",
@@ -1848,12 +1864,17 @@ export async function sendSignerWhatsappOtp(
     `[OTP WhatsApp] Enviando código de verificação para ${maskedPhone} (envelope ${context.envelope.id}, signatário ${context.signer.id})`,
   );
 
+  const envelopeWorkspaceId = await resolveEnvelopeWorkspaceId(
+    context.envelope.id,
+    database,
+  );
   const deliveryResult = await sendWhatsAppOtpCode({
     code: issued.code,
     envelopeTitle: context.envelope.title,
     expiresMinutes: Math.round(WHATSAPP_OTP_TTL_SECONDS / 60),
     phone: state.phone,
     signerName: context.signer.name,
+    workspaceId: envelopeWorkspaceId,
   });
 
   if (!deliveryResult.ok) {
@@ -2165,15 +2186,18 @@ async function readSignerDisclosure(
   database: DbExecutor,
 ) {
   // Read fresh, not from the short settings cache, so the words and the
-  // support address in them are the ones saved right now.
-  const settings = resolveSettings(await readStoredSettings(database));
+  // support address in them are the ones saved right now (workspace -> global).
+  const effective = await getEffectiveWorkspaceSettingsForEnvelope(
+    context.envelope.id,
+    database,
+  );
   const customDisclosure = normalizeCustomDisclosure(
-    settings.consentDisclosure,
+    effective.consentDisclosure,
   );
 
   const sections = buildDisclosureSections(
     {
-      contactAddress: settings.supportAddress ?? context.sender.email,
+      contactAddress: effective.supportAddress ?? context.sender.email,
       senderName: normalizeSenderName(context.sender),
     },
     customDisclosure,
@@ -3556,11 +3580,19 @@ async function submitSigningOnce(
       // step's turns, and the signer.signed webhook shows who is next.
       const invitations = embedded ? [] : nextSignerDeliveries;
 
+      const nextEffective =
+        invitations.length > 0
+          ? await getEffectiveWorkspaceSettingsForEnvelope(
+              context.envelope.id,
+              database,
+            )
+          : null;
+
       for (const nextSignerDelivery of invitations) {
         try {
           const delivery = await emailService.send(
             buildSigningInvitationEmail({
-              branding: await getBranding(),
+              branding: nextEffective?.branding ?? (await getBranding()),
               envelopeTitle: context.envelope.title,
               expiresAt: nextSignerDeadline,
               role: nextSignerDelivery.role,
@@ -3602,6 +3634,7 @@ async function submitSigningOnce(
               senderName: normalizeSenderName(context.sender),
               signerName: nextSignerDelivery.name,
               signingUrl: nextSignerDelivery.url,
+              workspaceId: nextEffective?.workspaceId,
             });
           } catch (error) {
             console.error(
@@ -4340,9 +4373,13 @@ async function declineSigningOnce(
   });
 
   try {
+    const declineEffective = await getEffectiveWorkspaceSettingsForEnvelope(
+      context.envelope.id,
+      database,
+    );
     const delivery = await emailService.send(
       buildDeclineNotificationEmail({
-        branding: await getBranding(),
+        branding: declineEffective.branding,
         declineReason,
         envelopeId: context.envelope.id,
         envelopeTitle: context.envelope.title,

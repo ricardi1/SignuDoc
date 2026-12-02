@@ -4,6 +4,7 @@ import {
   apiSendOptionsSchema,
   describeZodError,
   getApiEnvelope,
+  resolveEnvelopeOwnerForApiKey,
   sendEnvelopeForApi,
 } from "@/lib/api/envelopes";
 import { API_SEND_LIMIT, handleApi, runIdempotently } from "@/lib/api/route";
@@ -44,8 +45,21 @@ export async function POST(request: Request, context: Context) {
         );
       }
 
+      const owner = await resolveEnvelopeOwnerForApiKey(
+        id,
+        api.actor.userId,
+        api.apiKey.workspaceId,
+      );
+
+      if (!owner) {
+        return apiError(404, "not_found", "Envelope não encontrado.");
+      }
+
       const readBack = async () => {
-        const envelope = await getApiEnvelope(api.actor.userId, id);
+        const envelope = await getApiEnvelope(owner.userId, id, undefined, {
+          allowAnyOwner: !api.apiKey.workspaceId,
+          workspaceId: api.apiKey.workspaceId,
+        });
 
         return envelope
           ? { body: envelope, status: 200 }
@@ -62,7 +76,11 @@ export async function POST(request: Request, context: Context) {
         `POST /api/v1/envelopes/${id}/send`,
         text,
         async (remember) => {
-          await sendEnvelopeForApi(api.actor, id, options.data);
+          await sendEnvelopeForApi(
+            { ...api.actor, userId: owner.userId },
+            id,
+            options.data,
+          );
           await remember(id);
           return readBack();
         },

@@ -2,6 +2,7 @@
 
 import { normalizeBrazilPhone } from "./phone.ts";
 import { readEnv, type EnvSource } from "./utils/env.ts";
+import { getEffectiveWorkspaceSettings } from "./workspace-settings.ts";
 
 type WhatsAppSendResult =
   | { ok: true }
@@ -34,13 +35,18 @@ export async function sendWhatsAppText(
   {
     number,
     text,
+    workspaceId,
   }: {
     number: string | null | undefined;
     text: string;
+    workspaceId?: string | null;
   },
   env: EnvSource = process.env,
 ): Promise<WhatsAppSendResult> {
-  const config = resolveEvolutionConfig(env);
+  const config = workspaceId
+    ? (await getEffectiveWorkspaceSettings(workspaceId, undefined, env))
+        .evolution
+    : resolveEvolutionConfig(env);
   if (!config) {
     return { ok: false, skipped: true };
   }
@@ -98,6 +104,7 @@ export async function sendWhatsAppSigningInvitation(
     senderName: string;
     signerName: string;
     signingUrl: string;
+    workspaceId?: string | null;
   },
   env: EnvSource = process.env,
 ): Promise<WhatsAppSendResult> {
@@ -113,7 +120,10 @@ export async function sendWhatsAppSigningInvitation(
     input.signingUrl,
   ].join("\n\n");
 
-  return sendWhatsAppText({ number: input.phone, text }, env);
+  return sendWhatsAppText(
+    { number: input.phone, text, workspaceId: input.workspaceId },
+    env,
+  );
 }
 
 export async function sendWhatsAppSigningReminder(
@@ -124,6 +134,7 @@ export async function sendWhatsAppSigningReminder(
     senderName: string;
     signerName: string;
     signingUrl: string;
+    workspaceId?: string | null;
   },
   env: EnvSource = process.env,
 ): Promise<WhatsAppSendResult> {
@@ -135,7 +146,10 @@ export async function sendWhatsAppSigningReminder(
     input.signingUrl,
   ].join("\n\n");
 
-  return sendWhatsAppText({ number: input.phone, text }, env);
+  return sendWhatsAppText(
+    { number: input.phone, text, workspaceId: input.workspaceId },
+    env,
+  );
 }
 
 export async function sendWhatsAppEnvelopeCompleted(
@@ -144,6 +158,7 @@ export async function sendWhatsAppEnvelopeCompleted(
     envelopeTitle: string;
     phone: string | null | undefined;
     signerName: string;
+    workspaceId?: string | null;
   },
   env: EnvSource = process.env,
 ): Promise<WhatsAppSendResult> {
@@ -160,7 +175,10 @@ export async function sendWhatsAppEnvelopeCompleted(
     );
   }
 
-  return sendWhatsAppText({ number: input.phone, text: lines.join("\n\n") }, env);
+  return sendWhatsAppText(
+    { number: input.phone, text: lines.join("\n\n"), workspaceId: input.workspaceId },
+    env,
+  );
 }
 
 export async function sendWhatsAppOtpCode(
@@ -170,6 +188,7 @@ export async function sendWhatsAppOtpCode(
     expiresMinutes?: number;
     phone: string | null | undefined;
     signerName: string;
+    workspaceId?: string | null;
   },
   env: EnvSource = process.env,
 ): Promise<WhatsAppSendResult> {
@@ -180,5 +199,8 @@ export async function sendWhatsAppOtpCode(
     `Este código expira em ${minutes} minutos. Não compartilhe com terceiros.`,
   ].join("\n\n");
 
-  return sendWhatsAppText({ number: input.phone, text }, env);
+  return sendWhatsAppText(
+    { number: input.phone, text, workspaceId: input.workspaceId },
+    env,
+  );
 }

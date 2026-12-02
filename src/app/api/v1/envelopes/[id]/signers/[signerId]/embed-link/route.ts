@@ -1,4 +1,5 @@
 import { MAX_JSON_BODY_BYTES, readBodyWithin } from "@/lib/api/body";
+import { resolveEnvelopeOwnerForApiKey } from "@/lib/api/envelopes";
 import { apiError, apiJson, bodyTooLarge } from "@/lib/api/http";
 import {
   API_EMBED_LINK_LIMIT,
@@ -41,12 +42,22 @@ export async function POST(request: Request, context: RouteContext) {
       }
     }
 
+    const owner = await resolveEnvelopeOwnerForApiKey(
+      id,
+      api.actor.userId,
+      api.apiKey.workspaceId,
+    );
+
+    if (!owner) {
+      return apiError(404, "not_found", "Envelope não encontrado.");
+    }
+
     const link = await issueEmbedLink({
       apiKeyId: api.actor.apiKeyId,
       envelopeId: id,
       origin: body?.origin,
       signerId,
-      userId: api.actor.userId,
+      userId: owner.userId,
     });
 
     return apiJson({ ...link, object: "embed_link" }, { status: 201 });

@@ -17,7 +17,9 @@ export type VerifyResult =
       envelopeId: string;
       fileKind: VerifyFileKind;
       finishedAt: number | null;
+      logoUrl?: string | null;
       match: true;
+      organizationName?: string | null;
       signerCount: number;
       status: VerifyEnvelopeStatus;
       title: string;
@@ -97,6 +99,10 @@ export function formatVerifyVerdict(result: VerifyResult): VerifyVerdict {
     };
   }
 
+  const producer = result.organizationName
+    ? `por ${result.organizationName}`
+    : "por este site";
+
   return {
     detail: `O envelope foi ${STATUS_WORDS[result.status]}${
       result.finishedAt !== null
@@ -107,7 +113,7 @@ export function formatVerifyVerdict(result: VerifyResult): VerifyVerdict {
         ? ` e ${result.approverCount} aprovador${result.approverCount === 1 ? "" : "es"}`
         : ""
     }. ID do envelope ${result.envelopeId}.`,
-    heading: `Este arquivo está inalterado. É o ${fileLabel} produzido por este site para \u201c${result.title}\u201d.`,
+    heading: `Este arquivo está inalterado. É o ${fileLabel} produzido ${producer} para \u201c${result.title}\u201d.`,
     tone: "success",
   };
 }

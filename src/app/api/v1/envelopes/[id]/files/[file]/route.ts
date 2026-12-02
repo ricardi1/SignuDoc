@@ -52,16 +52,8 @@ export async function GET(request: Request, context: Context) {
         return apiError(404, "not_found", "Envelope não encontrado.");
       }
 
-      if (
-        apiKey.workspaceId &&
-        envelope.workspaceId &&
-        envelope.workspaceId !== apiKey.workspaceId
-      ) {
-        return apiError(
-          403,
-          "forbidden",
-          "Esta chave de API não tem permissão para acessar envelopes de outro departamento.",
-        );
+      if (apiKey.workspaceId && envelope.workspaceId !== apiKey.workspaceId) {
+        return apiError(404, "not_found", "Envelope não encontrado.");
       }
 
       return createDownloadResponse(

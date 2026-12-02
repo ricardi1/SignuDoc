@@ -12,6 +12,7 @@ import {
   readEnv,
   type EnvSource,
 } from "../utils/env.ts";
+import { getEffectiveWorkspaceSettings } from "../workspace-settings.ts";
 import { buildEmailAddresses, type EmailAddresses } from "./email-addresses.ts";
 import { CAPTURED_MESSAGE_ID_PREFIX } from "./captured-email.ts";
 import {
@@ -79,6 +80,8 @@ type CreateEmailServiceOptions = {
   resendClient?: Resend;
   /** Replaced in tests, so that they do not really wait. */
   wait?: (milliseconds: number) => Promise<void>;
+  /** When set, sender/support addresses resolve from workspace_settings first. */
+  workspaceId?: string | null;
 };
 
 /** How often a message Resend turned away for rate is tried again. */
@@ -317,11 +320,26 @@ function createCaptureEmailService(
   };
 }
 
-/** The addresses this install sends from, as configured right now. */
+/** The addresses this install (or workspace) sends from, as configured right now. */
 export async function resolveEmailAddresses(
   env: EnvSource = process.env,
+  workspaceId?: string | null,
 ): Promise<EmailAddresses> {
-  const settings = await getSettings(env);
+  const settings = workspaceId
+    ? await (async () => {
+        const effective = await getEffectiveWorkspaceSettings(
+          workspaceId,
+          undefined,
+          env,
+        );
+        return {
+          ...effective.globalSettings,
+          organizationName: effective.organizationName,
+          senderAddress: effective.senderAddress,
+          supportAddress: effective.supportAddress,
+        };
+      })()
+    : await getSettings(env);
 
   return resolveEmailDriver(env) === "capture" &&
     isCaptureEmailDriverAllowed(env)
@@ -382,12 +400,15 @@ export function createLazyEmailService(
 
 export function createEmailService({
   env = process.env,
-  resolveAddresses = () => resolveEmailAddresses(env),
+  resolveAddresses,
   resendClient,
   wait = waitFor,
+  workspaceId,
 }: CreateEmailServiceOptions = {}): EmailService {
+  const resolvedAddressLookup =
+    resolveAddresses ?? (() => resolveEmailAddresses(env, workspaceId));
   if (!resendClient && resolveEmailDriver(env) === "capture") {
-    return createCaptureEmailService(env, resolveAddresses);
+    return createCaptureEmailService(env, resolvedAddressLookup);
   }
 
   if (!resendClient) {
@@ -398,7 +419,7 @@ export function createEmailService({
 
   return {
     async send(message, options) {
-      const config = await resolveAddresses();
+      const config = await resolvedAddressLookup();
       const { data, error } = await sendWithinRateLimit(
         () =>
           client.emails.send(
@@ -428,7 +449,7 @@ export function createEmailService({
         throw new Error("Mensagens com anexos devem ser enviadas uma por vez.");
       }
 
-      const config = await resolveAddresses();
+      const config = await resolvedAddressLookup();
       const { data, error } = await sendWithinRateLimit(
         () =>
           client.batch.send(

@@ -6,6 +6,7 @@ import type {
   VerifyFileKind,
   VerifyResult,
 } from "./verify-result.ts";
+import { getEffectiveWorkspaceSettings } from "./workspace-settings.ts";
 
 export type { VerifyEnvelopeStatus, VerifyFileKind, VerifyResult };
 
@@ -43,6 +44,7 @@ type VerifyRow = {
   status: VerifyEnvelopeStatus;
   title: string;
   voidedAt: number | null;
+  workspaceId: string | null;
 };
 
 type DeletedVerifyRow = {
@@ -107,6 +109,7 @@ export async function verifyDocumentHash(
         e.signed_pdf_sha256 AS "signedPdfSha256",
         e.evidence_sha256 AS "evidenceSha256",
         e.recipient_evidence_sha256 AS "recipientEvidenceSha256",
+        e.workspace_id AS "workspaceId",
         (SELECT count(*)::int FROM signers s WHERE s.envelope_id = e.id AND s.role = 'signer') AS "signerCount",
         (SELECT count(*)::int FROM signers s WHERE s.envelope_id = e.id AND s.role = 'approver') AS "approverCount"
       FROM envelopes e
@@ -119,6 +122,11 @@ export async function verifyDocumentHash(
   );
 
   if (row) {
+    const effective = await getEffectiveWorkspaceSettings(
+      row.workspaceId,
+      database,
+    );
+
     return {
       approverCount: row.approverCount,
       envelopeDeleted: false,
@@ -128,7 +136,9 @@ export async function verifyDocumentHash(
           ? "signed-document"
           : "certificate",
       finishedAt: row.completedAt ?? row.declinedAt ?? row.voidedAt,
+      logoUrl: effective.logoUrl,
       match: true,
+      organizationName: effective.organizationName,
       signerCount: row.signerCount,
       status: row.status,
       title: row.title,

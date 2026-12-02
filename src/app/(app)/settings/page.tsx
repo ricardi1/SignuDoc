@@ -14,6 +14,7 @@ import {
 import { userHasPassword, usesTwoFactor } from "@/lib/sign-in-security";
 import { getUpdateStatus } from "@/lib/software-update";
 import { resolveActiveWorkspaceFromCookies } from "@/lib/workspace-context";
+import { getWorkspaceSettingsView } from "@/lib/workspace-settings";
 import { canUserManageWorkspace, isAnyWorkspaceAdmin } from "@/lib/workspaces";
 
 type SettingsPageProps = {
@@ -43,7 +44,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
     session ? accountClosureBlock(session.user).catch(() => null) : null,
     session ? userHasPassword(session.user.id) : false,
   ]);
-  const canManageActiveWorkspaceIntegrations =
+  const canManageActiveWorkspace =
     session && workspaceContext
       ? await canUserManageWorkspace(
           session.user.id,
@@ -51,17 +52,26 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         )
       : false;
   const sso = readSsoConfig();
-  const initialOrganizationSettings = isAdmin
-    ? toOrganizationSettingsView(resolveSettings(await readStoredSettings()))
-    : null;
+  const [initialOrganizationSettings, initialWorkspaceSettings] =
+    await Promise.all([
+      isAdmin
+        ? readStoredSettings().then((stored) =>
+            toOrganizationSettingsView(resolveSettings(stored)),
+          )
+        : null,
+      session && canManageActiveWorkspace && workspaceContext
+        ? getWorkspaceSettingsView(
+            session.user.id,
+            workspaceContext.activeWorkspace.id,
+          ).catch(() => null)
+        : null,
+    ]);
   const initialUpdateStatus = isAdmin ? getUpdateStatus(null) : null;
 
   return (
     <Suspense fallback={null}>
       <SettingsTabs
-        canManageActiveWorkspaceIntegrations={
-          canManageActiveWorkspaceIntegrations
-        }
+        canManageActiveWorkspace={canManageActiveWorkspace}
         canManageWorkspaces={canManageWorkspaces}
         closureBlockedReason={closureBlockedReason}
         initialOrganizationSettings={initialOrganizationSettings}
@@ -71,6 +81,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         }}
         initialTab={initialTab}
         initialUpdateStatus={initialUpdateStatus}
+        initialWorkspaceSettings={initialWorkspaceSettings}
         isAdmin={isAdmin}
         twoFactor={{
           enabled: session ? usesTwoFactor(session.user) : false,

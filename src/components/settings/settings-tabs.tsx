@@ -2,11 +2,11 @@
 
 import {
   Bell,
-  Building2,
-  FileSignature,
+  Palette,
   Plug,
-  ShieldCheck,
+  ServerCog,
   User,
+  Users,
 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -18,35 +18,47 @@ import {
 } from "@/components/settings/organization-settings";
 import { SettingsShell } from "@/components/settings/settings-shell";
 import { UpdatesPanel } from "@/components/settings/updates-panel";
+import {
+  WorkspaceSettingsPanel,
+  type WorkspaceSettingsSection,
+} from "@/components/settings/workspace-settings-panel";
 import { WorkspacesPanel } from "@/components/settings/workspaces-panel";
 import { PageHeader } from "@/components/shared/page-header";
 import type { OrganizationSettingsView } from "@/lib/organization-settings";
 import type { UpdateStatus } from "@/lib/software-update";
+import type { WorkspaceSettingsView } from "@/lib/workspace-settings";
 
 export type SettingsTabId =
-  | "assinatura"
+  | "canais"
   | "conta"
-  | "geral"
+  | "identidade"
   | "integracoes"
-  | "notificacoes"
-  | "seguranca";
+  | "membros"
+  | "sistema";
 
 type TabDefinition = {
   icon: typeof User;
   id: SettingsTabId;
   label: string;
+  scope: "account" | "global" | "workspace";
 };
 
 const TAB_ALIASES: Record<string, SettingsTabId> = {
-  assinatura: "assinatura",
+  assinatura: "sistema",
+  canais: "canais",
   conta: "conta",
-  documentos: "assinatura",
-  email: "notificacoes",
-  geral: "geral",
+  email: "canais",
+  geral: "identidade",
+  identidade: "identidade",
   integracoes: "integracoes",
-  notificacoes: "notificacoes",
-  organizacao: "geral",
-  seguranca: "seguranca",
+  marca: "identidade",
+  membros: "membros",
+  notificacoes: "canais",
+  organizacao: "identidade",
+  permissoes: "membros",
+  seguranca: "sistema",
+  sistema: "sistema",
+  whatsapp: "canais",
 };
 
 export function normalizeSettingsTab(
@@ -60,7 +72,7 @@ export function normalizeSettingsTab(
 }
 
 type SettingsTabsProps = {
-  canManageActiveWorkspaceIntegrations: boolean;
+  canManageActiveWorkspace: boolean;
   canManageWorkspaces: boolean;
   closureBlockedReason: string | null;
   initialOrganizationSettings: OrganizationSettingsView | null;
@@ -70,6 +82,7 @@ type SettingsTabsProps = {
   };
   initialTab: string | null;
   initialUpdateStatus: UpdateStatus | null;
+  initialWorkspaceSettings: WorkspaceSettingsView | null;
   isAdmin: boolean;
   twoFactor: {
     enabled: boolean;
@@ -81,13 +94,14 @@ type SettingsTabsProps = {
 };
 
 export function SettingsTabs({
-  canManageActiveWorkspaceIntegrations,
+  canManageActiveWorkspace,
   canManageWorkspaces,
   closureBlockedReason,
   initialOrganizationSettings,
   initialProfile,
   initialTab,
   initialUpdateStatus,
+  initialWorkspaceSettings,
   isAdmin,
   twoFactor,
   workspaceName,
@@ -96,46 +110,63 @@ export function SettingsTabs({
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const hosted = initialOrganizationSettings?.hosted ?? false;
-
   const tabs = useMemo<TabDefinition[]>(() => {
-    const list: TabDefinition[] = [
-      { icon: User, id: "conta", label: "Minha Conta" },
-    ];
+    const list: TabDefinition[] = [];
 
-    if (isAdmin || canManageWorkspaces) {
-      list.push({ icon: Building2, id: "geral", label: "Geral / Organização" });
+    if (canManageActiveWorkspace && initialWorkspaceSettings && workspaceName) {
+      list.push(
+        {
+          icon: Palette,
+          id: "identidade",
+          label: "Identidade & Marca",
+          scope: "workspace",
+        },
+        {
+          icon: Bell,
+          id: "canais",
+          label: "Canais & Notificações",
+          scope: "workspace",
+        },
+        {
+          icon: Plug,
+          id: "integracoes",
+          label: "Integrações (API & Webhooks)",
+          scope: "workspace",
+        },
+      );
     }
 
-    if (isAdmin) {
+    if (canManageWorkspaces) {
       list.push({
-        icon: FileSignature,
-        id: "assinatura",
-        label: "Assinatura & Documentos",
+        icon: Users,
+        id: "membros",
+        label: "Membros & Permissões",
+        scope: "workspace",
       });
-      list.push({ icon: Bell, id: "notificacoes", label: "Notificações" });
     }
 
-    if (
-      (canManageActiveWorkspaceIntegrations && workspaceName) ||
-      (isAdmin && !hosted)
-    ) {
-      list.push({ icon: Plug, id: "integracoes", label: "Integrações" });
-    }
+    list.push({
+      icon: User,
+      id: "conta",
+      label: "Minha Conta",
+      scope: "account",
+    });
 
-    if (isAdmin) {
+    if (isAdmin && initialOrganizationSettings) {
       list.push({
-        icon: ShieldCheck,
-        id: "seguranca",
-        label: "Segurança & Acesso",
+        icon: ServerCog,
+        id: "sistema",
+        label: "Sistema / Padrões Globais",
+        scope: "global",
       });
     }
 
     return list;
   }, [
-    canManageActiveWorkspaceIntegrations,
+    canManageActiveWorkspace,
     canManageWorkspaces,
-    hosted,
+    initialOrganizationSettings,
+    initialWorkspaceSettings,
     isAdmin,
     workspaceName,
   ]);
@@ -155,11 +186,13 @@ export function SettingsTabs({
     resolveAllowedTab(initialTab),
   );
   const [accountDirty, setAccountDirty] = useState(false);
+  const [dirtyWorkspaceSections, setDirtyWorkspaceSections] = useState<
+    WorkspaceSettingsSection[]
+  >([]);
   const [dirtyOrgSections, setDirtyOrgSections] = useState<
     DirtyOrganizationSection[]
   >([]);
 
-  // Sync when URL query string changes (e.g., browser Back/Forward).
   useEffect(() => {
     const paramTab = searchParams.get("tab");
     if (paramTab) {
@@ -172,13 +205,15 @@ export function SettingsTabs({
     if (accountDirty) {
       set.add("conta");
     }
-    for (const section of dirtyOrgSections) {
+    for (const section of dirtyWorkspaceSections) {
       set.add(section);
     }
+    if (dirtyOrgSections.length > 0) {
+      set.add("sistema");
+    }
     return set;
-  }, [accountDirty, dirtyOrgSections]);
+  }, [accountDirty, dirtyOrgSections.length, dirtyWorkspaceSections]);
 
-  // Warn before closing/reloading browser tab if there are unsaved changes.
   useEffect(() => {
     if (dirtyTabs.size === 0) {
       return;
@@ -214,13 +249,17 @@ export function SettingsTabs({
   return (
     <div className="space-y-6">
       <PageHeader
-        description="Gerencie sua conta, organização, regras de assinatura, notificações, integrações e segurança."
+        description={
+          workspaceName && canManageActiveWorkspace
+            ? `Gerencie identidade, canais, integrações e membros da empresa ativa (${workspaceName}), além da sua conta${isAdmin ? " e padrões globais do sistema" : ""}.`
+            : "Gerencie seu perfil, segurança da conta e configurações disponíveis."
+        }
         title="Configurações"
       />
 
       {tabs.length > 1 ? (
         <div className="space-y-3">
-          {/* Mobile selector */}
+          {/* Mobile dropdown */}
           <div className="sm:hidden">
             <label className="sr-only" htmlFor="settings-tab-select">
               Seção de configurações
@@ -270,6 +309,11 @@ export function SettingsTabs({
                 >
                   <Icon aria-hidden="true" className="size-4 shrink-0" />
                   <span>{tab.label}</span>
+                  {tab.scope === "global" ? (
+                    <span className="rounded-md bg-(--surface-subtle) px-1.5 py-0.5 text-[0.65rem] font-bold uppercase tracking-wide text-(--tertiary)">
+                      Global
+                    </span>
+                  ) : null}
                   {hasUnsaved ? (
                     <span
                       aria-label="Alterações não salvas"
@@ -294,8 +338,8 @@ export function SettingsTabs({
             <strong>
               {dirtyTabLabels.map((item) => item.label).join(", ")}
             </strong>
-            . Suas edições permanecem mantidas enquanto você navega entre as
-            abas — lembre-se de clicar em salvar.
+            . Suas edições permanecem preservadas enquanto você alterna entre as
+            abas — lembre-se de salvar.
           </p>
           {!dirtyTabs.has(activeTab) && dirtyTabLabels[0] ? (
             <button
@@ -309,7 +353,78 @@ export function SettingsTabs({
         </div>
       ) : null}
 
-      {/* Minha Conta (kept mounted so unsaved edits and feedback persist) */}
+      {/* Workspace Settings: Identidade & Marca + Canais & Notificações (single mounted instance) */}
+      {canManageActiveWorkspace && initialWorkspaceSettings && workspaceName ? (
+        <div
+          aria-labelledby={
+            activeTab === "identidade" || activeTab === "canais"
+              ? `settings-tab-${activeTab}`
+              : undefined
+          }
+          className={
+            activeTab === "identidade" || activeTab === "canais"
+              ? "space-y-6"
+              : "hidden"
+          }
+          id={
+            activeTab === "identidade" || activeTab === "canais"
+              ? `settings-panel-${activeTab}`
+              : undefined
+          }
+          role={
+            activeTab === "identidade" || activeTab === "canais"
+              ? "tabpanel"
+              : undefined
+          }
+        >
+          <WorkspaceSettingsPanel
+            activeSection={
+              activeTab === "identidade" || activeTab === "canais"
+                ? activeTab
+                : "hidden"
+            }
+            initialSettings={initialWorkspaceSettings}
+            onDirtySectionsChange={setDirtyWorkspaceSections}
+            workspaceName={workspaceName}
+          />
+        </div>
+      ) : null}
+
+      {/* Integrações — API & Webhooks (Workspace) */}
+      {activeTab === "integracoes" &&
+      canManageActiveWorkspace &&
+      workspaceName ? (
+        <div
+          aria-labelledby="settings-tab-integracoes"
+          className="space-y-4"
+          id="settings-panel-integracoes"
+          role="tabpanel"
+        >
+          <div className="notice notice-accent" role="note">
+            <p>
+              <strong>Isolamento por empresa:</strong> todas as chaves de API (
+              <code>sk_live_…</code>) e webhooks cadastrados abaixo pertencem
+              exclusivamente ao workspace <strong>{workspaceName}</strong> e não
+              acessam nem recebem eventos de outras empresas.
+            </p>
+          </div>
+          <IntegrationsPanel workspaceName={workspaceName} />
+        </div>
+      ) : null}
+
+      {/* Membros & Permissões (Workspace) */}
+      {activeTab === "membros" && canManageWorkspaces ? (
+        <div
+          aria-labelledby="settings-tab-membros"
+          className="space-y-6"
+          id="settings-panel-membros"
+          role="tabpanel"
+        >
+          <WorkspacesPanel isGlobalAdmin={isAdmin} />
+        </div>
+      ) : null}
+
+      {/* Minha Conta (kept mounted) */}
       <div
         aria-labelledby="settings-tab-conta"
         className={activeTab === "conta" ? "space-y-6" : "hidden"}
@@ -325,41 +440,23 @@ export function SettingsTabs({
         />
       </div>
 
-      {/* Organization Settings (single mounted instance across org tabs so state is never lost) */}
+      {/* Sistema / Padrões Globais (apenas super-admin global user.role === 'admin') */}
       {isAdmin && initialOrganizationSettings ? (
         <div
-          aria-labelledby={
-            activeTab !== "conta" ? `settings-tab-${activeTab}` : undefined
-          }
-          className={activeTab === "conta" ? "hidden" : "space-y-6"}
-          id={activeTab !== "conta" ? `settings-panel-${activeTab}` : undefined}
-          role={activeTab !== "conta" ? "tabpanel" : undefined}
+          aria-labelledby="settings-tab-sistema"
+          className={activeTab === "sistema" ? "space-y-6" : "hidden"}
+          id="settings-panel-sistema"
+          role="tabpanel"
         >
           <OrganizationSettings
-            activeSection={activeTab}
+            activeSection="all"
             initialSettings={initialOrganizationSettings}
             onDirtySectionsChange={setDirtyOrgSections}
           />
-        </div>
-      ) : null}
-
-      {/* Workspaces & Software Updates in Geral / Organização */}
-      {activeTab === "geral" ? (
-        <div className="space-y-6">
-          {canManageWorkspaces ? (
-            <WorkspacesPanel isGlobalAdmin={isAdmin} />
-          ) : null}
-          {isAdmin && initialUpdateStatus ? (
+          {initialUpdateStatus ? (
             <UpdatesPanel initialStatus={initialUpdateStatus} />
           ) : null}
         </div>
-      ) : null}
-
-      {/* Workspace-level API keys & webhooks in Integrações */}
-      {activeTab === "integracoes" &&
-      canManageActiveWorkspaceIntegrations &&
-      workspaceName ? (
-        <IntegrationsPanel workspaceName={workspaceName} />
       ) : null}
     </div>
   );

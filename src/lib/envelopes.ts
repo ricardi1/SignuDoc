@@ -14,6 +14,10 @@ import {
 } from "./signer-attachments.ts";
 import { sendWhatsAppSigningInvitation } from "./whatsapp.ts";
 import {
+  getEffectiveWorkspaceSettingsForEnvelope,
+  resolveEnvelopeWorkspaceId,
+} from "./workspace-settings.ts";
+import {
   type DbExecutor,
   type DbPool,
   getDb,
@@ -581,9 +585,11 @@ export class EnvelopeMutationError extends Error {
  * so, before anything changes, instead of failing as an unexpected server
  * error (issues #53, #225).
  */
-function createEmailServiceForSending(): EmailService {
+function createEmailServiceForSending(
+  workspaceId?: string | null,
+): EmailService {
   try {
-    return createEmailService();
+    return createEmailService({ workspaceId });
   } catch (error) {
     if (isEmailNotConnectedError(error)) {
       throw new EnvelopeMutationError(EMAIL_NOT_CONNECTED_MESSAGE, 503);
@@ -3146,7 +3152,11 @@ export async function sendDraftEnvelope(
     );
   }
 
-  const emailService = createEmailServiceForSending();
+  const envelopeWorkspaceId = await resolveEnvelopeWorkspaceId(
+    envelopeId,
+    database,
+  );
+  const emailService = createEmailServiceForSending(envelopeWorkspaceId);
   const storageService = createStorageService();
   const sourcePdfHead = await storageService.headObject(envelope.sourcePdfKey);
 
@@ -3434,7 +3444,9 @@ export async function sendDraftEnvelope(
   let branding: Branding;
 
   try {
-    branding = await getBranding();
+    branding = (
+      await getEffectiveWorkspaceSettingsForEnvelope(envelopeId, database)
+    ).branding;
     invitationMessageIds.set(
       firstSigner.id,
       (
@@ -3601,6 +3613,7 @@ export async function sendDraftEnvelope(
         senderName: input.senderName,
         signerName: signer.name,
         signingUrl,
+        workspaceId: envelopeWorkspaceId,
       });
     } catch (error) {
       console.error(
@@ -3784,8 +3797,14 @@ export async function correctSentEnvelopeSigner(
   // Read settings before taking the envelope lock: an uncached read inside the
   // transaction borrows a second pool connection, and overlapping corrections
   // holding the others while they wait on the lock would starve it.
-  const branding = await getBranding();
-  const emailAddresses = emailService ? null : await resolveEmailAddresses();
+  const effective = await getEffectiveWorkspaceSettingsForEnvelope(
+    envelopeId,
+    database,
+  );
+  const branding = effective.branding;
+  const emailAddresses = emailService
+    ? null
+    : await resolveEmailAddresses(undefined, effective.workspaceId);
 
   return withTransaction(async (tx) => {
     const envelope = await queryOne<{

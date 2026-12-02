@@ -40,6 +40,7 @@ export {
   getApiEnvelope,
   listApiEnvelopeEvents,
   listApiEnvelopes,
+  resolveEnvelopeOwnerForApiKey,
   toApiEnvelope,
   type ApiEnvelope,
   type ApiSigner,

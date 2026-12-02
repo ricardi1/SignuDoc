@@ -2,6 +2,7 @@ import { readBrandLogo } from "@/lib/brand-logo";
 import { logRouteError } from "@/lib/security/logging";
 import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
 import { isHostedMode } from "@/lib/utils/env";
+import { readWorkspaceBrandLogo } from "@/lib/workspace-settings";
 
 // The install's logo. Public: it is in the header of the pages signers see
 // and at the top of the emails they get.
@@ -21,7 +22,11 @@ export async function GET(request: Request) {
   }
 
   try {
-    const logo = await readBrandLogo();
+    const url = new URL(request.url);
+    const workspaceId = url.searchParams.get("workspaceId")?.trim() || null;
+    const logo = workspaceId
+      ? ((await readWorkspaceBrandLogo(workspaceId)) ?? (await readBrandLogo()))
+      : await readBrandLogo();
 
     if (!logo) {
       return notFound();
@@ -31,7 +36,7 @@ export async function GET(request: Request) {
     // the image's hash: that address never shows anything else, so it can
     // be kept for good. Asked for any other way, the answer is kept only
     // briefly, since the logo may change.
-    const requested = new URL(request.url).searchParams.get("v");
+    const requested = url.searchParams.get("v");
     const cacheControl =
       requested === logo.version
         ? `public, max-age=${YEAR_SECONDS}, s-maxage=${YEAR_SECONDS}, immutable`

@@ -1,5 +1,8 @@
 import { apiError, apiJson } from "@/lib/api/http";
-import { getApiEnvelope } from "@/lib/api/envelopes";
+import {
+  getApiEnvelope,
+  resolveEnvelopeOwnerForApiKey,
+} from "@/lib/api/envelopes";
 import { handleApi } from "@/lib/api/route";
 import { sendManualEnvelopeNudge } from "@/lib/reminders";
 
@@ -14,15 +17,28 @@ export async function POST(request: Request, context: Context) {
     request,
     "write",
     "api_envelope_remind_failure",
-    async ({ actor }) => {
-      await sendManualEnvelopeNudge(actor.userId, id, {
+    async ({ actor, apiKey }) => {
+      const owner = await resolveEnvelopeOwnerForApiKey(
+        id,
+        actor.userId,
+        apiKey.workspaceId,
+      );
+
+      if (!owner) {
+        return apiError(404, "not_found", "Envelope não encontrado.");
+      }
+
+      await sendManualEnvelopeNudge(owner.userId, id, {
         ipAddress: actor.ipAddress,
         senderEmail: actor.email,
         senderName: actor.name.trim() ? actor.name : actor.email,
         userAgent: actor.userAgent,
       });
 
-      const envelope = await getApiEnvelope(actor.userId, id);
+      const envelope = await getApiEnvelope(owner.userId, id, undefined, {
+        allowAnyOwner: !apiKey.workspaceId,
+        workspaceId: apiKey.workspaceId,
+      });
 
       return envelope
         ? apiJson(envelope)

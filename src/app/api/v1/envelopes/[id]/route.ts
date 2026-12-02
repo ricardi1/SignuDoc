@@ -1,5 +1,8 @@
 import { apiError, apiJson } from "@/lib/api/http";
-import { getApiEnvelope } from "@/lib/api/envelopes";
+import {
+  getApiEnvelope,
+  resolveEnvelopeOwnerForApiKey,
+} from "@/lib/api/envelopes";
 import { handleApi } from "@/lib/api/route";
 import { deleteDraftEnvelope } from "@/lib/envelopes";
 
@@ -33,8 +36,21 @@ export async function DELETE(request: Request, context: Context) {
     request,
     "write",
     "api_envelope_delete_failure",
-    async ({ actor }) => {
-      const envelope = await getApiEnvelope(actor.userId, id);
+    async ({ actor, apiKey }) => {
+      const owner = await resolveEnvelopeOwnerForApiKey(
+        id,
+        actor.userId,
+        apiKey.workspaceId,
+      );
+
+      if (!owner) {
+        return apiError(404, "not_found", "Envelope não encontrado.");
+      }
+
+      const envelope = await getApiEnvelope(owner.userId, id, undefined, {
+        allowAnyOwner: !apiKey.workspaceId,
+        workspaceId: apiKey.workspaceId,
+      });
 
       if (!envelope) {
         return apiError(404, "not_found", "Envelope não encontrado.");
@@ -48,7 +64,7 @@ export async function DELETE(request: Request, context: Context) {
         );
       }
 
-      await deleteDraftEnvelope(actor.userId, id);
+      await deleteDraftEnvelope(owner.userId, id);
 
       return apiJson({ deleted: true, id, object: "envelope" });
     },

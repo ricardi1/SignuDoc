@@ -232,6 +232,32 @@ export function toApiEnvelope(
   };
 }
 
+/**
+ * Resolves the owning user of an envelope under strict workspace isolation.
+ * When `workspaceId` is present (workspace API key `sk_live_...`), the envelope
+ * MUST belong to that exact workspace; cross-workspace access returns `null` (404).
+ */
+export async function resolveEnvelopeOwnerForApiKey(
+  envelopeId: string,
+  userId: string,
+  workspaceId: string | null | undefined,
+  database: DbExecutor = getDb(),
+): Promise<{ userId: string; workspaceId: string | null } | null> {
+  if (workspaceId) {
+    return queryOne<{ userId: string; workspaceId: string | null }>(
+      database,
+      `SELECT user_id AS "userId", workspace_id AS "workspaceId" FROM envelopes WHERE id = $1 AND workspace_id = $2 LIMIT 1`,
+      [envelopeId, workspaceId],
+    );
+  }
+
+  return queryOne<{ userId: string; workspaceId: string | null }>(
+    database,
+    `SELECT user_id AS "userId", workspace_id AS "workspaceId" FROM envelopes WHERE id = $1 LIMIT 1`,
+    [envelopeId],
+  );
+}
+
 /** One envelope the account (or its workspace/org API key) can see, or null. */
 export async function getApiEnvelope(
   userId: string,
@@ -242,8 +268,8 @@ export async function getApiEnvelope(
   const row = options.workspaceId
     ? await queryOne<EnvelopeRow>(
         database,
-        `SELECT ${ENVELOPE_COLUMNS} FROM envelopes e WHERE e.id = $1 AND (e.workspace_id = $2 OR e.user_id = $3)`,
-        [envelopeId, options.workspaceId, userId],
+        `SELECT ${ENVELOPE_COLUMNS} FROM envelopes e WHERE e.id = $1 AND e.workspace_id = $2`,
+        [envelopeId, options.workspaceId],
       )
     : options.allowAnyOwner
       ? await queryOne<EnvelopeRow>(
@@ -461,12 +487,25 @@ export async function listApiEnvelopeEvents(
   userId: string,
   envelopeId: string,
   database: DbExecutor = getDb(),
+  options: { allowAnyOwner?: boolean; workspaceId?: string | null } = {},
 ) {
-  const owner = await queryOne<{ id: string }>(
-    database,
-    `SELECT id FROM envelopes WHERE id = $1 AND user_id = $2`,
-    [envelopeId, userId],
-  );
+  const owner = options.workspaceId
+    ? await queryOne<{ id: string }>(
+        database,
+        `SELECT id FROM envelopes WHERE id = $1 AND workspace_id = $2`,
+        [envelopeId, options.workspaceId],
+      )
+    : options.allowAnyOwner
+      ? await queryOne<{ id: string }>(
+          database,
+          `SELECT id FROM envelopes WHERE id = $1`,
+          [envelopeId],
+        )
+      : await queryOne<{ id: string }>(
+          database,
+          `SELECT id FROM envelopes WHERE id = $1 AND user_id = $2`,
+          [envelopeId, userId],
+        );
 
   if (!owner) {
     return null;

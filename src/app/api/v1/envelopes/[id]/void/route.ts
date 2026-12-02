@@ -1,6 +1,9 @@
 import { MAX_JSON_BODY_BYTES, readBodyWithin } from "@/lib/api/body";
 import { apiError, apiJson, bodyTooLarge } from "@/lib/api/http";
-import { getApiEnvelope } from "@/lib/api/envelopes";
+import {
+  getApiEnvelope,
+  resolveEnvelopeOwnerForApiKey,
+} from "@/lib/api/envelopes";
 import { handleApi } from "@/lib/api/route";
 import { voidSentEnvelope } from "@/lib/envelopes";
 
@@ -19,7 +22,17 @@ export async function POST(request: Request, context: Context) {
     request,
     "write",
     "api_envelope_void_failure",
-    async ({ actor }) => {
+    async ({ actor, apiKey }) => {
+      const owner = await resolveEnvelopeOwnerForApiKey(
+        id,
+        actor.userId,
+        apiKey.workspaceId,
+      );
+
+      if (!owner) {
+        return apiError(404, "not_found", "Envelope não encontrado.");
+      }
+
       // No body is fine; a body that is not a JSON object is refused, so a
       // cut-off request never voids without the reason it meant to give.
       const raw = await readBodyWithin(request, MAX_JSON_BODY_BYTES);
@@ -65,7 +78,7 @@ export async function POST(request: Request, context: Context) {
         );
       }
 
-      await voidSentEnvelope(actor.userId, id, {
+      await voidSentEnvelope(owner.userId, id, {
         ipAddress: actor.ipAddress,
         reason: reason ?? null,
         senderEmail: actor.email,
@@ -73,7 +86,10 @@ export async function POST(request: Request, context: Context) {
         userAgent: actor.userAgent,
       });
 
-      const envelope = await getApiEnvelope(actor.userId, id);
+      const envelope = await getApiEnvelope(owner.userId, id, undefined, {
+        allowAnyOwner: !apiKey.workspaceId,
+        workspaceId: apiKey.workspaceId,
+      });
 
       return envelope
         ? apiJson(envelope)
