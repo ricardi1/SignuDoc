@@ -214,6 +214,20 @@ export function SettingsShell({
   useEffect(() => {
     onDirtyChange?.(isDirty);
   }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!isDirty) {
+      return;
+    }
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isDirty]);
   const isClosureConfirmationValid =
     closureConfirmation.trim().toLowerCase() === CLOSURE_CONFIRMATION_PHRASE;
 
@@ -329,7 +343,7 @@ export function SettingsShell({
       if (emailChanged) {
         const response = await fetch("/api/auth/change-email", {
           body: JSON.stringify({
-            callbackURL: `${window.location.origin}/settings`,
+            callbackURL: `${window.location.origin}/account`,
             newEmail: trimmedValues.email,
           }),
           headers: {
@@ -591,8 +605,8 @@ export function SettingsShell({
     <div className="space-y-5">
       {!hideHeader ? (
         <PageHeader
-          description="Gerencie seu perfil de remetente, senha, verificação em duas etapas e ciclo de vida da conta."
-          title="Configurações"
+          description="Gerencie seus dados pessoais e credenciais de acesso."
+          title="Minha Conta"
         />
       ) : null}
 
@@ -601,7 +615,7 @@ export function SettingsShell({
       <section data-animate="enter" data-animate-delay="1">
         <div className="space-y-5">
           <div className="panel space-y-5 p-6 sm:p-8">
-            <SectionHeading title="Perfil" />
+            <SectionHeading title="Dados Pessoais" />
 
             <form className="space-y-5" onSubmit={handleProfileSubmit}>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -644,7 +658,7 @@ export function SettingsShell({
 
           <div className="panel p-6 sm:p-8">
             <div className="space-y-5">
-              <SectionHeading title="Senha" />
+              <SectionHeading title="Segurança & Senha" />
 
               <form className="space-y-5" onSubmit={handlePasswordSubmit}>
                 <div className="grid gap-4 sm:grid-cols-2">

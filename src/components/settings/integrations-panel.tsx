@@ -34,6 +34,8 @@ type WebhookWithDeliveries = WorkspaceWebhookRecord & {
 };
 
 type IntegrationsPanelProps = {
+  mode?: "all" | "api-keys" | "webhooks";
+  onDirtyChange?: (dirty: boolean) => void;
   workspaceName: string;
 };
 
@@ -87,8 +89,15 @@ function formatUnixPtBr(unix: number | null): string {
   }
 }
 
-export function IntegrationsPanel({ workspaceName }: IntegrationsPanelProps) {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("api-keys");
+export function IntegrationsPanel({
+  mode = "all",
+  onDirtyChange,
+  workspaceName,
+}: IntegrationsPanelProps) {
+  const [internalTab, setInternalTab] = useState<ActiveTab>(
+    mode === "webhooks" ? "webhooks" : "api-keys",
+  );
+  const activeTab: ActiveTab = mode === "all" ? internalTab : mode;
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   // API keys state
@@ -189,9 +198,28 @@ export function IntegrationsPanel({ workspaceName }: IntegrationsPanelProps) {
   }, []);
 
   useEffect(() => {
-    void loadKeys();
-    void loadWebhooks();
-  }, [loadKeys, loadWebhooks]);
+    if (mode !== "webhooks") {
+      void loadKeys();
+    }
+    if (mode !== "api-keys") {
+      void loadWebhooks();
+    }
+  }, [loadKeys, loadWebhooks, mode]);
+
+  useEffect(() => {
+    if (!onDirtyChange) {
+      return;
+    }
+    const dirty =
+      mode === "webhooks"
+        ? newHookName.trim().length > 0 || newHookUrl.trim().length > 0
+        : mode === "api-keys"
+          ? newKeyName.trim().length > 0
+          : newKeyName.trim().length > 0 ||
+            newHookName.trim().length > 0 ||
+            newHookUrl.trim().length > 0;
+    onDirtyChange(dirty);
+  }, [mode, newHookName, newHookUrl, newKeyName, onDirtyChange]);
 
   async function handleCreateKey(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -469,47 +497,61 @@ export function IntegrationsPanel({ workspaceName }: IntegrationsPanelProps) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <Plug className="size-5 text-(--accent)" />
+            {mode === "api-keys" ? (
+              <KeyRound className="size-5 text-(--accent)" />
+            ) : mode === "webhooks" ? (
+              <Webhook className="size-5 text-(--accent)" />
+            ) : (
+              <Plug className="size-5 text-(--accent)" />
+            )}
             <h2 className="text-xl font-extrabold tracking-[-0.02em] text-(--fg)">
-              Integrações (API e Webhooks)
+              {mode === "api-keys"
+                ? "Chaves de API"
+                : mode === "webhooks"
+                  ? "Webhooks"
+                  : "Integrações (API e Webhooks)"}
             </h2>
             <span className="rounded-full bg-(--surface-subtle) px-2.5 py-0.5 text-xs font-bold text-(--secondary)">
-              Departamento: {workspaceName}
+              Workspace: {workspaceName}
             </span>
           </div>
           <p className="text-sm leading-6 text-(--secondary)">
-            Integre ERPs, CRMs e automações (n8n, Make, Zapier) com a API REST
-            pública (<code>/api/v1</code>) e receba notificações assinadas com
-            HMAC-SHA256.
+            {mode === "api-keys"
+              ? "Gerencie chaves de API isoladas (sk_live_…) para integrar ERPs, CRMs e automações com a API REST (/api/v1) deste workspace."
+              : mode === "webhooks"
+                ? "Cadastre endpoints HTTPS para receber notificações de eventos deste workspace assinadas com HMAC-SHA256."
+                : "Integre ERPs, CRMs e automações (n8n, Make, Zapier) com a API REST pública (/api/v1) e receba notificações assinadas com HMAC-SHA256."}
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl border border-(--border) bg-(--surface-subtle) p-1">
-          <button
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-              activeTab === "api-keys"
-                ? "bg-(--surface) text-(--fg) shadow-xs"
-                : "text-(--secondary) hover:text-(--fg)"
-            }`}
-            onClick={() => setActiveTab("api-keys")}
-            type="button"
-          >
-            <KeyRound className="size-3.5" />
-            Chaves de API
-          </button>
-          <button
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-              activeTab === "webhooks"
-                ? "bg-(--surface) text-(--fg) shadow-xs"
-                : "text-(--secondary) hover:text-(--fg)"
-            }`}
-            onClick={() => setActiveTab("webhooks")}
-            type="button"
-          >
-            <Webhook className="size-3.5" />
-            Webhooks
-          </button>
-        </div>
+        {mode === "all" ? (
+          <div className="inline-flex rounded-xl border border-(--border) bg-(--surface-subtle) p-1">
+            <button
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                activeTab === "api-keys"
+                  ? "bg-(--surface) text-(--fg) shadow-xs"
+                  : "text-(--secondary) hover:text-(--fg)"
+              }`}
+              onClick={() => setInternalTab("api-keys")}
+              type="button"
+            >
+              <KeyRound className="size-3.5" />
+              Chaves de API
+            </button>
+            <button
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                activeTab === "webhooks"
+                  ? "bg-(--surface) text-(--fg) shadow-xs"
+                  : "text-(--secondary) hover:text-(--fg)"
+              }`}
+              onClick={() => setInternalTab("webhooks")}
+              type="button"
+            >
+              <Webhook className="size-3.5" />
+              Webhooks
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {feedback ? (
@@ -564,60 +606,95 @@ export function IntegrationsPanel({ workspaceName }: IntegrationsPanelProps) {
             </p>
           ) : (
             <div className="divide-y divide-(--border) rounded-2xl border border-(--border) bg-(--surface)">
-              {keys.map((item) => (
-                <div
-                  className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-                  key={item.id}
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-(--fg)">{item.name}</span>
-                      <code className="rounded-md bg-(--surface-subtle) px-2 py-0.5 text-xs font-semibold text-(--secondary)">
-                        {item.keyPrefix}••••••••
-                      </code>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[0.7rem] font-bold ${
-                          item.isActive
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-slate-200 text-slate-700"
-                        }`}
-                      >
-                        {item.isActive ? "Ativa" : "Revogada"}
-                      </span>
-                    </div>
-                    <p className="text-xs text-(--tertiary)">
-                      Último uso: {formatUnixPtBr(item.lastUsedAt)} · Criada em{" "}
-                      {formatUnixPtBr(item.createdAt)}
-                    </p>
-                  </div>
+              {keys.map((item) => {
+                const isLegacyGlobal = item.keyPrefix.startsWith("sdk_");
+                const copyId = `prefix-${item.id}`;
+                const isCopied = copiedId === copyId;
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {item.isActive ? (
+                return (
+                  <div
+                    className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                    key={item.id}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-(--fg)">{item.name}</span>
+                        <code className="rounded-md bg-(--surface-subtle) px-2 py-0.5 text-xs font-semibold text-(--secondary)">
+                          {item.keyPrefix}••••••••
+                        </code>
+                        <button
+                          className="inline-flex items-center gap-1 rounded-md border border-(--border) bg-(--paper) px-2 py-0.5 text-[0.7rem] font-semibold text-(--secondary) transition hover:text-(--fg)"
+                          onClick={() => {
+                            void copyText(item.keyPrefix, copyId);
+                          }}
+                          title="Copiar prefixo da chave"
+                          type="button"
+                        >
+                          {isCopied ? (
+                            <>
+                              <Check className="size-3 text-emerald-600" />
+                              Copiado!
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="size-3" />
+                              Copiar prefixo
+                            </>
+                          )}
+                        </button>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[0.7rem] font-bold ${
+                            isLegacyGlobal
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-(--accent-softer) text-(--accent-ink)"
+                          }`}
+                        >
+                          {isLegacyGlobal ? "Global (legado)" : "Workspace"}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[0.7rem] font-bold ${
+                            item.isActive
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-slate-200 text-slate-700"
+                          }`}
+                        >
+                          {item.isActive ? "Ativa" : "Revogada"}
+                        </span>
+                      </div>
+                      <p className="text-xs text-(--tertiary)">
+                        Último uso: {formatUnixPtBr(item.lastUsedAt)} · Criada em{" "}
+                        {formatUnixPtBr(item.createdAt)}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {item.isActive ? (
+                        <ShellButton
+                          className="h-8 px-3 text-xs"
+                          onClick={() => {
+                            void handleRevokeKey(item.id);
+                          }}
+                          type="button"
+                          variant="secondary"
+                        >
+                          Revogar
+                        </ShellButton>
+                      ) : null}
                       <ShellButton
                         className="h-8 px-3 text-xs"
                         onClick={() => {
-                          void handleRevokeKey(item.id);
+                          void handleDeleteKey(item.id);
                         }}
                         type="button"
-                        variant="secondary"
+                        variant="danger"
                       >
-                        Revogar
+                        <Trash2 className="size-3.5" />
+                        Excluir
                       </ShellButton>
-                    ) : null}
-                    <ShellButton
-                      className="h-8 px-3 text-xs"
-                      onClick={() => {
-                        void handleDeleteKey(item.id);
-                      }}
-                      type="button"
-                      variant="danger"
-                    >
-                      <Trash2 className="size-3.5" />
-                      Excluir
-                    </ShellButton>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { isAdminUser } from "./auth/admin.ts";
+import { BRAND_LOGO_PATH } from "./branding.ts";
 import {
   type DbExecutor,
   type DbPool,
@@ -18,8 +19,10 @@ export const DEFAULT_WORKSPACE_ID = "ws_geral";
 export type WorkspaceRole = "admin" | "member";
 
 export type WorkspaceSummary = {
+  brandColor?: string | null;
   description: string | null;
   id: string;
+  logoUrl?: string | null;
   memberRole: WorkspaceRole | null;
   name: string;
   slug: string;
@@ -226,6 +229,58 @@ export async function ensureUserWorkspaceMembership(
   );
 }
 
+async function attachWorkspaceBranding(
+  workspaces: WorkspaceSummary[],
+  database: DbExecutor,
+): Promise<WorkspaceSummary[]> {
+  if (workspaces.length === 0) {
+    return workspaces;
+  }
+
+  try {
+    const ids = workspaces.map((w) => w.id);
+    const rows = await queryMany<{
+      brandColor: string | null;
+      logoHash: string | null;
+      workspaceId: string;
+    }>(
+      database,
+      `
+        SELECT
+          workspace_id AS "workspaceId",
+          brand_color AS "brandColor",
+          logo_hash AS "logoHash"
+        FROM workspace_settings
+        WHERE workspace_id = ANY($1::text[])
+      `,
+      [ids],
+    );
+
+    const byId = new Map(rows.map((row) => [row.workspaceId, row]));
+    return workspaces.map((workspace) => {
+      const meta = byId.get(workspace.id);
+      if (!meta) {
+        return {
+          ...workspace,
+          brandColor: null,
+          logoUrl: null,
+        };
+      }
+
+      return {
+        ...workspace,
+        brandColor: meta.brandColor?.trim() || null,
+        logoUrl: meta.logoHash
+          ? `${BRAND_LOGO_PATH}?workspaceId=${encodeURIComponent(workspace.id)}&v=${encodeURIComponent(meta.logoHash)}`
+          : null,
+      };
+    });
+  } catch {
+    // Table may not exist yet on legacy/test databases
+    return workspaces;
+  }
+}
+
 export async function listAccessibleWorkspacesForUser(
   userId: string,
   database: DbExecutor = getDb(),
@@ -251,7 +306,10 @@ export async function listAccessibleWorkspacesForUser(
       [userId, DEFAULT_WORKSPACE_SLUG],
     );
 
-    return { isGlobalAdmin: true, workspaces: rows };
+    return {
+      isGlobalAdmin: true,
+      workspaces: await attachWorkspaceBranding(rows, database),
+    };
   }
 
   await ensureUserWorkspaceMembership(userId, database);
@@ -273,7 +331,10 @@ export async function listAccessibleWorkspacesForUser(
     [userId, DEFAULT_WORKSPACE_SLUG],
   );
 
-  return { isGlobalAdmin: false, workspaces: rows };
+  return {
+    isGlobalAdmin: false,
+    workspaces: await attachWorkspaceBranding(rows, database),
+  };
 }
 
 export async function resolveActiveWorkspaceForUser(

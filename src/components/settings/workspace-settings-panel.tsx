@@ -30,23 +30,39 @@ type Feedback = {
 } | null;
 
 function InheritedBadge({
-  inherited,
+  disabled = false,
   fallbackValue,
+  inherited,
+  onRestore,
 }: {
+  disabled?: boolean;
   fallbackValue?: string;
   inherited: boolean;
+  onRestore?: () => void;
 }) {
   if (!inherited) {
     return (
-      <span className="inline-flex items-center rounded-full bg-(--accent-softer) px-2 py-0.5 text-[0.7rem] font-semibold text-(--accent-ink)">
-        Personalizado para esta empresa
-      </span>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center rounded-full bg-(--accent-softer) px-2 py-0.5 text-[0.7rem] font-semibold text-(--accent-ink)">
+          Personalizado
+        </span>
+        {onRestore ? (
+          <button
+            className="text-xs font-semibold text-(--tertiary) underline underline-offset-2 transition hover:text-(--fg) disabled:opacity-50"
+            disabled={disabled}
+            onClick={onRestore}
+            type="button"
+          >
+            Restaurar padrão
+          </button>
+        ) : null}
+      </div>
     );
   }
 
   return (
     <span className="inline-flex items-center rounded-full bg-(--surface-subtle) px-2 py-0.5 text-[0.7rem] font-semibold text-(--secondary)">
-      Herdando padrão global{fallbackValue ? `: ${fallbackValue}` : ""}
+      Usando padrão global{fallbackValue ? `: ${fallbackValue}` : ""}
     </span>
   );
 }
@@ -304,7 +320,7 @@ export function WorkspaceSettingsPanel({
         <h2 className="text-2xl font-extrabold tracking-[-0.03em] text-(--fg)">
           {activeSection === "identidade"
             ? "Identidade & Marca"
-            : "Canais & Notificações"}
+            : "Canais de Envio"}
         </h2>
         <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
           {activeSection === "identidade"
@@ -330,8 +346,16 @@ export function WorkspaceSettingsPanel({
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <InheritedBadge
+                  disabled={isSaving}
                   fallbackValue={values.globalDefaults.organizationName}
                   inherited={values.organizationName.trim().length === 0}
+                  onRestore={() => {
+                    setValues((current) => ({
+                      ...current,
+                      organizationName: "",
+                    }));
+                    setFeedback(null);
+                  }}
                 />
               </div>
               <div className="max-w-xl">
@@ -410,8 +434,13 @@ export function WorkspaceSettingsPanel({
                   Cor primária
                 </h3>
                 <InheritedBadge
+                  disabled={isSaving}
                   fallbackValue={values.globalDefaults.brandColor || "Padrão"}
                   inherited={values.brandColor.trim().length === 0}
+                  onRestore={() => {
+                    setValues((current) => ({ ...current, brandColor: "" }));
+                    setFeedback(null);
+                  }}
                 />
               </div>
               <div className="flex flex-wrap items-center gap-3">
@@ -470,7 +499,13 @@ export function WorkspaceSettingsPanel({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <InheritedBadge
+                    disabled={isSaving}
+                    fallbackValue={values.globalDefaults.termsUrl || undefined}
                     inherited={values.termsUrl.trim().length === 0}
+                    onRestore={() => {
+                      setValues((current) => ({ ...current, termsUrl: "" }));
+                      setFeedback(null);
+                    }}
                   />
                   <FieldShell
                     disabled={isSaving}
@@ -487,7 +522,13 @@ export function WorkspaceSettingsPanel({
                 </div>
                 <div className="space-y-1.5">
                   <InheritedBadge
+                    disabled={isSaving}
+                    fallbackValue={values.globalDefaults.privacyUrl || undefined}
                     inherited={values.privacyUrl.trim().length === 0}
+                    onRestore={() => {
+                      setValues((current) => ({ ...current, privacyUrl: "" }));
+                      setFeedback(null);
+                    }}
                   />
                   <FieldShell
                     disabled={isSaving}
@@ -511,7 +552,15 @@ export function WorkspaceSettingsPanel({
                   Texto de consentimento antes da assinatura
                 </h3>
                 <InheritedBadge
+                  disabled={isSaving}
                   inherited={values.consentDisclosure.trim().length === 0}
+                  onRestore={() => {
+                    setValues((current) => ({
+                      ...current,
+                      consentDisclosure: "",
+                    }));
+                    setFeedback(null);
+                  }}
                 />
               </div>
               <Field className="gap-2 text-sm">
@@ -547,8 +596,16 @@ export function WorkspaceSettingsPanel({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <InheritedBadge
+                    disabled={isSaving}
                     fallbackValue={values.globalDefaults.senderAddress}
                     inherited={values.senderAddress.trim().length === 0}
+                    onRestore={() => {
+                      setValues((current) => ({
+                        ...current,
+                        senderAddress: "",
+                      }));
+                      setFeedback(null);
+                    }}
                   />
                   <FieldShell
                     disabled={isSaving}
@@ -567,8 +624,16 @@ export function WorkspaceSettingsPanel({
                 </div>
                 <div className="space-y-1.5">
                   <InheritedBadge
+                    disabled={isSaving}
                     fallbackValue={values.globalDefaults.supportAddress}
                     inherited={values.supportAddress.trim().length === 0}
+                    onRestore={() => {
+                      setValues((current) => ({
+                        ...current,
+                        supportAddress: "",
+                      }));
+                      setFeedback(null);
+                    }}
                   />
                   <FieldShell
                     disabled={isSaving}
@@ -601,8 +666,16 @@ export function WorkspaceSettingsPanel({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <InheritedBadge
+                    disabled={isSaving}
                     fallbackValue={values.globalDefaults.evolutionInstanceName}
                     inherited={values.evolutionInstanceName.trim().length === 0}
+                    onRestore={() => {
+                      setValues((current) => ({
+                        ...current,
+                        evolutionInstanceName: "",
+                      }));
+                      setFeedback(null);
+                    }}
                   />
                   <FieldShell
                     disabled={isSaving}
@@ -619,8 +692,16 @@ export function WorkspaceSettingsPanel({
                 </div>
                 <div className="space-y-1.5">
                   <InheritedBadge
+                    disabled={isSaving}
                     fallbackValue={values.globalDefaults.evolutionApiUrl}
                     inherited={values.evolutionApiUrl.trim().length === 0}
+                    onRestore={() => {
+                      setValues((current) => ({
+                        ...current,
+                        evolutionApiUrl: "",
+                      }));
+                      setFeedback(null);
+                    }}
                   />
                   <FieldShell
                     disabled={isSaving}
@@ -639,6 +720,7 @@ export function WorkspaceSettingsPanel({
 
               <div className="max-w-xl space-y-2">
                 <InheritedBadge
+                  disabled={isSaving}
                   fallbackValue={
                     values.globalDefaults.hasEvolutionApiKey
                       ? "Chave global configurada"
@@ -647,6 +729,11 @@ export function WorkspaceSettingsPanel({
                   inherited={
                     !values.hasEvolutionApiKey || clearEvolutionApiKey
                   }
+                  onRestore={() => {
+                    setClearEvolutionApiKey(true);
+                    setEvolutionApiKey("");
+                    setFeedback(null);
+                  }}
                 />
                 <FieldShell
                   disabled={isSaving}

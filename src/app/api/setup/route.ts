@@ -175,7 +175,7 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json(
-      { redirectTo: "/settings#organization" },
+      { redirectTo: "/settings?section=sistema" },
       { status: 201 },
     );
   } catch (error) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown, LogOut, ShieldCheck, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ComponentProps, type ReactNode } from "react";
@@ -26,6 +27,8 @@ import type { WorkspaceSummary } from "@/lib/workspaces";
 type AppShellProps = {
   activeWorkspace?: WorkspaceSummary;
   children: ReactNode;
+  defaultBrandColor?: string | null;
+  isAdmin?: boolean;
   /** Shown to the administrator until email can reach signers. */
   showEmailSetupNotice?: boolean;
   user: {
@@ -36,11 +39,18 @@ type AppShellProps = {
 };
 
 type ShellSection =
-  "documents" | "new-envelope" | "settings" | "templates" | "workspace";
+  | "account"
+  | "documents"
+  | "new-envelope"
+  | "settings"
+  | "templates"
+  | "workspace";
 
 export function AppShell({
   activeWorkspace,
   children,
+  defaultBrandColor,
+  isAdmin = false,
   showEmailSetupNotice = false,
   user,
   workspaces = [],
@@ -50,6 +60,11 @@ export function AppShell({
   const [isSigningOut, setIsSigningOut] = useState(false);
   const currentSection = resolveSection(pathname);
   const initials = getInitials(user.name, { max: 2 }) || "SU";
+  const roleBadgeLabel = isAdmin
+    ? "Super Admin"
+    : activeWorkspace?.memberRole === "admin"
+      ? "Admin do Workspace"
+      : "Membro";
 
   async function handleSignOut() {
     if (isSigningOut) {
@@ -80,6 +95,7 @@ export function AppShell({
             {activeWorkspace ? (
               <WorkspaceSwitcher
                 activeWorkspace={activeWorkspace}
+                defaultBrandColor={defaultBrandColor}
                 workspaces={workspaces}
               />
             ) : null}
@@ -101,25 +117,53 @@ export function AppShell({
             <DropdownMenuTrigger asChild>
               <button
                 aria-label={`Menu da conta de ${user.name}`}
-                className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[#ffd9c2] text-[0.8125rem] font-bold text-[#7a3412] transition hover:ring-4 hover:ring-[rgba(28,29,43,0.06)]"
+                className="inline-flex items-center gap-2 rounded-full border border-transparent py-1 pl-1 pr-2.5 text-left transition hover:border-(--border) hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent)"
                 type="button"
               >
-                {initials}
+                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-[#ffd9c2] text-[0.8125rem] font-bold text-[#7a3412]">
+                  {initials}
+                </span>
+                <span className="hidden max-w-[140px] truncate text-sm font-semibold text-(--fg) sm:inline">
+                  {user.name}
+                </span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="hidden size-3.5 text-(--tertiary) sm:inline"
+                />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
-              <DropdownMenuLabel className="px-3 py-2">
-                <p className="truncate text-sm font-bold text-(--fg)">
-                  {user.name}
-                </p>
-                <p className="mt-0.5 truncate text-xs font-normal text-(--tertiary)">
-                  {user.email}
-                </p>
+              <DropdownMenuLabel className="space-y-1.5 px-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-(--fg)">
+                    {user.name}
+                  </p>
+                  <p className="mt-0.5 truncate text-xs font-normal text-(--tertiary)">
+                    {user.email}
+                  </p>
+                </div>
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.6875rem] font-bold",
+                    isAdmin
+                      ? "bg-(--accent-softer) text-(--accent-ink)"
+                      : "bg-(--surface-subtle) text-(--secondary)",
+                  )}
+                >
+                  {isAdmin ? (
+                    <ShieldCheck aria-hidden="true" className="size-3" />
+                  ) : null}
+                  {roleBadgeLabel}
+                </span>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
-                <Link href="/settings">Configurações</Link>
+                <Link className="flex items-center gap-2" href="/account">
+                  <User aria-hidden="true" className="size-4" />
+                  <span>Minha Conta</span>
+                </Link>
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuItem
                 disabled={isSigningOut}
                 onSelect={(
@@ -134,7 +178,8 @@ export function AppShell({
                 }}
                 variant="destructive"
               >
-                {isSigningOut ? "Saindo..." : "Sair"}
+                <LogOut aria-hidden="true" className="size-4" />
+                <span>{isSigningOut ? "Saindo..." : "Sair"}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -168,7 +213,7 @@ export function AppShell({
               </p>
               <Link
                 className="shrink-0 text-sm font-bold text-(--warning) underline underline-offset-4"
-                href="/settings#organization"
+                href="/settings?section=sistema"
               >
                 Concluir configuração de e-mail
               </Link>
@@ -207,6 +252,10 @@ function AppNavLink({
 }
 
 function resolveSection(pathname: string): ShellSection {
+  if (pathname === "/account" || pathname.startsWith("/account/")) {
+    return "account";
+  }
+
   if (pathname === "/settings" || pathname.startsWith("/settings/")) {
     return "settings";
   }

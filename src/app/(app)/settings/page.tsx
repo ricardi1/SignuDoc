@@ -1,57 +1,75 @@
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { SettingsTabs } from "@/components/settings/settings-tabs";
+import {
+  isAccountSettingsAlias,
+  isGlobalSettingsAlias,
+  SettingsTabs,
+} from "@/components/settings/settings-tabs";
 import { isAdminUser } from "@/lib/auth/admin";
-import { accountClosureBlock } from "@/lib/account";
 import { getAuthSession } from "@/lib/auth/server";
-import { readSsoConfig } from "@/lib/auth/sso";
 import { toOrganizationSettingsView } from "@/lib/organization-settings";
 import {
   getSettings,
   readStoredSettings,
   resolveSettings,
 } from "@/lib/settings";
-import { userHasPassword, usesTwoFactor } from "@/lib/sign-in-security";
 import { getUpdateStatus } from "@/lib/software-update";
 import { resolveActiveWorkspaceFromCookies } from "@/lib/workspace-context";
 import { getWorkspaceSettingsView } from "@/lib/workspace-settings";
 import { canUserManageWorkspace, isAnyWorkspaceAdmin } from "@/lib/workspaces";
 
 type SettingsPageProps = {
-  searchParams: Promise<{ tab?: string | string[] }>;
+  searchParams: Promise<{
+    section?: string | string[];
+    tab?: string | string[];
+  }>;
 };
+
+function firstParam(value: string | string[] | undefined): string | null {
+  if (Array.isArray(value)) {
+    return value[0] ?? null;
+  }
+  return value ?? null;
+}
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   const [session, resolvedSearchParams] = await Promise.all([
     getAuthSession(),
     searchParams,
   ]);
-  const rawTab = resolvedSearchParams.tab;
-  const initialTab = Array.isArray(rawTab) ? (rawTab[0] ?? null) : (rawTab ?? null);
 
-  const [
-    isAdmin,
-    canManageWorkspaces,
-    workspaceContext,
-    settings,
-    closureBlockedReason,
-    hasPassword,
-  ] = await Promise.all([
-    session ? isAdminUser(session.user.id) : false,
-    session ? isAnyWorkspaceAdmin(session.user.id) : false,
-    session ? resolveActiveWorkspaceFromCookies(session.user.id) : null,
-    getSettings(),
-    session ? accountClosureBlock(session.user).catch(() => null) : null,
-    session ? userHasPassword(session.user.id) : false,
-  ]);
-  const canManageActiveWorkspace =
-    session && workspaceContext
-      ? await canUserManageWorkspace(
-          session.user.id,
-          workspaceContext.activeWorkspace.id,
-        )
-      : false;
-  const sso = readSsoConfig();
+  if (!session) {
+    redirect("/login");
+  }
+
+  const rawSection =
+    firstParam(resolvedSearchParams.section) ??
+    firstParam(resolvedSearchParams.tab);
+
+  // Redireciona rotas legadas de conta pessoal (?tab=conta, ?tab=account) para /account
+  if (isAccountSettingsAlias(rawSection)) {
+    redirect("/account");
+  }
+
+  const [isAdmin, canManageWorkspaces, workspaceContext, globalSettings] =
+    await Promise.all([
+      isAdminUser(session.user.id),
+      isAnyWorkspaceAdmin(session.user.id),
+      resolveActiveWorkspaceFromCookies(session.user.id),
+      getSettings(),
+    ]);
+
+  // Proteção server-side: impede que não-super-admins acessem diretamente a seção global
+  if (isGlobalSettingsAlias(rawSection) && !isAdmin) {
+    redirect("/settings");
+  }
+
+  const canManageActiveWorkspace = await canUserManageWorkspace(
+    session.user.id,
+    workspaceContext.activeWorkspace.id,
+  );
+
   const [initialOrganizationSettings, initialWorkspaceSettings] =
     await Promise.all([
       isAdmin
@@ -59,7 +77,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             toOrganizationSettingsView(resolveSettings(stored)),
           )
         : null,
-      session && canManageActiveWorkspace && workspaceContext
+      canManageActiveWorkspace
         ? getWorkspaceSettingsView(
             session.user.id,
             workspaceContext.activeWorkspace.id,
@@ -73,23 +91,18 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
       <SettingsTabs
         canManageActiveWorkspace={canManageActiveWorkspace}
         canManageWorkspaces={canManageWorkspaces}
-        closureBlockedReason={closureBlockedReason}
         initialOrganizationSettings={initialOrganizationSettings}
-        initialProfile={{
-          email: session?.user.email ?? "",
-          fullName: session?.user.name ?? "",
-        }}
-        initialTab={initialTab}
+        initialSection={rawSection}
         initialUpdateStatus={initialUpdateStatus}
         initialWorkspaceSettings={initialWorkspaceSettings}
         isAdmin={isAdmin}
-        twoFactor={{
-          enabled: session ? usesTwoFactor(session.user) : false,
-          hasPassword,
-          required: settings.requireTwoFactor,
-          ssoProviderName: sso?.name ?? null,
-        }}
-        workspaceName={workspaceContext?.activeWorkspace.name ?? null}
+        workspaceBrandColor={
+          workspaceContext.activeWorkspace.brandColor ??
+          globalSettings.brandColor ??
+          null
+        }
+        workspaceLogoUrl={workspaceContext.activeWorkspace.logoUrl ?? null}
+        workspaceName={workspaceContext.activeWorkspace.name}
       />
     </Suspense>
   );
