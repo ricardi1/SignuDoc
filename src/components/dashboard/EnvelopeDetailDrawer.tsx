@@ -13,6 +13,8 @@ import {
   EyeIcon,
   FilePlus2Icon,
   Loader2Icon,
+  PencilIcon,
+  PenToolIcon,
   SendIcon,
   ShieldCheckIcon,
   WebhookIcon,
@@ -70,6 +72,8 @@ type EnvelopeSummaryPayload = {
 };
 
 type EnvelopeDetailDrawerProps = {
+  canEdit?: boolean;
+  canInPerson?: boolean;
   envelopeId: string | null;
   onClose: () => void;
   onEnvelopeMutated?: () => void;
@@ -168,6 +172,8 @@ function statusBadgeClass(status: string, expired?: boolean): string {
 }
 
 export function EnvelopeDetailDrawer({
+  canEdit = true,
+  canInPerson = true,
   envelopeId,
   onClose,
   onEnvelopeMutated,
@@ -181,6 +187,9 @@ export function EnvelopeDetailDrawer({
   } | null>(null);
   const [copyingSignerId, setCopyingSignerId] = useState<string | null>(null);
   const [copiedSignerId, setCopiedSignerId] = useState<string | null>(null);
+  const [startingInPersonId, setStartingInPersonId] = useState<string | null>(
+    null,
+  );
   const [isSendingReminder, setIsSendingReminder] = useState(false);
   const [confirmVoidOpen, setConfirmVoidOpen] = useState(false);
   const [isVoiding, setIsVoiding] = useState(false);
@@ -242,6 +251,44 @@ export function EnvelopeDetailDrawer({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [envelopeId, onClose]);
+
+  async function handleStartInPerson(signerId: string) {
+    if (!envelopeId || startingInPersonId) {
+      return;
+    }
+    setStartingInPersonId(signerId);
+    setFeedback(null);
+
+    try {
+      const response = await fetch(
+        `/api/envelopes/${encodeURIComponent(envelopeId)}/signers/${encodeURIComponent(signerId)}/in-person`,
+        { method: "POST" },
+      );
+      const payload = (await response.json().catch(() => null)) as {
+        error?: string;
+        redirectUrl?: string;
+      } | null;
+
+      if (!response.ok || !payload?.redirectUrl) {
+        setFeedback({
+          message:
+            payload?.error ??
+            "Não foi possível iniciar a assinatura presencial.",
+          tone: "error",
+        });
+        return;
+      }
+
+      window.location.assign(payload.redirectUrl);
+    } catch {
+      setFeedback({
+        message: "Erro de comunicação ao iniciar a assinatura presencial.",
+        tone: "error",
+      });
+    } finally {
+      setStartingInPersonId(null);
+    }
+  }
 
   async function handleCopySignerLink(signerId: string) {
     if (!envelopeId || copyingSignerId) {
@@ -555,6 +602,24 @@ export function EnvelopeDetailDrawer({
                                 >
                                   <BellIcon className="size-3.5" />
                                 </button>
+                                {canInPerson ? (
+                                  <button
+                                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-(--accent)/30 bg-(--accent-softer) px-2.5 text-xs font-semibold text-(--accent-ink) transition hover:bg-(--accent-soft) disabled:opacity-50"
+                                    disabled={startingInPersonId !== null}
+                                    onClick={() =>
+                                      void handleStartInPerson(signer.id)
+                                    }
+                                    title="Assinatura Presencial"
+                                    type="button"
+                                  >
+                                    {startingInPersonId === signer.id ? (
+                                      <Loader2Icon className="size-3.5 animate-spin" />
+                                    ) : (
+                                      <PenToolIcon className="size-3.5" />
+                                    )}
+                                    Presencial
+                                  </button>
+                                ) : null}
                               </>
                             ) : (
                               <span className="rounded-full bg-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700">
@@ -702,7 +767,15 @@ export function EnvelopeDetailDrawer({
         {/* Rodapé fixo do Drawer */}
         {envelope ? (
           <footer className="flex flex-wrap items-center justify-between gap-2.5 border-t border-(--border) bg-slate-50/90 px-5 py-3.5 sm:px-6">
-            {envelope.canDownloadSigned ? (
+            {envelope.status === "draft" && canEdit ? (
+              <Link
+                className="btn-primary inline-flex min-h-10 items-center gap-2 text-sm"
+                href={`/envelopes/${encodeURIComponent(envelope.id)}/prepare`}
+              >
+                <PencilIcon className="size-4" />
+                Editar rascunho
+              </Link>
+            ) : envelope.canDownloadSigned ? (
               <a
                 className="btn-primary inline-flex min-h-10 flex-1 items-center justify-center gap-2 text-sm sm:flex-none"
                 href={`/api/envelopes/${encodeURIComponent(envelope.id)}/download?type=signed`}

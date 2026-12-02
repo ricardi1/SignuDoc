@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 
-import { isAdminUser } from "@/lib/auth/admin";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { getDb, queryOne } from "@/lib/db/connection";
 import { deadlineFromDays } from "@/lib/envelope-deadline";
@@ -11,6 +10,7 @@ import {
 } from "@/lib/signer-checks";
 import { DEFAULT_ENVELOPE_DEADLINE_DAYS } from "@/lib/types/domain";
 import { resolveAppUrl } from "@/lib/utils/env";
+import { getUserWorkspacePermissions } from "@/lib/workspace-rbac";
 
 type InPersonStartContext = {
   params: Promise<{
@@ -35,10 +35,16 @@ export async function POST(request: Request, context: InPersonStartContext) {
       id: string;
       status: string;
       userId: string;
+      workspaceId: string | null;
     }>(
       database,
       `
-        SELECT id, user_id AS "userId", status, expires_at AS "expiresAt"
+        SELECT
+          id,
+          user_id AS "userId",
+          workspace_id AS "workspaceId",
+          status,
+          expires_at AS "expiresAt"
         FROM envelopes
         WHERE id = $1
       `,
@@ -52,14 +58,39 @@ export async function POST(request: Request, context: InPersonStartContext) {
       );
     }
 
-    if (envelope.userId !== session.user.id) {
-      const admin = await isAdminUser(session.user.id, database);
-      if (!admin) {
+    if (envelope.workspaceId) {
+      const permissions = await getUserWorkspacePermissions(
+        session.user.id,
+        envelope.workspaceId,
+        database,
+      );
+      const isOwner = envelope.userId === session.user.id;
+      const canSeeEnvelope = isOwner || permissions.has("envelopes.view_all");
+      const canInPerson =
+        permissions.has("envelopes.remind") ||
+        permissions.has("envelopes.create");
+
+      if (!canSeeEnvelope) {
         return NextResponse.json(
           { error: "Envelope não encontrado." },
           { headers: NO_STORE, status: 404 },
         );
       }
+
+      if (!canInPerson) {
+        return NextResponse.json(
+          {
+            error:
+              "Você não tem permissão para iniciar assinatura presencial neste workspace.",
+          },
+          { headers: NO_STORE, status: 403 },
+        );
+      }
+    } else if (envelope.userId !== session.user.id) {
+      return NextResponse.json(
+        { error: "Envelope não encontrado." },
+        { headers: NO_STORE, status: 404 },
+      );
     }
 
     if (envelope.status !== "sent") {

@@ -12,6 +12,8 @@ import {
   FileTextIcon,
   HistoryIcon,
   Loader2Icon,
+  PencilIcon,
+  PenToolIcon,
   UsersIcon,
   WebhookIcon,
   XCircleIcon,
@@ -30,6 +32,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/cn";
 import type { EnvelopeDetailData } from "@/lib/envelopes";
@@ -50,6 +58,8 @@ type PdfVariant = "original" | "signed";
 
 type EnvelopeDocumentSplitViewProps = {
   canDownload?: boolean;
+  canEdit?: boolean;
+  canInPerson?: boolean;
   canRemind?: boolean;
   canVoid?: boolean;
   envelopeId: string;
@@ -86,6 +96,8 @@ const STATUS_BADGE: Record<
 
 export function EnvelopeDocumentSplitView({
   canDownload = true,
+  canEdit = true,
+  canInPerson = true,
   canRemind = true,
   canVoid = true,
   envelopeId,
@@ -95,7 +107,11 @@ export function EnvelopeDocumentSplitView({
 }: EnvelopeDocumentSplitViewProps) {
   const router = useRouter();
   const isCompleted = record.status === "completed";
+  const isDraft = record.status === "draft";
   const isOpen = record.status === "sent";
+  const pendingSigners = record.signers.filter(
+    (s) => s.status === "pending" || s.status === "waiting",
+  );
 
   const [pdfVariant, setPdfVariant] = useState<PdfVariant>(
     isCompleted ? "signed" : "original",
@@ -103,6 +119,9 @@ export function EnvelopeDocumentSplitView({
   const [sideTab, setSideTab] = useState<SideTab>("signers");
   const [copyingSignerId, setCopyingSignerId] = useState<string | null>(null);
   const [copiedSignerId, setCopiedSignerId] = useState<string | null>(null);
+  const [startingInPersonId, setStartingInPersonId] = useState<string | null>(
+    null,
+  );
   const [isReminding, setIsReminding] = useState(false);
   const [isVoidOpen, setIsVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
@@ -162,6 +181,44 @@ export function EnvelopeDocumentSplitView({
       });
     } finally {
       setCopyingSignerId(null);
+    }
+  }
+
+  async function handleStartInPerson(signerId: string) {
+    if (startingInPersonId) {
+      return;
+    }
+    setStartingInPersonId(signerId);
+    setFeedback(null);
+
+    try {
+      const response = await fetch(
+        `/api/envelopes/${encodedId}/signers/${encodeURIComponent(signerId)}/in-person`,
+        { method: "POST" },
+      );
+      const payload = (await response.json().catch(() => null)) as {
+        error?: string;
+        redirectUrl?: string;
+      } | null;
+
+      if (!response.ok || !payload?.redirectUrl) {
+        setFeedback({
+          message:
+            payload?.error ??
+            "Não foi possível iniciar a assinatura presencial.",
+          tone: "error",
+        });
+        return;
+      }
+
+      window.location.assign(payload.redirectUrl);
+    } catch {
+      setFeedback({
+        message: "Não foi possível iniciar a assinatura presencial.",
+        tone: "error",
+      });
+    } finally {
+      setStartingInPersonId(null);
     }
   }
 
@@ -280,6 +337,58 @@ export function EnvelopeDocumentSplitView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {isDraft && canEdit ? (
+            <Link
+              className="btn-primary inline-flex h-9 items-center gap-1.5 px-3.5 text-xs"
+              href={`/envelopes/${encodedId}/prepare`}
+            >
+              <PencilIcon className="size-3.5" />
+              Editar
+            </Link>
+          ) : null}
+          {isOpen && canInPerson && pendingSigners.length === 1 ? (
+            <button
+              className="btn-primary inline-flex h-9 items-center gap-1.5 px-3.5 text-xs disabled:opacity-50"
+              disabled={startingInPersonId !== null}
+              onClick={() => void handleStartInPerson(pendingSigners[0]!.id)}
+              type="button"
+            >
+              {startingInPersonId === pendingSigners[0]!.id ? (
+                <Loader2Icon className="size-3.5 animate-spin" />
+              ) : (
+                <PenToolIcon className="size-3.5" />
+              )}
+              Assinatura Presencial
+            </button>
+          ) : isOpen && canInPerson && pendingSigners.length > 1 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  className="btn-primary inline-flex h-9 items-center gap-1.5 px-3.5 text-xs disabled:opacity-50"
+                  disabled={startingInPersonId !== null}
+                  type="button"
+                >
+                  {startingInPersonId !== null ? (
+                    <Loader2Icon className="size-3.5 animate-spin" />
+                  ) : (
+                    <PenToolIcon className="size-3.5" />
+                  )}
+                  Assinatura Presencial
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60">
+                {pendingSigners.map((signer) => (
+                  <DropdownMenuItem
+                    key={signer.id}
+                    onSelect={() => void handleStartInPerson(signer.id)}
+                  >
+                    <PenToolIcon className="size-3.5" />
+                    <span className="truncate">{signer.name}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
           {canDownload && isCompleted ? (
             <a
               className="btn-primary inline-flex h-9 items-center gap-1.5 px-3.5 text-xs"
@@ -503,39 +612,62 @@ export function EnvelopeDocumentSplitView({
                           </p>
                         ) : null}
 
-                        {isPending && canRemind ? (
+                        {isPending && (canRemind || canInPerson) ? (
                           <div className="flex flex-wrap gap-1.5 pt-1">
-                            <button
-                              className="inline-flex h-7 items-center gap-1 rounded-lg border border-(--border) bg-white px-2.5 text-[0.72rem] font-semibold text-(--fg) transition hover:bg-(--surface) disabled:opacity-50"
-                              disabled={copyingSignerId === signer.id}
-                              onClick={() => void handleCopySignerLink(signer.id)}
-                              type="button"
-                            >
-                              {copiedSignerId === signer.id ? (
-                                <>
-                                  <CheckIcon className="size-3 text-emerald-600" />
-                                  Copiado
-                                </>
-                              ) : (
-                                <>
-                                  <CopyIcon className="size-3" />
-                                  Copiar link
-                                </>
-                              )}
-                            </button>
-                            <button
-                              className="inline-flex h-7 items-center gap-1 rounded-lg border border-(--border) bg-white px-2.5 text-[0.72rem] font-semibold text-(--secondary) transition hover:bg-(--surface) disabled:opacity-50"
-                              disabled={isReminding}
-                              onClick={() => void handleRemind()}
-                              type="button"
-                            >
-                              {isReminding ? (
-                                <Loader2Icon className="size-3 animate-spin" />
-                              ) : (
-                                <BellIcon className="size-3" />
-                              )}
-                              Reenviar lembrete
-                            </button>
+                            {canRemind ? (
+                              <>
+                                <button
+                                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-(--border) bg-white px-2.5 text-[0.72rem] font-semibold text-(--fg) transition hover:bg-(--surface) disabled:opacity-50"
+                                  disabled={copyingSignerId === signer.id}
+                                  onClick={() =>
+                                    void handleCopySignerLink(signer.id)
+                                  }
+                                  type="button"
+                                >
+                                  {copiedSignerId === signer.id ? (
+                                    <>
+                                      <CheckIcon className="size-3 text-emerald-600" />
+                                      Copiado
+                                    </>
+                                  ) : (
+                                    <>
+                                      <CopyIcon className="size-3" />
+                                      Copiar link
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-(--border) bg-white px-2.5 text-[0.72rem] font-semibold text-(--secondary) transition hover:bg-(--surface) disabled:opacity-50"
+                                  disabled={isReminding}
+                                  onClick={() => void handleRemind()}
+                                  type="button"
+                                >
+                                  {isReminding ? (
+                                    <Loader2Icon className="size-3 animate-spin" />
+                                  ) : (
+                                    <BellIcon className="size-3" />
+                                  )}
+                                  Reenviar lembrete
+                                </button>
+                              </>
+                            ) : null}
+                            {canInPerson ? (
+                              <button
+                                className="inline-flex h-7 items-center gap-1 rounded-lg border border-(--accent)/30 bg-(--accent-softer) px-2.5 text-[0.72rem] font-semibold text-(--accent-ink) transition hover:bg-(--accent-soft) disabled:opacity-50"
+                                disabled={startingInPersonId !== null}
+                                onClick={() =>
+                                  void handleStartInPerson(signer.id)
+                                }
+                                type="button"
+                              >
+                                {startingInPersonId === signer.id ? (
+                                  <Loader2Icon className="size-3 animate-spin" />
+                                ) : (
+                                  <PenToolIcon className="size-3" />
+                                )}
+                                Assinatura Presencial
+                              </button>
+                            ) : null}
                           </div>
                         ) : null}
                       </div>

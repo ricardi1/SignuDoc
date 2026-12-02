@@ -28,6 +28,7 @@ import {
 } from "@/lib/folders-tags";
 import { listTeamsForUser } from "@/lib/teams";
 import { resolveActiveWorkspaceFromCookies } from "@/lib/workspace-context";
+import { getUserWorkspacePermissions } from "@/lib/workspace-rbac";
 
 /** Envelopes on one page of the dashboard. */
 const DASHBOARD_PAGE_SIZE = 48;
@@ -98,6 +99,8 @@ export default async function DashboardPage({
   };
   let initialState: "default" | "empty" | "error" = "error";
   let views: DashboardView[] = ["mine"];
+  let canEdit = true;
+  let canInPerson = true;
   let view: DashboardView = "mine";
   let folders: FolderRecord[] = [];
   let tags: TagRecord[] = [];
@@ -154,6 +157,18 @@ export default async function DashboardPage({
       ]);
       result = loadedResult;
       counts = loadedCounts;
+
+      if (activeWorkspaceId) {
+        const permissions = await getUserWorkspacePermissions(
+          session.user.id,
+          activeWorkspaceId,
+          database,
+        );
+        canEdit = permissions.has("envelopes.create");
+        canInPerson =
+          permissions.has("envelopes.remind") ||
+          permissions.has("envelopes.create");
+      }
     }
 
     initialState =
@@ -167,6 +182,8 @@ export default async function DashboardPage({
   return (
     <Suspense fallback={null}>
       <DashboardShell
+        canEdit={canEdit}
+        canInPerson={canInPerson}
         envelopes={result?.envelopes}
         initialCounts={counts}
         initialFolders={folders}

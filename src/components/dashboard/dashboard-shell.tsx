@@ -13,6 +13,8 @@ import {
   FolderIcon,
   Loader2Icon,
   MoreHorizontalIcon,
+  PencilIcon,
+  PenToolIcon,
   PlusIcon,
   SearchIcon,
   TagIcon,
@@ -68,6 +70,8 @@ import { getInitials } from "@/lib/initials";
 import { formatSignerRoleLabel } from "@/lib/signing-format";
 
 type DashboardShellProps = {
+  canEdit?: boolean;
+  canInPerson?: boolean;
   envelopes?: readonly DashboardEnvelopeListItem[];
   initialCounts?: DashboardStatusCounts;
   initialFolders?: readonly FolderRecord[];
@@ -110,6 +114,8 @@ function statusBadgeStyle(envelope: DashboardEnvelopeListItem): string {
 }
 
 export function DashboardShell({
+  canEdit = true,
+  canInPerson = true,
   envelopes: initialEnvelopes = [],
   initialCounts = {
     all: 0,
@@ -324,6 +330,35 @@ export function DashboardShell({
       }
       return next;
     });
+  }
+
+  async function handleStartInPerson(envelopeId: string, signerId: string) {
+    try {
+      const response = await fetch(
+        `/api/envelopes/${encodeURIComponent(envelopeId)}/signers/${encodeURIComponent(signerId)}/in-person`,
+        { method: "POST" },
+      );
+      const payload = (await response.json().catch(() => null)) as {
+        error?: string;
+        redirectUrl?: string;
+      } | null;
+
+      if (!response.ok || !payload?.redirectUrl) {
+        showToast(
+          "error",
+          payload?.error ??
+            "Não foi possível iniciar a assinatura presencial.",
+        );
+        return;
+      }
+
+      window.location.assign(payload.redirectUrl);
+    } catch {
+      showToast(
+        "error",
+        "Não foi possível iniciar a assinatura presencial.",
+      );
+    }
   }
 
   async function handleCopySignerLink(envelopeId: string, signerId: string) {
@@ -1112,7 +1147,33 @@ export function DashboardShell({
                                     <MoreHorizontalIcon className="size-4" />
                                   </button>
                                 </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-52">
+                                <DropdownMenuContent align="end" className="w-56">
+                                  {envelope.status === "draft" && canEdit ? (
+                                    <DropdownMenuItem asChild>
+                                      <Link
+                                        className="flex items-center gap-2"
+                                        href={`/envelopes/${encodeURIComponent(envelope.id)}/prepare`}
+                                      >
+                                        <PencilIcon className="size-4" />
+                                        Editar
+                                      </Link>
+                                    </DropdownMenuItem>
+                                  ) : null}
+                                  {isOpen &&
+                                  canInPerson &&
+                                  pendingSigners.length > 0 ? (
+                                    <DropdownMenuItem
+                                      onSelect={() =>
+                                        void handleStartInPerson(
+                                          envelope.id,
+                                          pendingSigners[0]!.id,
+                                        )
+                                      }
+                                    >
+                                      <PenToolIcon className="size-4" />
+                                      Assinatura Presencial
+                                    </DropdownMenuItem>
+                                  ) : null}
                                   <DropdownMenuItem
                                     onSelect={() =>
                                       setDrawerEnvelopeId(envelope.id)
@@ -1304,6 +1365,8 @@ export function DashboardShell({
 
       {/* Drawer lateral de detalhes */}
       <EnvelopeDetailDrawer
+        canEdit={canEdit}
+        canInPerson={canInPerson}
         envelopeId={drawerEnvelopeId}
         onClose={() => setDrawerEnvelopeId(null)}
         onEnvelopeMutated={() => {

@@ -39,6 +39,8 @@ export default async function EnvelopeDetailPage({
   let externalId: string | null = null;
   let webhookDeliveries: EnvelopeWebhookLogItem[] = [];
   let canDownload = true;
+  let canEdit = true;
+  let canInPerson = true;
   let canRemind = true;
   let canVoid = true;
 
@@ -81,6 +83,10 @@ export default async function EnvelopeDetailPage({
         );
         if (permissions) {
           canDownload = permissions.has("envelopes.download");
+          canEdit = permissions.has("envelopes.create");
+          canInPerson =
+            permissions.has("envelopes.remind") ||
+            permissions.has("envelopes.create");
           canRemind = permissions.has("envelopes.remind");
           canVoid = permissions.has("envelopes.void");
         }
@@ -158,6 +164,8 @@ export default async function EnvelopeDetailPage({
     <div className="space-y-6">
       <EnvelopeDocumentSplitView
         canDownload={canDownload}
+        canEdit={canEdit}
+        canInPerson={canInPerson}
         canRemind={canRemind}
         canVoid={canVoid}
         envelopeId={id}
