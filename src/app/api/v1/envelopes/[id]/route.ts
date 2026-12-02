@@ -12,8 +12,11 @@ export async function GET(request: Request, context: Context) {
     request,
     "read",
     "api_envelope_read_failure",
-    async ({ actor }) => {
-      const envelope = await getApiEnvelope(actor.userId, id);
+    async ({ actor, apiKey }) => {
+      const envelope = await getApiEnvelope(actor.userId, id, undefined, {
+        allowAnyOwner: !apiKey.workspaceId,
+        workspaceId: apiKey.workspaceId,
+      });
 
       return envelope
         ? apiJson(envelope)

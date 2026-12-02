@@ -29,43 +29,30 @@ import {
   handleWorkspaceV1CreateEnvelope,
   handleWorkspaceV1ListEnvelopes,
 } from "@/lib/api/workspace-v1";
-import {
-  authenticateWorkspaceApiKey,
-  readBearerApiKey,
-  WORKSPACE_API_KEY_PREFIX,
-} from "@/lib/workspace-api-keys";
+import { DEFAULT_WORKSPACE_ID } from "@/lib/workspaces";
 
 // GET lists the key's envelopes, newest first. POST creates one from a PDF
 // with its signers and fields, and sends it too if asked. See docs/api.md.
 
 export async function GET(request: Request) {
-  const bearer = readBearerApiKey(request.headers);
-  const url = new URL(request.url);
-
-  if (
-    bearer?.startsWith(WORKSPACE_API_KEY_PREFIX) ||
-    url.searchParams.has("external_id")
-  ) {
-    const auth = await authenticateWorkspaceApiKey(request);
-
-    if (!auth) {
-      return apiError(
-        401,
-        "unauthorized",
-        'Envie uma chave de API válida como "Authorization: Bearer sk_live_…".',
-        { "www-authenticate": 'Bearer realm="signudoc"' },
-      );
-    }
-
-    return handleWorkspaceV1ListEnvelopes(request, auth);
-  }
-
   return handleApi(
     request,
     "read",
     "api_envelope_list_failure",
-    async ({ actor }) => {
+    async ({ actor, apiKey }) => {
       const url = new URL(request.url);
+
+      if (apiKey.workspaceId || url.searchParams.has("external_id")) {
+        return handleWorkspaceV1ListEnvelopes(request, {
+          apiKeyId: apiKey.id,
+          createdBy: actor.userId,
+          keyPrefix: "",
+          name: apiKey.name,
+          userId: actor.userId,
+          workspaceId: apiKey.workspaceId ?? DEFAULT_WORKSPACE_ID,
+        });
+      }
+
       const query = apiListQuerySchema.safeParse({
         cursor: url.searchParams.get("cursor") ?? undefined,
         limit: url.searchParams.get("limit") ?? undefined,
@@ -98,45 +85,6 @@ export async function GET(request: Request) {
 type SourcePdf = { body: Uint8Array; contentType: string; filename: string };
 
 export async function POST(request: Request) {
-  const contentType = request.headers.get("content-type") ?? "";
-  const bearer = readBearerApiKey(request.headers);
-
-  if (
-    contentType.toLowerCase().includes("application/json") &&
-    bearer?.startsWith(WORKSPACE_API_KEY_PREFIX)
-  ) {
-    const auth = await authenticateWorkspaceApiKey(request);
-
-    if (!auth) {
-      return apiError(
-        401,
-        "unauthorized",
-        'Envie uma chave de API válida como "Authorization: Bearer sk_live_…".',
-        { "www-authenticate": 'Bearer realm="signudoc"' },
-      );
-    }
-
-    const raw = await readBodyWithin(
-      request,
-      Math.ceil(MAX_UPLOAD_SIZE_BYTES * 1.4) + 256 * 1024,
-    );
-
-    if (!raw) {
-      return bodyTooLarge();
-    }
-
-    const parsedBody = parseJson(new TextDecoder().decode(raw));
-    if (parsedBody === undefined) {
-      return apiError(
-        400,
-        "invalid_request",
-        "O corpo da requisição não é um JSON válido.",
-      );
-    }
-
-    return handleWorkspaceV1CreateEnvelope(auth, parsedBody);
-  }
-
   return handleApi(
     request,
     "write",
@@ -146,17 +94,57 @@ export async function POST(request: Request) {
       const isMultipart = contentType
         .toLowerCase()
         .startsWith("multipart/form-data");
-      // A PDF comes as multipart, allowed a little over the PDF limit for
-      // the form's own parts. Anything else is JSON and held to the JSON
-      // limit. Reading stops at the limit, so an oversized request is
-      // never held whole.
-      const raw = await readBodyWithin(
-        request,
-        isMultipart ? MAX_UPLOAD_SIZE_BYTES + 256 * 1024 : MAX_JSON_BODY_BYTES,
-      );
+      const isJson = contentType.toLowerCase().includes("application/json");
+      // A PDF comes as multipart (or JSON with pdf_base64 for workspace keys),
+      // allowed a little over the PDF limit. Reading stops at the limit, so an
+      // oversized request is never held whole.
+      const maxBytes = isMultipart
+        ? MAX_UPLOAD_SIZE_BYTES + 256 * 1024
+        : isJson
+          ? Math.ceil(MAX_UPLOAD_SIZE_BYTES * 1.4) + 256 * 1024
+          : MAX_JSON_BODY_BYTES;
+      const raw = await readBodyWithin(request, maxBytes);
 
       if (!raw) {
         return bodyTooLarge();
+      }
+
+      if (isJson) {
+        const parsedBody = parseJson(new TextDecoder().decode(raw));
+        const hasBase64Pdf =
+          typeof parsedBody === "object" &&
+          parsedBody !== null &&
+          "pdf_base64" in parsedBody;
+        const hasUploadId =
+          typeof parsedBody === "object" &&
+          parsedBody !== null &&
+          typeof (parsedBody as { uploadId?: unknown }).uploadId === "string";
+
+        if (hasBase64Pdf || (context.apiKey.workspaceId && !hasUploadId)) {
+          if (parsedBody === undefined) {
+            return apiError(
+              400,
+              "invalid_request",
+              "O corpo da requisição não é um JSON válido.",
+            );
+          }
+
+          return handleWorkspaceV1CreateEnvelope(
+            {
+              apiKeyId: context.apiKey.id,
+              createdBy: context.actor.userId,
+              keyPrefix: "",
+              name: context.apiKey.name,
+              userId: context.actor.userId,
+              workspaceId: context.apiKey.workspaceId ?? DEFAULT_WORKSPACE_ID,
+            },
+            parsedBody,
+          );
+        }
+
+        if (raw.length > MAX_JSON_BODY_BYTES) {
+          return bodyTooLarge();
+        }
       }
 
       let data: unknown;
