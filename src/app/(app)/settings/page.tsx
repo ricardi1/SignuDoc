@@ -1,11 +1,7 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import {
-  isAccountSettingsAlias,
-  isGlobalSettingsAlias,
-  SettingsTabs,
-} from "@/components/settings/settings-tabs";
+import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { isAdminUser } from "@/lib/auth/admin";
 import { getAuthSession } from "@/lib/auth/server";
 import { toOrganizationSettingsView } from "@/lib/organization-settings";
@@ -14,6 +10,10 @@ import {
   readStoredSettings,
   resolveSettings,
 } from "@/lib/settings";
+import {
+  isAccountSettingsAlias,
+  isGlobalSettingsAlias,
+} from "@/lib/settings-navigation";
 import { getUpdateStatus } from "@/lib/software-update";
 import { resolveActiveWorkspaceFromCookies } from "@/lib/workspace-context";
 import { getWorkspaceSettingsView } from "@/lib/workspace-settings";
