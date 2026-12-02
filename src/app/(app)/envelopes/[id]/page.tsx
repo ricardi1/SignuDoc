@@ -16,6 +16,10 @@ import {
 import { getScheduledEnvelopeDeletion } from "@/lib/envelope-deletion";
 import { getEnvelopeDetailDataForUser } from "@/lib/envelopes";
 import { formatBrazilDateTimeFromUnix } from "@/lib/format-date";
+import {
+  WORKSPACE_PERMISSIONS,
+  type WorkspacePermission,
+} from "@/lib/permissions";
 import { getUserWorkspacePermissions } from "@/lib/workspace-rbac";
 
 type EnvelopeDetailPageProps = {
@@ -43,9 +47,14 @@ export default async function EnvelopeDetailPage({
   let canInPerson = true;
   let canRemind = true;
   let canVoid = true;
+  let isSuperAdmin = false;
+  let effectivePermissions: WorkspacePermission[] = [];
 
   try {
     const session = await getAuthSession();
+    isSuperAdmin = session
+      ? await isAdminUser(session.user.id, getDb())
+      : false;
     // Its sender's, or, once sent, a teammate's or any administrator's.
     const access = session
       ? await resolveEnvelopeViewerAccess(session.user.id, id, getDb())
@@ -62,15 +71,20 @@ export default async function EnvelopeDetailPage({
       );
       externalId = envMeta?.externalId ?? null;
 
-      const permissions = envMeta?.workspaceId
-        ? await getUserWorkspacePermissions(
-            session.user.id,
-            envMeta.workspaceId,
-            getDb(),
-          )
-        : null;
+      const permissions = isSuperAdmin
+        ? new Set<WorkspacePermission>(WORKSPACE_PERMISSIONS)
+        : envMeta?.workspaceId
+          ? await getUserWorkspacePermissions(
+              session.user.id,
+              envMeta.workspaceId,
+              getDb(),
+            )
+          : null;
+
+      effectivePermissions = permissions ? Array.from(permissions) : [];
 
       const canView =
+        isSuperAdmin ||
         access.viewerIsOwner ||
         !permissions ||
         permissions.has("envelopes.view_all");
@@ -82,13 +96,14 @@ export default async function EnvelopeDetailPage({
           getDb(),
         );
         if (permissions) {
-          canDownload = permissions.has("envelopes.download");
-          canEdit = permissions.has("envelopes.create");
+          canDownload = isSuperAdmin || permissions.has("envelopes.download");
+          canEdit = isSuperAdmin || permissions.has("envelopes.create");
           canInPerson =
+            isSuperAdmin ||
             permissions.has("envelopes.remind") ||
             permissions.has("envelopes.create");
-          canRemind = permissions.has("envelopes.remind");
-          canVoid = permissions.has("envelopes.void");
+          canRemind = isSuperAdmin || permissions.has("envelopes.remind");
+          canVoid = isSuperAdmin || permissions.has("envelopes.void");
         }
       }
     }
@@ -168,8 +183,10 @@ export default async function EnvelopeDetailPage({
         canInPerson={canInPerson}
         canRemind={canRemind}
         canVoid={canVoid}
+        effectivePermissions={effectivePermissions}
         envelopeId={id}
         externalId={externalId}
+        isSuperAdmin={isSuperAdmin}
         record={detailRecord}
         webhookDeliveries={webhookDeliveries}
       />

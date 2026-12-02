@@ -1029,7 +1029,7 @@ export function EnvelopeDetailShell({
                           (signer.status === "waiting" ||
                             signer.status === "pending") ? (
                             <button
-                              className="btn-quiet inline-flex items-center gap-1.5 text-xs"
+                              className="btn-quiet inline-flex items-center gap-2 whitespace-nowrap text-sm font-medium"
                               onClick={async () => {
                                 setActionError(null);
                                 try {
@@ -1061,7 +1061,7 @@ export function EnvelopeDetailShell({
                               }}
                               type="button"
                             >
-                              Assinar Presencialmente
+                              Assinar presencialmente
                             </button>
                           ) : null}
                           {isOwnEnvelope &&

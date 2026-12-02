@@ -27,6 +27,10 @@ import {
   type TagRecord,
 } from "@/lib/folders-tags";
 import { listTeamsForUser } from "@/lib/teams";
+import {
+  WORKSPACE_PERMISSIONS,
+  type WorkspacePermission,
+} from "@/lib/permissions";
 import { resolveActiveWorkspaceFromCookies } from "@/lib/workspace-context";
 import { getUserWorkspacePermissions } from "@/lib/workspace-rbac";
 
@@ -101,6 +105,8 @@ export default async function DashboardPage({
   let views: DashboardView[] = ["mine"];
   let canEdit = true;
   let canInPerson = true;
+  let isSuperAdmin = false;
+  let effectivePermissions: WorkspacePermission[] = [];
   let view: DashboardView = "mine";
   let folders: FolderRecord[] = [];
   let tags: TagRecord[] = [];
@@ -121,12 +127,13 @@ export default async function DashboardPage({
         listTags(database, activeWorkspaceId),
       ]);
 
+      isSuperAdmin = isAdmin;
       folders = loadedFolders;
       tags = loadedTags;
       views = [
         "mine",
         ...(teams.length > 0 ? (["team"] as const) : []),
-        ...(isAdmin ? (["all"] as const) : []),
+        ...(isSuperAdmin ? (["all"] as const) : []),
       ];
       view = views.includes(requestedView) ? requestedView : "mine";
     }
@@ -158,12 +165,17 @@ export default async function DashboardPage({
       result = loadedResult;
       counts = loadedCounts;
 
-      if (activeWorkspaceId) {
+      if (isSuperAdmin) {
+        effectivePermissions = [...WORKSPACE_PERMISSIONS];
+        canEdit = true;
+        canInPerson = true;
+      } else if (activeWorkspaceId) {
         const permissions = await getUserWorkspacePermissions(
           session.user.id,
           activeWorkspaceId,
           database,
         );
+        effectivePermissions = Array.from(permissions);
         canEdit = permissions.has("envelopes.create");
         canInPerson =
           permissions.has("envelopes.remind") ||
@@ -184,6 +196,7 @@ export default async function DashboardPage({
       <DashboardShell
         canEdit={canEdit}
         canInPerson={canInPerson}
+        effectivePermissions={effectivePermissions}
         envelopes={result?.envelopes}
         initialCounts={counts}
         initialFolders={folders}
@@ -191,6 +204,7 @@ export default async function DashboardPage({
         initialState={initialState}
         initialStatus={statusChip}
         initialTags={tags}
+        isSuperAdmin={isSuperAdmin}
         pagination={{
           newerHref:
             page > 1

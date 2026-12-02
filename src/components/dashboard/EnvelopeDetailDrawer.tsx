@@ -22,14 +22,17 @@ import {
   XIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import {
   formatDateTimePtBr,
   formatEnvelopeStatusPtBr,
   formatRelativeTimePtBr,
   type DashboardSignerSummary,
 } from "@/lib/dashboard-envelopes";
+import type { WorkspacePermission } from "@/lib/permissions";
 import { formatSignerRoleLabel } from "@/lib/signing-format";
 
 type AuditEventItem = {
@@ -74,7 +77,9 @@ type EnvelopeSummaryPayload = {
 type EnvelopeDetailDrawerProps = {
   canEdit?: boolean;
   canInPerson?: boolean;
+  effectivePermissions?: WorkspacePermission[];
   envelopeId: string | null;
+  isSuperAdmin?: boolean;
   onClose: () => void;
   onEnvelopeMutated?: () => void;
 };
@@ -174,10 +179,25 @@ function statusBadgeClass(status: string, expired?: boolean): string {
 export function EnvelopeDetailDrawer({
   canEdit = true,
   canInPerson = true,
+  effectivePermissions,
   envelopeId,
+  isSuperAdmin = false,
   onClose,
   onEnvelopeMutated,
 }: EnvelopeDetailDrawerProps) {
+  const router = useRouter();
+  const resolvedCanEdit =
+    isSuperAdmin ||
+    (effectivePermissions
+      ? effectivePermissions.includes("envelopes.create")
+      : canEdit);
+  const resolvedCanInPerson =
+    isSuperAdmin ||
+    (effectivePermissions
+      ? effectivePermissions.includes("envelopes.remind") ||
+        effectivePermissions.includes("envelopes.create")
+      : canInPerson);
+
   const [data, setData] = useState<EnvelopeSummaryPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -190,6 +210,7 @@ export function EnvelopeDetailDrawer({
   const [startingInPersonId, setStartingInPersonId] = useState<string | null>(
     null,
   );
+  const [isPreparingEdit, setIsPreparingEdit] = useState(false);
   const [isSendingReminder, setIsSendingReminder] = useState(false);
   const [confirmVoidOpen, setConfirmVoidOpen] = useState(false);
   const [isVoiding, setIsVoiding] = useState(false);
@@ -251,6 +272,45 @@ export function EnvelopeDetailDrawer({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [envelopeId, onClose]);
+
+  async function handleEditSentAsDraft() {
+    if (!envelopeId || isPreparingEdit) {
+      return;
+    }
+    setIsPreparingEdit(true);
+    setFeedback(null);
+
+    try {
+      const response = await fetch(
+        `/api/envelopes/${encodeURIComponent(envelopeId)}/copy`,
+        { method: "POST" },
+      );
+      const payload = (await response.json().catch(() => null)) as {
+        error?: string;
+        id?: string;
+      } | null;
+
+      if (!response.ok || !payload?.id) {
+        setFeedback({
+          message:
+            payload?.error ??
+            "Não foi possível abrir uma cópia editável deste envelope.",
+          tone: "error",
+        });
+        return;
+      }
+
+      onClose();
+      router.push(`/envelopes/${encodeURIComponent(payload.id)}/prepare`);
+    } catch {
+      setFeedback({
+        message: "Erro ao preparar edição do envelope.",
+        tone: "error",
+      });
+    } finally {
+      setIsPreparingEdit(false);
+    }
+  }
 
   async function handleStartInPerson(signerId: string) {
     if (!envelopeId || startingInPersonId) {
@@ -436,6 +496,11 @@ export function EnvelopeDetailDrawer({
     envelope?.status === "sent" &&
     !envelope.expired &&
     signers.some((s) => s.signedAt === null);
+  const hasCompletedSignature = signers.some((s) => s.signedAt !== null);
+  const isSentEditable =
+    envelope?.status === "sent" &&
+    !envelope.expired &&
+    !hasCompletedSignature;
 
   return (
     <div
@@ -574,7 +639,7 @@ export function EnvelopeDetailDrawer({
                             ) : isPending ? (
                               <>
                                 <button
-                                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-(--border) bg-white px-2.5 text-xs font-semibold text-(--fg) transition hover:bg-(--surface) disabled:opacity-50"
+                                  className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-(--border) bg-white px-2.5 text-xs font-medium text-(--fg) transition hover:bg-(--surface) disabled:opacity-50"
                                   disabled={isCopying}
                                   onClick={() =>
                                     void handleCopySignerLink(signer.id)
@@ -583,41 +648,41 @@ export function EnvelopeDetailDrawer({
                                 >
                                   {isCopied ? (
                                     <>
-                                      <CheckIcon className="size-3.5 text-emerald-600" />
+                                      <CheckIcon className="h-3.5 w-3.5 text-emerald-600" />
                                       Copiado!
                                     </>
                                   ) : (
                                     <>
-                                      <CopyIcon className="size-3.5" />
+                                      <CopyIcon className="h-3.5 w-3.5" />
                                       Copiar link
                                     </>
                                   )}
                                 </button>
                                 <button
-                                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-(--border) bg-white px-2.5 text-xs font-semibold text-(--secondary) transition hover:text-(--fg) disabled:opacity-50"
+                                  className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-(--border) bg-white px-2.5 text-xs font-medium text-(--fg) transition hover:bg-(--surface) disabled:opacity-50"
                                   disabled={isSendingReminder}
                                   onClick={() => void handleSendReminder()}
                                   title="Reenviar lembrete"
                                   type="button"
                                 >
-                                  <BellIcon className="size-3.5" />
+                                  <BellIcon className="h-3.5 w-3.5" />
                                 </button>
-                                {canInPerson ? (
+                                {resolvedCanInPerson ? (
                                   <button
-                                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-(--accent)/30 bg-(--accent-softer) px-2.5 text-xs font-semibold text-(--accent-ink) transition hover:bg-(--accent-soft) disabled:opacity-50"
+                                    className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-(--border) bg-white px-2.5 text-xs font-medium text-(--fg) transition hover:bg-(--surface) disabled:opacity-50"
                                     disabled={startingInPersonId !== null}
                                     onClick={() =>
                                       void handleStartInPerson(signer.id)
                                     }
-                                    title="Assinatura Presencial"
+                                    title="Assinar presencialmente"
                                     type="button"
                                   >
                                     {startingInPersonId === signer.id ? (
-                                      <Loader2Icon className="size-3.5 animate-spin" />
+                                      <Loader2Icon className="h-3.5 w-3.5 animate-spin" />
                                     ) : (
-                                      <PenToolIcon className="size-3.5" />
+                                      <PenToolIcon className="h-3.5 w-3.5" />
                                     )}
-                                    Presencial
+                                    Assinar presencialmente
                                   </button>
                                 ) : null}
                               </>
@@ -767,56 +832,95 @@ export function EnvelopeDetailDrawer({
         {/* Rodapé fixo do Drawer */}
         {envelope ? (
           <footer className="flex flex-wrap items-center justify-between gap-2.5 border-t border-(--border) bg-slate-50/90 px-5 py-3.5 sm:px-6">
-            {envelope.status === "draft" && canEdit ? (
-              <Link
-                className="btn-primary inline-flex min-h-10 items-center gap-2 text-sm"
-                href={`/envelopes/${encodeURIComponent(envelope.id)}/prepare`}
+            {envelope.status === "draft" && resolvedCanEdit ? (
+              <Button
+                asChild
+                className="h-9 min-h-0 gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap"
+                size="sm"
+                variant="outline"
               >
-                <PencilIcon className="size-4" />
-                Editar rascunho
-              </Link>
+                <Link
+                  href={`/envelopes/${encodeURIComponent(envelope.id)}/prepare`}
+                >
+                  <PencilIcon className="h-4 w-4" />
+                  Editar
+                </Link>
+              </Button>
             ) : envelope.canDownloadSigned ? (
-              <a
-                className="btn-primary inline-flex min-h-10 flex-1 items-center justify-center gap-2 text-sm sm:flex-none"
-                href={`/api/envelopes/${encodeURIComponent(envelope.id)}/download?type=signed`}
+              <Button
+                asChild
+                className="h-9 min-h-0 flex-1 gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap sm:flex-none"
+                size="sm"
+                variant="default"
               >
-                <DownloadIcon className="size-4" />
-                Baixar PDF assinado
-              </a>
+                <a
+                  href={`/api/envelopes/${encodeURIComponent(envelope.id)}/download?type=signed`}
+                >
+                  <DownloadIcon className="h-4 w-4" />
+                  Baixar PDF assinado
+                </a>
+              </Button>
             ) : hasPendingSigners ? (
               <div className="flex w-full flex-wrap items-center justify-between gap-2">
-                <button
-                  className="btn-primary inline-flex min-h-10 items-center gap-2 text-xs sm:text-sm"
-                  disabled={isSendingReminder}
-                  onClick={() => void handleSendReminder()}
-                  type="button"
-                >
-                  {isSendingReminder ? (
-                    <Loader2Icon className="size-4 animate-spin" />
-                  ) : (
-                    <BellIcon className="size-4" />
-                  )}
-                  Reenviar lembretes pendentes
-                </button>
-                {envelope.canVoid ? (
-                  <button
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 text-xs font-bold text-rose-700 transition hover:bg-rose-50"
-                    onClick={() => setConfirmVoidOpen(true)}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    className="h-9 min-h-0 gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap"
+                    disabled={isSendingReminder}
+                    onClick={() => void handleSendReminder()}
+                    size="sm"
                     type="button"
+                    variant="default"
                   >
-                    <BanIcon className="size-3.5" />
-                    Cancelar envelope
-                  </button>
+                    {isSendingReminder ? (
+                      <Loader2Icon className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <BellIcon className="h-4 w-4" />
+                    )}
+                    Reenviar lembretes
+                  </Button>
+                  {resolvedCanEdit && isSentEditable ? (
+                    <Button
+                      className="h-9 min-h-0 gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap"
+                      disabled={isPreparingEdit}
+                      onClick={() => void handleEditSentAsDraft()}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      {isPreparingEdit ? (
+                        <Loader2Icon className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <PencilIcon className="h-4 w-4" />
+                      )}
+                      Editar
+                    </Button>
+                  ) : null}
+                </div>
+                {envelope.canVoid ? (
+                  <Button
+                    className="h-9 min-h-0 gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap text-rose-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800"
+                    onClick={() => setConfirmVoidOpen(true)}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    <BanIcon className="h-4 w-4" />
+                    Cancelar
+                  </Button>
                 ) : null}
               </div>
             ) : (
-              <Link
-                className="btn-quiet inline-flex min-h-10 items-center gap-2 text-sm"
-                href={`/envelopes/${encodeURIComponent(envelope.id)}`}
+              <Button
+                asChild
+                className="h-9 min-h-0 gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap"
+                size="sm"
+                variant="outline"
               >
-                Abrir página completa
-                <ExternalLinkIcon className="size-4" />
-              </Link>
+                <Link href={`/envelopes/${encodeURIComponent(envelope.id)}`}>
+                  Abrir página completa
+                  <ExternalLinkIcon className="h-4 w-4" />
+                </Link>
+              </Button>
             )}
           </footer>
         ) : null}

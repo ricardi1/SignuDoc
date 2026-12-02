@@ -24,6 +24,7 @@ import { useState } from "react";
 
 import { PdfContinuousViewer } from "@/components/signing/PdfContinuousViewer";
 import { ShellButton } from "@/components/shared/form-shell";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -42,6 +43,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/cn";
 import type { EnvelopeDetailData } from "@/lib/envelopes";
 import { formatBrazilDateTimeFromUnix } from "@/lib/format-date";
+import type { WorkspacePermission } from "@/lib/permissions";
 import { formatSignerRoleLabel } from "@/lib/signing-format";
 
 export type EnvelopeWebhookLogItem = {
@@ -62,8 +64,10 @@ type EnvelopeDocumentSplitViewProps = {
   canInPerson?: boolean;
   canRemind?: boolean;
   canVoid?: boolean;
+  effectivePermissions?: WorkspacePermission[];
   envelopeId: string;
   externalId: string | null;
+  isSuperAdmin?: boolean;
   record: EnvelopeDetailData;
   webhookDeliveries: EnvelopeWebhookLogItem[];
 };
@@ -100,8 +104,10 @@ export function EnvelopeDocumentSplitView({
   canInPerson = true,
   canRemind = true,
   canVoid = true,
+  effectivePermissions,
   envelopeId,
   externalId,
+  isSuperAdmin = false,
   record,
   webhookDeliveries,
 }: EnvelopeDocumentSplitViewProps) {
@@ -112,6 +118,27 @@ export function EnvelopeDocumentSplitView({
   const pendingSigners = record.signers.filter(
     (s) => s.status === "pending" || s.status === "waiting",
   );
+  const hasCompletedSignature = record.signers.some(
+    (s) => s.status === "signed",
+  );
+  const isSentEditable = isOpen && !hasCompletedSignature;
+
+  const hasPerm = (permission: WorkspacePermission, fallback: boolean) =>
+    isSuperAdmin ||
+    (effectivePermissions
+      ? effectivePermissions.includes(permission)
+      : fallback);
+
+  const resolvedCanDownload = hasPerm("envelopes.download", canDownload);
+  const resolvedCanEdit = hasPerm("envelopes.create", canEdit);
+  const resolvedCanRemind = hasPerm("envelopes.remind", canRemind);
+  const resolvedCanVoid = hasPerm("envelopes.void", canVoid);
+  const resolvedCanInPerson =
+    isSuperAdmin ||
+    (effectivePermissions
+      ? effectivePermissions.includes("envelopes.remind") ||
+        effectivePermissions.includes("envelopes.create")
+      : canInPerson);
 
   const [pdfVariant, setPdfVariant] = useState<PdfVariant>(
     isCompleted ? "signed" : "original",
@@ -122,6 +149,7 @@ export function EnvelopeDocumentSplitView({
   const [startingInPersonId, setStartingInPersonId] = useState<string | null>(
     null,
   );
+  const [isPreparingEdit, setIsPreparingEdit] = useState(false);
   const [isReminding, setIsReminding] = useState(false);
   const [isVoidOpen, setIsVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
@@ -181,6 +209,43 @@ export function EnvelopeDocumentSplitView({
       });
     } finally {
       setCopyingSignerId(null);
+    }
+  }
+
+  async function handleEditSentAsDraft() {
+    if (isPreparingEdit) {
+      return;
+    }
+    setIsPreparingEdit(true);
+    setFeedback(null);
+
+    try {
+      const response = await fetch(`/api/envelopes/${encodedId}/copy`, {
+        method: "POST",
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        error?: string;
+        id?: string;
+      } | null;
+
+      if (!response.ok || !payload?.id) {
+        setFeedback({
+          message:
+            payload?.error ??
+            "Não foi possível abrir uma cópia editável deste envelope.",
+          tone: "error",
+        });
+        return;
+      }
+
+      router.push(`/envelopes/${encodeURIComponent(payload.id)}/prepare`);
+    } catch {
+      setFeedback({
+        message: "Erro ao preparar edição do envelope.",
+        tone: "error",
+      });
+    } finally {
+      setIsPreparingEdit(false);
     }
   }
 
@@ -337,44 +402,68 @@ export function EnvelopeDocumentSplitView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {isDraft && canEdit ? (
-            <Link
-              className="btn-primary inline-flex h-9 items-center gap-1.5 px-3.5 text-xs"
-              href={`/envelopes/${encodedId}/prepare`}
+          {resolvedCanEdit && isDraft ? (
+            <Button
+              asChild
+              className="h-9 min-h-0 gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap"
+              size="sm"
+              variant="outline"
             >
-              <PencilIcon className="size-3.5" />
+              <Link href={`/envelopes/${encodedId}/prepare`}>
+                <PencilIcon className="h-4 w-4" />
+                Editar
+              </Link>
+            </Button>
+          ) : resolvedCanEdit && isSentEditable ? (
+            <Button
+              className="h-9 min-h-0 gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap"
+              disabled={isPreparingEdit}
+              onClick={() => void handleEditSentAsDraft()}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {isPreparingEdit ? (
+                <Loader2Icon className="h-4 w-4 animate-spin" />
+              ) : (
+                <PencilIcon className="h-4 w-4" />
+              )}
               Editar
-            </Link>
+            </Button>
           ) : null}
-          {isOpen && canInPerson && pendingSigners.length === 1 ? (
-            <button
-              className="btn-primary inline-flex h-9 items-center gap-1.5 px-3.5 text-xs disabled:opacity-50"
+          {isOpen && resolvedCanInPerson && pendingSigners.length === 1 ? (
+            <Button
+              className="h-9 min-h-0 gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap"
               disabled={startingInPersonId !== null}
               onClick={() => void handleStartInPerson(pendingSigners[0]!.id)}
+              size="sm"
               type="button"
+              variant="outline"
             >
               {startingInPersonId === pendingSigners[0]!.id ? (
-                <Loader2Icon className="size-3.5 animate-spin" />
+                <Loader2Icon className="h-4 w-4 animate-spin" />
               ) : (
-                <PenToolIcon className="size-3.5" />
+                <PenToolIcon className="h-4 w-4" />
               )}
-              Assinatura Presencial
-            </button>
-          ) : isOpen && canInPerson && pendingSigners.length > 1 ? (
+              Assinar presencialmente
+            </Button>
+          ) : isOpen && resolvedCanInPerson && pendingSigners.length > 1 ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button
-                  className="btn-primary inline-flex h-9 items-center gap-1.5 px-3.5 text-xs disabled:opacity-50"
+                <Button
+                  className="h-9 min-h-0 gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap"
                   disabled={startingInPersonId !== null}
+                  size="sm"
                   type="button"
+                  variant="outline"
                 >
                   {startingInPersonId !== null ? (
-                    <Loader2Icon className="size-3.5 animate-spin" />
+                    <Loader2Icon className="h-4 w-4 animate-spin" />
                   ) : (
-                    <PenToolIcon className="size-3.5" />
+                    <PenToolIcon className="h-4 w-4" />
                   )}
-                  Assinatura Presencial
-                </button>
+                  Assinar presencialmente
+                </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
                 {pendingSigners.map((signer) => (
@@ -382,54 +471,66 @@ export function EnvelopeDocumentSplitView({
                     key={signer.id}
                     onSelect={() => void handleStartInPerson(signer.id)}
                   >
-                    <PenToolIcon className="size-3.5" />
+                    <PenToolIcon className="h-4 w-4" />
                     <span className="truncate">{signer.name}</span>
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null}
-          {canDownload && isCompleted ? (
-            <a
-              className="btn-primary inline-flex h-9 items-center gap-1.5 px-3.5 text-xs"
-              href={signedPdfUrl}
+          {resolvedCanDownload && isCompleted ? (
+            <Button
+              asChild
+              className="h-9 min-h-0 gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap"
+              size="sm"
+              variant="default"
             >
-              <DownloadIcon className="size-3.5" />
-              Baixar PDF assinado
-            </a>
+              <a href={signedPdfUrl}>
+                <DownloadIcon className="h-4 w-4" />
+                Baixar PDF assinado
+              </a>
+            </Button>
           ) : null}
-          {canDownload ? (
-            <a
-              className="btn-quiet inline-flex h-9 items-center gap-1.5 px-3 text-xs"
-              href={originalPdfUrl}
-              rel="noreferrer"
-              target="_blank"
+          {resolvedCanDownload ? (
+            <Button
+              asChild
+              className="h-9 min-h-0 gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap"
+              size="sm"
+              variant="outline"
             >
-              <FileTextIcon className="size-3.5" />
-              Baixar original
-            </a>
+              <a href={originalPdfUrl} rel="noreferrer" target="_blank">
+                <FileTextIcon className="h-4 w-4" />
+                Baixar original
+              </a>
+            </Button>
           ) : null}
-          {canDownload &&
+          {resolvedCanDownload &&
           (record.status === "completed" ||
             record.status === "declined" ||
             record.status === "voided") ? (
-            <a
-              className="btn-quiet inline-flex h-9 items-center gap-1.5 px-3 text-xs"
-              href={certificateUrl}
+            <Button
+              asChild
+              className="h-9 min-h-0 gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap"
+              size="sm"
+              variant="outline"
             >
-              <DownloadIcon className="size-3.5" />
-              Certificado
-            </a>
+              <a href={certificateUrl}>
+                <DownloadIcon className="h-4 w-4" />
+                Certificado
+              </a>
+            </Button>
           ) : null}
-          {canVoid && isOpen ? (
-            <button
-              className="btn-quiet btn-quiet-danger inline-flex h-9 items-center gap-1.5 px-3 text-xs"
+          {resolvedCanVoid && isOpen ? (
+            <Button
+              className="h-9 min-h-0 gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap text-rose-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800"
               onClick={() => setIsVoidOpen(true)}
+              size="sm"
               type="button"
+              variant="outline"
             >
-              <BanIcon className="size-3.5" />
+              <BanIcon className="h-4 w-4" />
               Cancelar
-            </button>
+            </Button>
           ) : null}
         </div>
       </header>
@@ -612,12 +713,12 @@ export function EnvelopeDocumentSplitView({
                           </p>
                         ) : null}
 
-                        {isPending && (canRemind || canInPerson) ? (
+                        {isPending && (resolvedCanRemind || resolvedCanInPerson) ? (
                           <div className="flex flex-wrap gap-1.5 pt-1">
-                            {canRemind ? (
+                            {resolvedCanRemind ? (
                               <>
                                 <button
-                                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-(--border) bg-white px-2.5 text-[0.72rem] font-semibold text-(--fg) transition hover:bg-(--surface) disabled:opacity-50"
+                                  className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-(--border) bg-white px-2.5 text-xs font-medium text-(--fg) transition hover:bg-(--surface) disabled:opacity-50"
                                   disabled={copyingSignerId === signer.id}
                                   onClick={() =>
                                     void handleCopySignerLink(signer.id)
@@ -626,34 +727,34 @@ export function EnvelopeDocumentSplitView({
                                 >
                                   {copiedSignerId === signer.id ? (
                                     <>
-                                      <CheckIcon className="size-3 text-emerald-600" />
+                                      <CheckIcon className="h-3.5 w-3.5 text-emerald-600" />
                                       Copiado
                                     </>
                                   ) : (
                                     <>
-                                      <CopyIcon className="size-3" />
+                                      <CopyIcon className="h-3.5 w-3.5" />
                                       Copiar link
                                     </>
                                   )}
                                 </button>
                                 <button
-                                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-(--border) bg-white px-2.5 text-[0.72rem] font-semibold text-(--secondary) transition hover:bg-(--surface) disabled:opacity-50"
+                                  className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-(--border) bg-white px-2.5 text-xs font-medium text-(--fg) transition hover:bg-(--surface) disabled:opacity-50"
                                   disabled={isReminding}
                                   onClick={() => void handleRemind()}
                                   type="button"
                                 >
                                   {isReminding ? (
-                                    <Loader2Icon className="size-3 animate-spin" />
+                                    <Loader2Icon className="h-3.5 w-3.5 animate-spin" />
                                   ) : (
-                                    <BellIcon className="size-3" />
+                                    <BellIcon className="h-3.5 w-3.5" />
                                   )}
                                   Reenviar lembrete
                                 </button>
                               </>
                             ) : null}
-                            {canInPerson ? (
+                            {resolvedCanInPerson ? (
                               <button
-                                className="inline-flex h-7 items-center gap-1 rounded-lg border border-(--accent)/30 bg-(--accent-softer) px-2.5 text-[0.72rem] font-semibold text-(--accent-ink) transition hover:bg-(--accent-soft) disabled:opacity-50"
+                                className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-(--border) bg-white px-2.5 text-xs font-medium text-(--fg) transition hover:bg-(--surface) disabled:opacity-50"
                                 disabled={startingInPersonId !== null}
                                 onClick={() =>
                                   void handleStartInPerson(signer.id)
@@ -661,11 +762,11 @@ export function EnvelopeDocumentSplitView({
                                 type="button"
                               >
                                 {startingInPersonId === signer.id ? (
-                                  <Loader2Icon className="size-3 animate-spin" />
+                                  <Loader2Icon className="h-3.5 w-3.5 animate-spin" />
                                 ) : (
-                                  <PenToolIcon className="size-3" />
+                                  <PenToolIcon className="h-3.5 w-3.5" />
                                 )}
-                                Assinatura Presencial
+                                Assinar presencialmente
                               </button>
                             ) : null}
                           </div>

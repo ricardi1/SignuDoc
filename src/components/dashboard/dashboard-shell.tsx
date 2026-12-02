@@ -67,11 +67,13 @@ import {
 import type { DashboardEnvelopeListItem } from "@/lib/envelopes";
 import type { FolderRecord, TagRecord } from "@/lib/folders-tags";
 import { getInitials } from "@/lib/initials";
+import type { WorkspacePermission } from "@/lib/permissions";
 import { formatSignerRoleLabel } from "@/lib/signing-format";
 
 type DashboardShellProps = {
   canEdit?: boolean;
   canInPerson?: boolean;
+  effectivePermissions?: WorkspacePermission[];
   envelopes?: readonly DashboardEnvelopeListItem[];
   initialCounts?: DashboardStatusCounts;
   initialFolders?: readonly FolderRecord[];
@@ -79,6 +81,7 @@ type DashboardShellProps = {
   initialState?: DashboardShellState;
   initialStatus?: DashboardStatusChip;
   initialTags?: readonly TagRecord[];
+  isSuperAdmin?: boolean;
   pagination?: DashboardPagination;
   view?: DashboardView;
   views?: readonly DashboardView[];
@@ -116,6 +119,7 @@ function statusBadgeStyle(envelope: DashboardEnvelopeListItem): string {
 export function DashboardShell({
   canEdit = true,
   canInPerson = true,
+  effectivePermissions,
   envelopes: initialEnvelopes = [],
   initialCounts = {
     all: 0,
@@ -129,6 +133,7 @@ export function DashboardShell({
   initialState = "default",
   initialStatus = "all",
   initialTags = [],
+  isSuperAdmin = false,
   pagination,
   view,
   views,
@@ -136,6 +141,18 @@ export function DashboardShell({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+
+  const resolvedCanEdit =
+    isSuperAdmin ||
+    (effectivePermissions
+      ? effectivePermissions.includes("envelopes.create")
+      : canEdit);
+  const resolvedCanInPerson =
+    isSuperAdmin ||
+    (effectivePermissions
+      ? effectivePermissions.includes("envelopes.remind") ||
+        effectivePermissions.includes("envelopes.create")
+      : canInPerson);
 
   const [envelopes, setEnvelopes] = useState<DashboardEnvelopeListItem[]>([
     ...initialEnvelopes,
@@ -330,6 +347,32 @@ export function DashboardShell({
       }
       return next;
     });
+  }
+
+  async function handleEditSentAsDraft(envelopeId: string) {
+    try {
+      const response = await fetch(
+        `/api/envelopes/${encodeURIComponent(envelopeId)}/copy`,
+        { method: "POST" },
+      );
+      const payload = (await response.json().catch(() => null)) as {
+        error?: string;
+        id?: string;
+      } | null;
+
+      if (!response.ok || !payload?.id) {
+        showToast(
+          "error",
+          payload?.error ??
+            "Não foi possível abrir uma cópia editável deste envelope.",
+        );
+        return;
+      }
+
+      router.push(`/envelopes/${encodeURIComponent(payload.id)}/prepare`);
+    } catch {
+      showToast("error", "Erro ao preparar edição do envelope.");
+    }
   }
 
   async function handleStartInPerson(envelopeId: string, signerId: string) {
@@ -1148,19 +1191,31 @@ export function DashboardShell({
                                   </button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" className="w-56">
-                                  {envelope.status === "draft" && canEdit ? (
+                                  {resolvedCanEdit &&
+                                  envelope.status === "draft" ? (
                                     <DropdownMenuItem asChild>
                                       <Link
                                         className="flex items-center gap-2"
                                         href={`/envelopes/${encodeURIComponent(envelope.id)}/prepare`}
                                       >
-                                        <PencilIcon className="size-4" />
+                                        <PencilIcon className="h-4 w-4" />
                                         Editar
                                       </Link>
                                     </DropdownMenuItem>
+                                  ) : resolvedCanEdit &&
+                                    isOpen &&
+                                    signers.every((s) => s.signedAt === null) ? (
+                                    <DropdownMenuItem
+                                      onSelect={() =>
+                                        void handleEditSentAsDraft(envelope.id)
+                                      }
+                                    >
+                                      <PencilIcon className="h-4 w-4" />
+                                      Editar
+                                    </DropdownMenuItem>
                                   ) : null}
                                   {isOpen &&
-                                  canInPerson &&
+                                  resolvedCanInPerson &&
                                   pendingSigners.length > 0 ? (
                                     <DropdownMenuItem
                                       onSelect={() =>
@@ -1170,8 +1225,8 @@ export function DashboardShell({
                                         )
                                       }
                                     >
-                                      <PenToolIcon className="size-4" />
-                                      Assinatura Presencial
+                                      <PenToolIcon className="h-4 w-4" />
+                                      Assinar presencialmente
                                     </DropdownMenuItem>
                                   ) : null}
                                   <DropdownMenuItem
@@ -1365,9 +1420,11 @@ export function DashboardShell({
 
       {/* Drawer lateral de detalhes */}
       <EnvelopeDetailDrawer
-        canEdit={canEdit}
-        canInPerson={canInPerson}
+        canEdit={resolvedCanEdit}
+        canInPerson={resolvedCanInPerson}
+        effectivePermissions={effectivePermissions}
         envelopeId={drawerEnvelopeId}
+        isSuperAdmin={isSuperAdmin}
         onClose={() => setDrawerEnvelopeId(null)}
         onEnvelopeMutated={() => {
           void fetchEnvelopes(statusChip, searchInput);
