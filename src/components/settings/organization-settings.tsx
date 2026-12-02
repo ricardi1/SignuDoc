@@ -47,8 +47,67 @@ const GENERIC_ERROR_MESSAGE = "Algo deu errado. Tente novamente.";
 const RESEND_DOMAINS_URL = "https://resend.com/domains";
 const RESEND_MARKETPLACE_URL = "https://vercel.com/marketplace/resend";
 
+export type OrganizationSettingsSection =
+  | "all"
+  | "assinatura"
+  | "conta"
+  | "geral"
+  | "integracoes"
+  | "notificacoes"
+  | "seguranca";
+
+export type DirtyOrganizationSection =
+  | "assinatura"
+  | "geral"
+  | "notificacoes"
+  | "seguranca";
+
 type OrganizationSettingsProps = {
+  activeSection?: OrganizationSettingsSection;
   initialSettings: OrganizationSettingsView;
+  onDirtySectionsChange?: (sections: DirtyOrganizationSection[]) => void;
+};
+
+const SECTION_COPY: Record<
+  Exclude<OrganizationSettingsSection, "conta">,
+  { description: string; eyebrow: string; title: string }
+> = {
+  all: {
+    description:
+      "Estas configurações se aplicam a todos que usam este site. Apenas você, o administrador, pode vê-las e alterá-las.",
+    eyebrow: "Administrador",
+    title: "Organização",
+  },
+  assinatura: {
+    description:
+      "Configure o termo de consentimento exibido antes da assinatura, retenção de documentos concluídos, conformidade 21 CFR Part 11 e dados de signatários.",
+    eyebrow: "Assinatura & Documentos",
+    title: "Regras de assinatura e retenção",
+  },
+  geral: {
+    description:
+      "Defina o nome da organização, identidade visual, logotipo e links legais exibidos no site e nos e-mails.",
+    eyebrow: "Administrador",
+    title: "Organização e identidade",
+  },
+  integracoes: {
+    description:
+      "Gerencie chaves de API da organização, webhooks globais e origens autorizadas para assinatura incorporada.",
+    eyebrow: "Integrações da organização",
+    title: "API global, webhooks e incorporação",
+  },
+  notificacoes: {
+    description:
+      "Configure os endereços de envio e suporte, verificação DNS do domínio e envio de e-mail de teste.",
+    eyebrow: "Notificações",
+    title: "E-mail e remetente",
+  },
+  seguranca: {
+    description:
+      "Controle quem pode criar contas, gerencie pessoas e equipes e defina políticas de autenticação e sessão.",
+    eyebrow: "Segurança & Acesso",
+    title: "Acesso, equipes e segurança",
+  },
 };
 
 type FormErrors = Partial<Record<OrganizationSettingsField, string>>;
@@ -96,10 +155,13 @@ const signupModeOptions: Array<{
 ];
 
 export function OrganizationSettings({
+  activeSection = "all",
   initialSettings,
+  onDirtySectionsChange,
 }: OrganizationSettingsProps) {
   const router = useRouter();
   const [values, setValues] = useState(initialSettings);
+  const [savedValues, setSavedValues] = useState(initialSettings);
   const [errors, setErrors] = useState<FormErrors>({});
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -111,6 +173,41 @@ export function OrganizationSettings({
     initialSettings.consentDisclosure,
   );
   const [isDisclosureNoticeOpen, setIsDisclosureNoticeOpen] = useState(false);
+
+  useEffect(() => {
+    if (!onDirtySectionsChange) {
+      return;
+    }
+
+    const dirty: DirtyOrganizationSection[] = [];
+    if (
+      values.organizationName !== savedValues.organizationName ||
+      values.brandColor !== savedValues.brandColor ||
+      values.termsUrl !== savedValues.termsUrl ||
+      values.privacyUrl !== savedValues.privacyUrl
+    ) {
+      dirty.push("geral");
+    }
+    if (
+      values.consentDisclosure !== savedValues.consentDisclosure ||
+      values.retentionDays !== savedValues.retentionDays
+    ) {
+      dirty.push("assinatura");
+    }
+    if (
+      values.senderAddress !== savedValues.senderAddress ||
+      values.supportAddress !== savedValues.supportAddress
+    ) {
+      dirty.push("notificacoes");
+    }
+    if (
+      values.signupMode !== savedValues.signupMode ||
+      values.allowedEmailDomains !== savedValues.allowedEmailDomains
+    ) {
+      dirty.push("seguranca");
+    }
+    onDirtySectionsChange(dirty);
+  }, [onDirtySectionsChange, savedValues, values]);
 
   function handleChange(field: OrganizationSettingsField) {
     return (event: ChangeEvent<HTMLInputElement>) => {
@@ -216,6 +313,7 @@ export function OrganizationSettings({
       }
 
       setValues(payload.settings);
+      setSavedValues(payload.settings);
       setSavedConsentDisclosure(payload.settings.consentDisclosure);
       setEmailRevision((revision) => revision + 1);
       setFeedback({
@@ -232,6 +330,27 @@ export function OrganizationSettings({
     }
   }
 
+  if (activeSection === "conta") {
+    return null;
+  }
+
+  if (activeSection === "integracoes" && values.hosted) {
+    return null;
+  }
+
+  const showGeral = activeSection === "all" || activeSection === "geral";
+  const showAssinatura =
+    activeSection === "all" || activeSection === "assinatura";
+  const showNotificacoes =
+    activeSection === "all" || activeSection === "notificacoes";
+  const showIntegracoes =
+    activeSection === "all" || activeSection === "integracoes";
+  const showSeguranca =
+    activeSection === "all" || activeSection === "seguranca";
+  const showSettingsForm =
+    showGeral || showAssinatura || showNotificacoes || showSeguranca;
+  const headerCopy = SECTION_COPY[activeSection];
+
   return (
     <section
       className="panel scroll-mt-6 p-6 sm:p-8"
@@ -241,17 +360,16 @@ export function OrganizationSettings({
     >
       <div className="space-y-8">
         <div className="space-y-2">
-          <p className="section-eyebrow">Administrador</p>
+          <p className="section-eyebrow">{headerCopy.eyebrow}</p>
           <h2 className="text-2xl font-extrabold tracking-[-0.03em] text-(--fg)">
-            Organização
+            {headerCopy.title}
           </h2>
           <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-            Estas configurações se aplicam a todos que usam este site. Apenas
-            você, o administrador, pode vê-las e alterá-las.
+            {headerCopy.description}
           </p>
         </div>
 
-        {feedback ? (
+        {feedback && showSettingsForm ? (
           <p
             className={`notice ${
               feedback.tone === "success" ? "notice-success" : "notice-danger"
@@ -262,293 +380,329 @@ export function OrganizationSettings({
           </p>
         ) : null}
 
-        <form className="space-y-8" noValidate onSubmit={handleSubmit}>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FieldShell
-              disabled={isSaving}
-              error={errors.organizationName}
-              helper="Exibido no cabeçalho e em todos os e-mails enviados por este site."
-              label="Nome da organização"
-              name="organization-name"
-              onChange={handleChange("organizationName")}
-              readOnly={false}
-              value={values.organizationName}
-            />
-          </div>
-
-          {/* The hosted service runs under its own name, mark and color. */}
-          {!values.hosted ? (
-            <BrandingPanel
-              brandColor={values.brandColor}
-              brandColorError={errors.brandColor}
-              disabled={isSaving}
-              logoUrl={values.logoUrl}
-              onBrandColorChange={handleBrandColorChange}
-              onLogoChange={(logoUrl) =>
-                setValues((currentValues) => ({ ...currentValues, logoUrl }))
-              }
-            />
-          ) : null}
-
-          <fieldset className="space-y-4 border-t border-(--border) pt-8">
-            <legend className="float-left mb-4 w-full text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
-              Quem pode criar uma conta
-            </legend>
-            <p className="clear-both max-w-2xl text-sm leading-6 text-(--secondary)">
-              {values.part11Mode
-                ? "O modo 21 CFR Part 11 está ativado, portanto isso também inclui signatários. Um envelope 21 CFR Part 11 é enviado apenas para quem tem conta aqui e cuja identidade foi confirmada por um administrador em Pessoas; escolha uma regra que permita o cadastro das pessoas para quem você envia."
-                : "Isso se refere às pessoas que enviam documentos. Quem recebe um documento para assinar não precisa de conta."}
-            </p>
-            <div className="space-y-3">
-              {signupModeOptions.map((option) => (
-                <label
-                  className="flex cursor-pointer items-start gap-3 rounded-2xl bg-(--surface) px-4 py-3.5 ring-2 ring-transparent transition has-[:checked]:bg-(--accent-softer) has-[:checked]:ring-(--accent)"
-                  key={option.value}
-                >
-                  <input
-                    checked={values.signupMode === option.value}
-                    className="mt-1 size-4 accent-(--accent)"
+        {showSettingsForm ? (
+          <form className="space-y-8" noValidate onSubmit={handleSubmit}>
+            {showGeral ? (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FieldShell
                     disabled={isSaving}
-                    name="signup-mode"
-                    onChange={() => handleSignupModeChange(option.value)}
-                    type="radio"
-                    value={option.value}
+                    error={errors.organizationName}
+                    helper="Exibido no cabeçalho e em todos os e-mails enviados por este site."
+                    label="Nome da organização"
+                    name="organization-name"
+                    onChange={handleChange("organizationName")}
+                    readOnly={false}
+                    value={values.organizationName}
                   />
-                  <span className="space-y-1">
-                    <span className="block text-sm font-bold text-(--fg)">
-                      {option.label}
-                    </span>
-                    <span className="block text-sm leading-6 text-(--secondary)">
-                      {option.description}
-                    </span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            {values.signupMode === "domains" || errors.allowedEmailDomains ? (
-              <div className="max-w-xl">
-                <FieldShell
-                  disabled={isSaving}
-                  error={errors.allowedEmailDomains}
-                  helper="Separe vários domínios com vírgulas."
-                  label="Domínios de e-mail"
-                  name="allowed-email-domains"
-                  onChange={handleChange("allowedEmailDomains")}
-                  placeholder="suaempresa.com"
-                  readOnly={false}
-                  value={values.allowedEmailDomains}
-                />
+                </div>
+
+                {/* The hosted service runs under its own name, mark and color. */}
+                {!values.hosted ? (
+                  <BrandingPanel
+                    brandColor={values.brandColor}
+                    brandColorError={errors.brandColor}
+                    disabled={isSaving}
+                    logoUrl={values.logoUrl}
+                    onBrandColorChange={handleBrandColorChange}
+                    onLogoChange={(logoUrl) =>
+                      setValues((currentValues) => ({
+                        ...currentValues,
+                        logoUrl,
+                      }))
+                    }
+                  />
+                ) : null}
+              </>
+            ) : null}
+
+            {showSeguranca ? (
+              <fieldset
+                className={
+                  activeSection === "all"
+                    ? "space-y-4 border-t border-(--border) pt-8"
+                    : "space-y-4"
+                }
+              >
+                <legend className="float-left mb-4 w-full text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
+                  Quem pode criar uma conta
+                </legend>
+                <p className="clear-both max-w-2xl text-sm leading-6 text-(--secondary)">
+                  {values.part11Mode
+                    ? "O modo 21 CFR Part 11 está ativado, portanto isso também inclui signatários. Um envelope 21 CFR Part 11 é enviado apenas para quem tem conta aqui e cuja identidade foi confirmada por um administrador em Pessoas; escolha uma regra que permita o cadastro das pessoas para quem você envia."
+                    : "Isso se refere às pessoas que enviam documentos. Quem recebe um documento para assinar não precisa de conta."}
+                </p>
+                <div className="space-y-3">
+                  {signupModeOptions.map((option) => (
+                    <label
+                      className="flex cursor-pointer items-start gap-3 rounded-2xl bg-(--surface) px-4 py-3.5 ring-2 ring-transparent transition has-[:checked]:bg-(--accent-softer) has-[:checked]:ring-(--accent)"
+                      key={option.value}
+                    >
+                      <input
+                        checked={values.signupMode === option.value}
+                        className="mt-1 size-4 accent-(--accent)"
+                        disabled={isSaving}
+                        name="signup-mode"
+                        onChange={() => handleSignupModeChange(option.value)}
+                        type="radio"
+                        value={option.value}
+                      />
+                      <span className="space-y-1">
+                        <span className="block text-sm font-bold text-(--fg)">
+                          {option.label}
+                        </span>
+                        <span className="block text-sm leading-6 text-(--secondary)">
+                          {option.description}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                {values.signupMode === "domains" ||
+                errors.allowedEmailDomains ? (
+                  <div className="max-w-xl">
+                    <FieldShell
+                      disabled={isSaving}
+                      error={errors.allowedEmailDomains}
+                      helper="Separe vários domínios com vírgulas."
+                      label="Domínios de e-mail"
+                      name="allowed-email-domains"
+                      onChange={handleChange("allowedEmailDomains")}
+                      placeholder="suaempresa.com"
+                      readOnly={false}
+                      value={values.allowedEmailDomains}
+                    />
+                  </div>
+                ) : null}
+              </fieldset>
+            ) : null}
+
+            {showNotificacoes ? (
+              <div
+                className={
+                  activeSection === "all"
+                    ? "space-y-5 border-t border-(--border) pt-8"
+                    : "space-y-5"
+                }
+              >
+                <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
+                  Endereços de e-mail
+                </h3>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FieldShell
+                    disabled={isSaving || values.senderAddressFromEnv}
+                    error={errors.senderAddress}
+                    helper={
+                      values.senderAddressFromEnv
+                        ? "Definido pela variável de ambiente RESEND_FROM_EMAIL."
+                        : "O endereço de origem dos e-mails, em um domínio próprio. Um subdomínio como notifications@sign.suaempresa.com mantém os e-mails deste site separados do seu e-mail do dia a dia."
+                    }
+                    label="Enviar e-mails de"
+                    name="sender-address"
+                    onChange={handleChange("senderAddress")}
+                    placeholder="sign@suaempresa.com"
+                    readOnly={values.senderAddressFromEnv}
+                    type="email"
+                    value={values.senderAddress}
+                  />
+                  <FieldShell
+                    disabled={isSaving || values.supportAddressFromEnv}
+                    error={errors.supportAddress}
+                    helper={
+                      values.supportAddressFromEnv
+                        ? "Definido pela variável de ambiente SUPPORT_EMAIL."
+                        : "Para onde vão as respostas e dúvidas dos signatários."
+                    }
+                    label="Endereço de suporte"
+                    name="support-address"
+                    onChange={handleChange("supportAddress")}
+                    placeholder="ajuda@suaempresa.com"
+                    readOnly={values.supportAddressFromEnv}
+                    type="email"
+                    value={values.supportAddress}
+                  />
+                </div>
               </div>
             ) : null}
-          </fieldset>
 
-          <div className="space-y-5 border-t border-(--border) pt-8">
-            <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
-              Endereços de e-mail
-            </h3>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FieldShell
-                disabled={isSaving || values.senderAddressFromEnv}
-                error={errors.senderAddress}
-                helper={
-                  values.senderAddressFromEnv
-                    ? "Definido pela variável de ambiente RESEND_FROM_EMAIL."
-                    : "O endereço de origem dos e-mails, em um domínio próprio. Um subdomínio como notifications@sign.suaempresa.com mantém os e-mails deste site separados do seu e-mail do dia a dia."
-                }
-                label="Enviar e-mails de"
-                name="sender-address"
-                onChange={handleChange("senderAddress")}
-                placeholder="sign@suaempresa.com"
-                readOnly={values.senderAddressFromEnv}
-                type="email"
-                value={values.senderAddress}
-              />
-              <FieldShell
-                disabled={isSaving || values.supportAddressFromEnv}
-                error={errors.supportAddress}
-                helper={
-                  values.supportAddressFromEnv
-                    ? "Definido pela variável de ambiente SUPPORT_EMAIL."
-                    : "Para onde vão as respostas e dúvidas dos signatários."
-                }
-                label="Endereço de suporte"
-                name="support-address"
-                onChange={handleChange("supportAddress")}
-                placeholder="ajuda@suaempresa.com"
-                readOnly={values.supportAddressFromEnv}
-                type="email"
-                value={values.supportAddress}
-              />
-            </div>
-          </div>
-
-          {!values.hosted ? (
-            <div className="space-y-5 border-t border-(--border) pt-8">
-              <div className="space-y-2">
-                <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
-                  Seus termos e política de privacidade
-                </h3>
+            {showGeral && !values.hosted ? (
+              <div className="space-y-5 border-t border-(--border) pt-8">
+                <div className="space-y-2">
+                  <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
+                    Seus termos e política de privacidade
+                  </h3>
+                  <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
+                    Opcional. Links para páginas no seu próprio site, exibidos
+                    no rodapé deste site e de seus e-mails.
+                  </p>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FieldShell
+                    disabled={isSaving}
+                    error={errors.termsUrl}
+                    label="Link dos termos"
+                    name="terms-url"
+                    onChange={handleChange("termsUrl")}
+                    placeholder="https://suaempresa.com/termos"
+                    readOnly={false}
+                    value={values.termsUrl}
+                  />
+                  <FieldShell
+                    disabled={isSaving}
+                    error={errors.privacyUrl}
+                    label="Link da política de privacidade"
+                    name="privacy-url"
+                    onChange={handleChange("privacyUrl")}
+                    placeholder="https://suaempresa.com/privacidade"
+                    readOnly={false}
+                    value={values.privacyUrl}
+                  />
+                </div>
                 <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-                  Opcional. Links para páginas no seu próprio site, exibidos no
-                  rodapé deste site e de seus e-mails.
+                  Sem um link de política de privacidade, os signatários veem{" "}
+                  <a
+                    className="font-semibold text-(--accent-ink) underline decoration-[rgb(var(--accent-rgb)/0.35)] underline-offset-4"
+                    href="/signer-privacy"
+                    target="_blank"
+                  >
+                    um aviso gerado a partir destas configurações
+                  </a>
+                  . Verifique se ele está adequado à sua organização.
                 </p>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FieldShell
-                  disabled={isSaving}
-                  error={errors.termsUrl}
-                  label="Link dos termos"
-                  name="terms-url"
-                  onChange={handleChange("termsUrl")}
-                  placeholder="https://suaempresa.com/termos"
-                  readOnly={false}
-                  value={values.termsUrl}
-                />
-                <FieldShell
-                  disabled={isSaving}
-                  error={errors.privacyUrl}
-                  label="Link da política de privacidade"
-                  name="privacy-url"
-                  onChange={handleChange("privacyUrl")}
-                  placeholder="https://suaempresa.com/privacidade"
-                  readOnly={false}
-                  value={values.privacyUrl}
-                />
-              </div>
-              <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-                Sem um link de política de privacidade, os signatários veem{" "}
-                <a
-                  className="font-semibold text-(--accent-ink) underline decoration-[rgb(var(--accent-rgb)/0.35)] underline-offset-4"
-                  href="/signer-privacy"
-                  target="_blank"
-                >
-                  um aviso gerado a partir destas configurações
-                </a>
-                . Verifique se ele está adequado à sua organização.
-              </p>
-            </div>
-          ) : null}
+            ) : null}
 
-          {!values.hosted ? (
-            <div className="space-y-5 border-t border-(--border) pt-8">
-              <div className="space-y-2">
-                <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
-                  O que os signatários aceitam antes de assinar
-                </h3>
-                <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-                  Opcional. Os signatários leem este texto e marcam uma caixa
-                  concordando em usar registros e assinaturas eletrônicas antes
-                  de assinar. Deixe em branco para usar o texto padrão ou clique
-                  em &ldquo;Começar a partir do texto padrão&rdquo; para
-                  editá-lo. O texto visto por cada signatário fica salvo com o
-                  registro dele.
-                </p>
-              </div>
-              <Field className="gap-2 text-sm">
-                <FieldLabel
-                  className="text-[0.8125rem] font-semibold text-(--secondary)"
-                  htmlFor="consent-disclosure"
-                >
-                  Texto de consentimento
-                </FieldLabel>
-                <Textarea
-                  aria-describedby="consent-disclosure-description"
-                  aria-invalid={errors.consentDisclosure ? true : undefined}
-                  className={
-                    errors.consentDisclosure
-                      ? "min-h-48 border-(--danger)"
-                      : "min-h-48"
-                  }
-                  disabled={isSaving}
-                  id="consent-disclosure"
-                  maxLength={6000}
-                  name="consent-disclosure"
-                  onChange={(event) => setConsentDisclosure(event.target.value)}
-                  placeholder="Texto padrão"
-                  value={values.consentDisclosure}
-                />
-                {errors.consentDisclosure ? (
-                  <FieldError
-                    className="text-xs font-semibold text-(--danger)"
-                    id="consent-disclosure-description"
+            {showAssinatura && !values.hosted ? (
+              <div
+                className={
+                  activeSection === "all"
+                    ? "space-y-5 border-t border-(--border) pt-8"
+                    : "space-y-5"
+                }
+              >
+                <div className="space-y-2">
+                  <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
+                    O que os signatários aceitam antes de assinar
+                  </h3>
+                  <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
+                    Opcional. Os signatários leem este texto e marcam uma caixa
+                    concordando em usar registros e assinaturas eletrônicas
+                    antes de assinar. Deixe em branco para usar o texto padrão
+                    ou clique em &ldquo;Começar a partir do texto padrão&rdquo;
+                    para editá-lo. O texto visto por cada signatário fica salvo
+                    com o registro dele.
+                  </p>
+                </div>
+                <Field className="gap-2 text-sm">
+                  <FieldLabel
+                    className="text-[0.8125rem] font-semibold text-(--secondary)"
+                    htmlFor="consent-disclosure"
                   >
-                    {errors.consentDisclosure}
-                  </FieldError>
-                ) : (
-                  <FieldDescription
-                    className="text-xs leading-5 text-(--tertiary)"
-                    id="consent-disclosure-description"
-                  >
-                    Separe parágrafos com uma linha em branco. Inicie uma linha
-                    com ## e um espaço para criar um título. Escreva{" "}
-                    {"{sender}"} onde deve aparecer o nome do remetente e{" "}
-                    {"{contact}"} onde deve aparecer o endereço de contato.
-                  </FieldDescription>
-                )}
-                <p className="text-xs leading-5 text-(--secondary)">
-                  {CUSTOM_DISCLOSURE_LEGAL_NOTE}
-                </p>
-              </Field>
-              <div className="flex flex-wrap gap-3">
-                <ShellButton
-                  disabled={isSaving}
-                  onClick={() =>
-                    setConsentDisclosure(values.defaultConsentDisclosure)
-                  }
-                  variant="secondary"
-                >
-                  Começar a partir do texto padrão
-                </ShellButton>
-                {values.consentDisclosure.length > 0 ? (
+                    Texto de consentimento
+                  </FieldLabel>
+                  <Textarea
+                    aria-describedby="consent-disclosure-description"
+                    aria-invalid={errors.consentDisclosure ? true : undefined}
+                    className={
+                      errors.consentDisclosure
+                        ? "min-h-48 border-(--danger)"
+                        : "min-h-48"
+                    }
+                    disabled={isSaving}
+                    id="consent-disclosure"
+                    maxLength={6000}
+                    name="consent-disclosure"
+                    onChange={(event) =>
+                      setConsentDisclosure(event.target.value)
+                    }
+                    placeholder="Texto padrão"
+                    value={values.consentDisclosure}
+                  />
+                  {errors.consentDisclosure ? (
+                    <FieldError
+                      className="text-xs font-semibold text-(--danger)"
+                      id="consent-disclosure-description"
+                    >
+                      {errors.consentDisclosure}
+                    </FieldError>
+                  ) : (
+                    <FieldDescription
+                      className="text-xs leading-5 text-(--tertiary)"
+                      id="consent-disclosure-description"
+                    >
+                      Separe parágrafos com uma linha em branco. Inicie uma
+                      linha com ## e um espaço para criar um título. Escreva{" "}
+                      {"{sender}"} onde deve aparecer o nome do remetente e{" "}
+                      {"{contact}"} onde deve aparecer o endereço de contato.
+                    </FieldDescription>
+                  )}
+                  <p className="text-xs leading-5 text-(--secondary)">
+                    {CUSTOM_DISCLOSURE_LEGAL_NOTE}
+                  </p>
+                </Field>
+                <div className="flex flex-wrap gap-3">
                   <ShellButton
                     disabled={isSaving}
-                    onClick={() => setConsentDisclosure("")}
-                    variant="ghost"
+                    onClick={() =>
+                      setConsentDisclosure(values.defaultConsentDisclosure)
+                    }
+                    variant="secondary"
                   >
-                    Usar o texto padrão
+                    Começar a partir do texto padrão
                   </ShellButton>
-                ) : null}
+                  {values.consentDisclosure.length > 0 ? (
+                    <ShellButton
+                      disabled={isSaving}
+                      onClick={() => setConsentDisclosure("")}
+                      variant="ghost"
+                    >
+                      Usar o texto padrão
+                    </ShellButton>
+                  ) : null}
+                </div>
               </div>
-            </div>
-          ) : null}
+            ) : null}
 
-          <div className="space-y-5 border-t border-(--border) pt-8">
-            <div className="space-y-2">
-              <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
-                Por quanto tempo manter documentos concluídos
-              </h3>
-              <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
-                Opcional. Após esse número de dias, um envelope concluído,
-                recusado ou cancelado é excluído junto com sua trilha de
-                auditoria. O remetente recebe um e-mail 30 dias antes. Deixe em
-                branco para mantê-los até que alguém os exclua. Muitos registros
-                precisam ser mantidos por anos, portanto verifique o que se
-                aplica ao seu caso antes de definir este prazo.
-              </p>
-            </div>
-            <div className="max-w-xs">
-              <FieldShell
-                disabled={isSaving || values.part11Mode}
-                error={errors.retentionDays}
-                helper={
-                  values.part11Mode
-                    ? "Desativado enquanto o modo 21 CFR Part 11 estiver ligado: esses registros só são excluídos manualmente."
-                    : undefined
-                }
-                label="Dias para manter"
-                name="retention-days"
-                onChange={handleChange("retentionDays")}
-                placeholder="Manter até excluir"
-                readOnly={false}
-                value={values.retentionDays}
-              />
-            </div>
-          </div>
+            {showAssinatura ? (
+              <div className="space-y-5 border-t border-(--border) pt-8">
+                <div className="space-y-2">
+                  <h3 className="text-lg font-extrabold tracking-[-0.02em] text-(--fg)">
+                    Por quanto tempo manter documentos concluídos
+                  </h3>
+                  <p className="max-w-2xl text-sm leading-6 text-(--secondary)">
+                    Opcional. Após esse número de dias, um envelope concluído,
+                    recusado ou cancelado é excluído junto com sua trilha de
+                    auditoria. O remetente recebe um e-mail 30 dias antes. Deixe
+                    em branco para mantê-los até que alguém os exclua. Muitos
+                    registros precisam ser mantidos por anos, portanto verifique
+                    o que se aplica ao seu caso antes de definir este prazo.
+                  </p>
+                </div>
+                <div className="max-w-xs">
+                  <FieldShell
+                    disabled={isSaving || values.part11Mode}
+                    error={errors.retentionDays}
+                    helper={
+                      values.part11Mode
+                        ? "Desativado enquanto o modo 21 CFR Part 11 estiver ligado: esses registros só são excluídos manualmente."
+                        : undefined
+                    }
+                    label="Dias para manter"
+                    name="retention-days"
+                    onChange={handleChange("retentionDays")}
+                    placeholder="Manter até excluir"
+                    readOnly={false}
+                    value={values.retentionDays}
+                  />
+                </div>
+              </div>
+            ) : null}
 
-          <ShellButton className="w-fit" loading={isSaving} type="submit">
-            {isSaving ? "Salvando..." : "Salvar configurações da organização"}
-          </ShellButton>
-        </form>
+            <ShellButton className="w-fit" loading={isSaving} type="submit">
+              {isSaving ? "Salvando..." : "Salvar configurações da organização"}
+            </ShellButton>
+          </form>
+        ) : null}
 
         {isDisclosureNoticeOpen ? (
           <Dialog
@@ -595,15 +749,17 @@ export function OrganizationSettings({
           </Dialog>
         ) : null}
 
-        <EmailSetupPanel key={emailRevision} />
+        {showNotificacoes ? <EmailSetupPanel key={emailRevision} /> : null}
 
         {/* The hosted service's accounts are strangers to each other, not
             one organization, so it has no list of them here. */}
-        {!values.hosted ? <PeoplePanel part11Mode={values.part11Mode} /> : null}
+        {showSeguranca && !values.hosted ? (
+          <PeoplePanel part11Mode={values.part11Mode} />
+        ) : null}
 
-        {!values.hosted ? <TeamsPanel /> : null}
+        {showSeguranca && !values.hosted ? <TeamsPanel /> : null}
 
-        {!values.hosted ? (
+        {showSeguranca && !values.hosted ? (
           <SecurityPanel
             initialRequireTwoFactor={values.requireTwoFactor}
             initialSessionIdleMinutes={values.sessionIdleMinutes}
@@ -611,17 +767,17 @@ export function OrganizationSettings({
           />
         ) : null}
 
-        {!values.hosted ? (
+        {showAssinatura && !values.hosted ? (
           <Part11Panel initialEnabled={values.part11Mode} />
         ) : null}
 
-        {!values.hosted ? <ApiKeysPanel /> : null}
+        {showIntegracoes && !values.hosted ? <ApiKeysPanel /> : null}
 
-        {!values.hosted ? <WebhooksPanel /> : null}
+        {showIntegracoes && !values.hosted ? <WebhooksPanel /> : null}
 
-        {!values.hosted ? <EmbeddingPanel /> : null}
+        {showIntegracoes && !values.hosted ? <EmbeddingPanel /> : null}
 
-        <SignerDataPanel />
+        {showAssinatura ? <SignerDataPanel /> : null}
       </div>
     </section>
   );

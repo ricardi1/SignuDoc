@@ -1,8 +1,6 @@
-import { IntegrationsPanel } from "@/components/settings/integrations-panel";
-import { OrganizationSettings } from "@/components/settings/organization-settings";
-import { SettingsShell } from "@/components/settings/settings-shell";
-import { UpdatesPanel } from "@/components/settings/updates-panel";
-import { WorkspacesPanel } from "@/components/settings/workspaces-panel";
+import { Suspense } from "react";
+
+import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { isAdminUser } from "@/lib/auth/admin";
 import { accountClosureBlock } from "@/lib/account";
 import { getAuthSession } from "@/lib/auth/server";
@@ -18,8 +16,18 @@ import { getUpdateStatus } from "@/lib/software-update";
 import { resolveActiveWorkspaceFromCookies } from "@/lib/workspace-context";
 import { canUserManageWorkspace, isAnyWorkspaceAdmin } from "@/lib/workspaces";
 
-export default async function SettingsPage() {
-  const session = await getAuthSession();
+type SettingsPageProps = {
+  searchParams: Promise<{ tab?: string | string[] }>;
+};
+
+export default async function SettingsPage({ searchParams }: SettingsPageProps) {
+  const [session, resolvedSearchParams] = await Promise.all([
+    getAuthSession(),
+    searchParams,
+  ]);
+  const rawTab = resolvedSearchParams.tab;
+  const initialTab = Array.isArray(rawTab) ? (rawTab[0] ?? null) : (rawTab ?? null);
+
   const [
     isAdmin,
     canManageWorkspaces,
@@ -43,40 +51,35 @@ export default async function SettingsPage() {
         )
       : false;
   const sso = readSsoConfig();
+  const initialOrganizationSettings = isAdmin
+    ? toOrganizationSettingsView(resolveSettings(await readStoredSettings()))
+    : null;
+  const initialUpdateStatus = isAdmin ? getUpdateStatus(null) : null;
 
   return (
-    <div className="space-y-8">
-      <SettingsShell
+    <Suspense fallback={null}>
+      <SettingsTabs
+        canManageActiveWorkspaceIntegrations={
+          canManageActiveWorkspaceIntegrations
+        }
+        canManageWorkspaces={canManageWorkspaces}
         closureBlockedReason={closureBlockedReason}
+        initialOrganizationSettings={initialOrganizationSettings}
         initialProfile={{
           email: session?.user.email ?? "",
           fullName: session?.user.name ?? "",
         }}
+        initialTab={initialTab}
+        initialUpdateStatus={initialUpdateStatus}
+        isAdmin={isAdmin}
         twoFactor={{
           enabled: session ? usesTwoFactor(session.user) : false,
           hasPassword,
           required: settings.requireTwoFactor,
           ssoProviderName: sso?.name ?? null,
         }}
+        workspaceName={workspaceContext?.activeWorkspace.name ?? null}
       />
-      {canManageWorkspaces ? (
-        <WorkspacesPanel isGlobalAdmin={isAdmin} />
-      ) : null}
-      {canManageActiveWorkspaceIntegrations && workspaceContext ? (
-        <IntegrationsPanel
-          workspaceName={workspaceContext.activeWorkspace.name}
-        />
-      ) : null}
-      {isAdmin ? (
-        <OrganizationSettings
-          // Read fresh, not from the short-lived cache, so the form never
-          // shows a value that was just replaced.
-          initialSettings={toOrganizationSettingsView(
-            resolveSettings(await readStoredSettings()),
-          )}
-        />
-      ) : null}
-      {isAdmin ? <UpdatesPanel initialStatus={getUpdateStatus(null)} /> : null}
-    </div>
+    </Suspense>
   );
 }

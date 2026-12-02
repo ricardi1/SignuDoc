@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { useBranding } from "@/components/layout/branding-provider";
 import { FieldShell, ShellButton } from "@/components/shared/form-shell";
@@ -29,7 +29,9 @@ const GENERIC_ERROR_MESSAGE = "Algo deu errado. Tente novamente.";
 type SettingsShellProps = {
   /** Why this account cannot be closed; shown in place of the button. */
   closureBlockedReason?: string | null;
+  hideHeader?: boolean;
   initialProfile?: ProfileValues;
+  onDirtyChange?: (dirty: boolean) => void;
   twoFactor?: {
     enabled: boolean;
     hasPassword?: boolean;
@@ -180,7 +182,9 @@ function isNoOpEmailChangeMessage(message: string) {
 
 export function SettingsShell({
   closureBlockedReason = null,
+  hideHeader = false,
   initialProfile = defaultProfileValues,
+  onDirtyChange,
   twoFactor = {
     enabled: false,
     hasPassword: true,
@@ -200,6 +204,16 @@ export function SettingsShell({
   const [closureConfirmation, setClosureConfirmation] = useState("");
 
   const isBusy = pendingAction !== null;
+  const isDirty =
+    profileValues.fullName.trim() !== savedProfileValues.fullName.trim() ||
+    profileValues.email.trim().toLowerCase() !==
+      savedProfileValues.email.trim().toLowerCase() ||
+    passwordValues.currentPassword.length > 0 ||
+    passwordValues.newPassword.length > 0;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
   const isClosureConfirmationValid =
     closureConfirmation.trim().toLowerCase() === CLOSURE_CONFIRMATION_PHRASE;
 
@@ -575,10 +589,12 @@ export function SettingsShell({
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        description="Gerencie seu perfil de remetente, senha, verificação em duas etapas e ciclo de vida da conta."
-        title="Configurações"
-      />
+      {!hideHeader ? (
+        <PageHeader
+          description="Gerencie seu perfil de remetente, senha, verificação em duas etapas e ciclo de vida da conta."
+          title="Configurações"
+        />
+      ) : null}
 
       {feedback ? <SettingsFeedback feedback={feedback} /> : null}
 
