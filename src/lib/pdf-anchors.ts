@@ -70,9 +70,17 @@ async function loadPdfJsServer() {
 
   if (!pdfjsConfigured) {
     try {
-      const require = createRequire(import.meta.url);
-      const workerPath = require.resolve("pdfjs-dist/legacy/build/pdf.worker.mjs");
-      pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(workerPath).href;
+      const workerPath = path.join(
+        process.cwd(),
+        "node_modules",
+        "pdfjs-dist",
+        "legacy",
+        "build",
+        "pdf.worker.mjs",
+      );
+      if (existsSync(workerPath)) {
+        pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(workerPath).href;
+      }
     } catch {
       // Fallback: let pdfjs run without explicit workerSrc
     }
