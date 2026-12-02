@@ -11,6 +11,7 @@ import { emailNeedsAttention } from "@/lib/email-status";
 import { getInstallMetadata } from "@/lib/install";
 import { getSettings } from "@/lib/settings";
 import { needsTwoFactorSetup } from "@/lib/sign-in-security";
+import { getUserAvatarUrl } from "@/lib/user-avatar";
 import { resolveActiveWorkspaceFromCookies } from "@/lib/workspace-context";
 
 export function generateMetadata(): Promise<Metadata> {
@@ -28,10 +29,11 @@ export default async function AuthenticatedAppLayout({
     redirect("/login");
   }
 
-  const [settings, isAdmin, workspaceContext] = await Promise.all([
+  const [settings, isAdmin, workspaceContext, avatarUrl] = await Promise.all([
     getSettings(),
     isAdminUser(session.user.id),
     resolveActiveWorkspaceFromCookies(session.user.id),
+    getUserAvatarUrl(session.user.id),
   ]);
 
   // The install requires two-step sign-in and this person has not set it
@@ -50,6 +52,7 @@ export default async function AuthenticatedAppLayout({
         // administrator is told when it still needs setting up.
         showEmailSetupNotice={isAdmin && emailNeedsAttention(settings)}
         user={{
+          avatarUrl,
           email: session.user.email,
           name: session.user.name,
         }}

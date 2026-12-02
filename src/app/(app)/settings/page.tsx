@@ -16,6 +16,7 @@ import {
 } from "@/lib/settings-navigation";
 import { getUpdateStatus } from "@/lib/software-update";
 import { resolveActiveWorkspaceFromCookies } from "@/lib/workspace-context";
+import { getUserWorkspacePermissions } from "@/lib/workspace-rbac";
 import { getWorkspaceSettingsView } from "@/lib/workspace-settings";
 import { canUserManageWorkspace, isAnyWorkspaceAdmin } from "@/lib/workspaces";
 
@@ -65,10 +66,14 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
     redirect("/settings");
   }
 
-  const canManageActiveWorkspace = await canUserManageWorkspace(
-    session.user.id,
-    workspaceContext.activeWorkspace.id,
-  );
+  const [canManageActiveWorkspace, userPermissionSet] = await Promise.all([
+    canUserManageWorkspace(session.user.id, workspaceContext.activeWorkspace.id),
+    getUserWorkspacePermissions(
+      session.user.id,
+      workspaceContext.activeWorkspace.id,
+    ),
+  ]);
+  const userPermissions = Array.from(userPermissionSet);
 
   const [initialOrganizationSettings, initialWorkspaceSettings] =
     await Promise.all([
@@ -96,11 +101,13 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         initialUpdateStatus={initialUpdateStatus}
         initialWorkspaceSettings={initialWorkspaceSettings}
         isAdmin={isAdmin}
+        userPermissions={userPermissions}
         workspaceBrandColor={
           workspaceContext.activeWorkspace.brandColor ??
           globalSettings.brandColor ??
           null
         }
+        workspaceId={workspaceContext.activeWorkspace.id}
         workspaceLogoUrl={workspaceContext.activeWorkspace.logoUrl ?? null}
         workspaceName={workspaceContext.activeWorkspace.name}
       />

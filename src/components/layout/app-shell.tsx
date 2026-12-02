@@ -11,6 +11,7 @@ import {
   type ShellNavItem,
 } from "@/components/layout/nav-items";
 import { WorkspaceSwitcher } from "@/components/layout/workspace-switcher";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,7 +22,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth/client";
 import { cn } from "@/lib/cn";
-import { getInitials } from "@/lib/initials";
 import type { WorkspaceSummary } from "@/lib/workspaces";
 
 type AppShellProps = {
@@ -32,6 +32,7 @@ type AppShellProps = {
   /** Shown to the administrator until email can reach signers. */
   showEmailSetupNotice?: boolean;
   user: {
+    avatarUrl?: string | null;
     email: string;
     name: string;
   };
@@ -59,7 +60,6 @@ export function AppShell({
   const router = useRouter();
   const [isSigningOut, setIsSigningOut] = useState(false);
   const currentSection = resolveSection(pathname);
-  const initials = getInitials(user.name, { max: 2 }) || "SU";
   const roleBadgeLabel = isAdmin
     ? "Super Admin"
     : activeWorkspace?.memberRole === "admin"
@@ -120,9 +120,11 @@ export function AppShell({
                 className="inline-flex items-center gap-2 rounded-full border border-transparent py-1 pl-1 pr-2.5 text-left transition hover:border-(--border) hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent)"
                 type="button"
               >
-                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-[#ffd9c2] text-[0.8125rem] font-bold text-[#7a3412]">
-                  {initials}
-                </span>
+                <UserAvatar
+                  avatarUrl={user.avatarUrl}
+                  name={user.name}
+                  size="md"
+                />
                 <span className="hidden max-w-[140px] truncate text-sm font-semibold text-(--fg) sm:inline">
                   {user.name}
                 </span>

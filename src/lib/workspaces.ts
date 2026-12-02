@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { isAdminUser } from "./auth/admin.ts";
+import { DEFAULT_WORKSPACE_ROLES } from "./permissions.ts";
 import { BRAND_LOGO_PATH } from "./branding.ts";
 import {
   type DbExecutor,
@@ -557,6 +558,40 @@ export async function createWorkspace(
       `,
       [id, actorUserId, now],
     );
+
+    // Seed the 4 default RBAC roles for the new workspace and bind creator to admin role.
+    for (const seed of DEFAULT_WORKSPACE_ROLES) {
+      await tx
+        .query(
+          `
+            INSERT INTO public.workspace_roles (
+              id, workspace_id, slug, name, description, permissions, is_system
+            ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+            ON CONFLICT (workspace_id, slug) DO NOTHING
+          `,
+          [
+            `wrole_${id}_${seed.slug}`,
+            id,
+            seed.slug,
+            seed.name,
+            seed.description,
+            JSON.stringify(seed.permissions),
+            seed.isSystem,
+          ],
+        )
+        .catch(() => undefined);
+    }
+
+    await tx
+      .query(
+        `
+          UPDATE public.workspace_members
+          SET role_id = $1
+          WHERE workspace_id = $2 AND user_id = $3
+        `,
+        [`wrole_${id}_admin`, id, actorUserId],
+      )
+      .catch(() => undefined);
 
     return {
       createdAt: now,

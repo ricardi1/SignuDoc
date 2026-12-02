@@ -13,10 +13,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { IntegrationsPanel } from "@/components/settings/integrations-panel";
-import {
-  OrganizationSettings,
-  type DirtyOrganizationSection,
-} from "@/components/settings/organization-settings";
+import { OrganizationSettings, type DirtyOrganizationSection } from "@/components/settings/organization-settings";
+import { TeamPermissionsPanel } from "@/components/settings/TeamPermissionsPanel";
 import { UpdatesPanel } from "@/components/settings/updates-panel";
 import {
   WorkspaceSettingsPanel,
@@ -34,6 +32,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/cn";
 import type { OrganizationSettingsView } from "@/lib/organization-settings";
+import type { WorkspacePermission } from "@/lib/permissions";
 import {
   GROUP_LABELS,
   isAccountSettingsAlias,
@@ -61,7 +60,9 @@ type SettingsTabsProps = {
   initialUpdateStatus: UpdateStatus | null;
   initialWorkspaceSettings: WorkspaceSettingsView | null;
   isAdmin: boolean;
+  userPermissions?: WorkspacePermission[];
   workspaceBrandColor: string | null;
+  workspaceId: string;
   workspaceLogoUrl: string | null;
   workspaceName: string;
 };
@@ -74,7 +75,9 @@ export function SettingsTabs({
   initialUpdateStatus,
   initialWorkspaceSettings,
   isAdmin,
+  userPermissions = [],
   workspaceBrandColor,
+  workspaceId,
   workspaceLogoUrl,
   workspaceName,
 }: SettingsTabsProps) {
@@ -82,10 +85,18 @@ export function SettingsTabs({
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
+  const canManageSettings =
+    canManageActiveWorkspace || userPermissions.includes("workspace.settings");
+  const canManageMembers =
+    canManageWorkspaces || userPermissions.includes("workspace.members");
+  const canManageDevelopers =
+    canManageActiveWorkspace ||
+    userPermissions.includes("workspace.developers");
+
   const sections = useMemo<SectionDefinition[]>(() => {
     const list: SectionDefinition[] = [];
 
-    if (canManageActiveWorkspace && initialWorkspaceSettings) {
+    if (canManageSettings && initialWorkspaceSettings) {
       list.push(
         {
           group: "workspace",
@@ -102,7 +113,7 @@ export function SettingsTabs({
       );
     }
 
-    if (canManageWorkspaces) {
+    if (canManageMembers) {
       list.push({
         group: "workspace",
         icon: Users,
@@ -111,7 +122,7 @@ export function SettingsTabs({
       });
     }
 
-    if (canManageActiveWorkspace) {
+    if (canManageDevelopers) {
       list.push(
         {
           group: "developers",
@@ -139,8 +150,9 @@ export function SettingsTabs({
 
     return list;
   }, [
-    canManageActiveWorkspace,
-    canManageWorkspaces,
+    canManageDevelopers,
+    canManageMembers,
+    canManageSettings,
     initialOrganizationSettings,
     initialWorkspaceSettings,
     isAdmin,
@@ -477,10 +489,16 @@ export function SettingsTabs({
             </div>
           ) : null}
 
-          {/* EMPRESA: Equipe & Permissões */}
-          {activeSection === "membros" && canManageWorkspaces ? (
+          {/* EMPRESA: Equipe & Permissões (Membros + Perfis & Alçadas + Workspaces) */}
+          {activeSection === "membros" && canManageMembers ? (
             <div className="space-y-6">
-              <WorkspacesPanel isGlobalAdmin={isAdmin} />
+              <TeamPermissionsPanel
+                workspaceId={workspaceId}
+                workspaceName={workspaceName}
+              />
+              {canManageWorkspaces ? (
+                <WorkspacesPanel isGlobalAdmin={isAdmin} />
+              ) : null}
             </div>
           ) : null}
 

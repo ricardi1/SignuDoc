@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { useBranding } from "@/components/layout/branding-provider";
 import { FieldShell, ShellButton } from "@/components/shared/form-shell";
 import { PageHeader } from "@/components/shared/page-header";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import { SessionsPanel } from "@/components/settings/sessions-panel";
 import { StickySaveBar } from "@/components/settings/StickySaveBar";
 import { TwoFactorPanel } from "@/components/settings/two-factor-panel";
@@ -31,6 +33,7 @@ type SettingsShellProps = {
   /** Why this account cannot be closed; shown in place of the button. */
   closureBlockedReason?: string | null;
   hideHeader?: boolean;
+  initialAvatarUrl?: string | null;
   initialProfile?: ProfileValues;
   onDirtyChange?: (dirty: boolean) => void;
   twoFactor?: {
@@ -184,6 +187,7 @@ function isNoOpEmailChangeMessage(message: string) {
 export function SettingsShell({
   closureBlockedReason = null,
   hideHeader = false,
+  initialAvatarUrl = null,
   initialProfile = defaultProfileValues,
   onDirtyChange,
   twoFactor = {
@@ -193,7 +197,12 @@ export function SettingsShell({
     ssoProviderName: null,
   },
 }: SettingsShellProps) {
+  const router = useRouter();
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const closureCopy = useClosureCopy();
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(initialAvatarUrl);
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
+  const [isUpdatingAvatar, setIsUpdatingAvatar] = useState(false);
   const [profileValues, setProfileValues] = useState(initialProfile);
   const [savedProfileValues, setSavedProfileValues] = useState(initialProfile);
   const [profileErrors, setProfileErrors] = useState<ProfileErrors>({});
@@ -615,6 +624,111 @@ export function SettingsShell({
     }
   }
 
+  async function handleAvatarSelect(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || isUpdatingAvatar) {
+      return;
+    }
+
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (!allowedTypes.includes(file.type)) {
+      setFeedback({
+        message: "Formato inválido. Use uma imagem JPEG, PNG ou WebP.",
+        tone: "error",
+      });
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setFeedback({
+        message: "A foto de perfil deve ter no máximo 2 MB.",
+        tone: "error",
+      });
+      return;
+    }
+
+    const tempUrl = URL.createObjectURL(file);
+    setAvatarPreviewUrl(tempUrl);
+    setIsUpdatingAvatar(true);
+    setFeedback(null);
+
+    try {
+      const formData = new FormData();
+      formData.set("file", file);
+      const response = await fetch("/api/account/avatar", {
+        body: formData,
+        method: "POST",
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        avatarUrl?: string;
+        error?: string;
+      } | null;
+
+      if (!response.ok || !payload?.avatarUrl) {
+        setFeedback({
+          message:
+            payload?.error ?? "Não foi possível salvar a foto de perfil.",
+          tone: "error",
+        });
+        return;
+      }
+
+      setAvatarUrl(payload.avatarUrl);
+      setFeedback({
+        message: "Foto de perfil atualizada com sucesso.",
+        tone: "success",
+      });
+      router.refresh();
+    } catch {
+      setFeedback({
+        message: "Erro ao enviar a foto de perfil.",
+        tone: "error",
+      });
+    } finally {
+      URL.revokeObjectURL(tempUrl);
+      setAvatarPreviewUrl(null);
+      setIsUpdatingAvatar(false);
+    }
+  }
+
+  async function handleAvatarRemove() {
+    if (isUpdatingAvatar || !avatarUrl) {
+      return;
+    }
+
+    setIsUpdatingAvatar(true);
+    setFeedback(null);
+
+    try {
+      const response = await fetch("/api/account/avatar", {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        setFeedback({
+          message: "Não foi possível remover a foto de perfil.",
+          tone: "error",
+        });
+        return;
+      }
+
+      setAvatarUrl(null);
+      setFeedback({
+        message: "Foto de perfil removida.",
+        tone: "success",
+      });
+      router.refresh();
+    } catch {
+      setFeedback({
+        message: "Erro ao remover a foto de perfil.",
+        tone: "error",
+      });
+    } finally {
+      setIsUpdatingAvatar(false);
+    }
+  }
+
   async function handleSaveAll() {
     if (isBusy) {
       return;
@@ -642,6 +756,50 @@ export function SettingsShell({
         <div className="space-y-5">
           <div className="panel space-y-5 p-6 sm:p-8">
             <SectionHeading title="Dados Pessoais" />
+
+            {/* Foto de Perfil */}
+            <div className="flex flex-wrap items-center gap-5 border-b border-(--border) pb-5">
+              <UserAvatar
+                avatarUrl={avatarPreviewUrl ?? avatarUrl}
+                name={profileValues.fullName || profileValues.email}
+                size="xl"
+              />
+              <div className="space-y-2">
+                <p className="text-sm font-bold text-(--fg)">Foto de perfil</p>
+                <p className="text-xs text-(--secondary)">
+                  JPEG, PNG ou WebP de até 2 MB. Exibida no cabeçalho e na lista
+                  de membros.
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <input
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(event) => void handleAvatarSelect(event)}
+                    ref={avatarInputRef}
+                    type="file"
+                  />
+                  <ShellButton
+                    disabled={isUpdatingAvatar}
+                    loading={isUpdatingAvatar}
+                    onClick={() => avatarInputRef.current?.click()}
+                    type="button"
+                    variant="secondary"
+                  >
+                    Alterar foto
+                  </ShellButton>
+                  {avatarUrl ? (
+                    <ShellButton
+                      disabled={isUpdatingAvatar}
+                      onClick={() => void handleAvatarRemove()}
+                      type="button"
+                      variant="ghost"
+                    >
+                      Remover foto
+                    </ShellButton>
+                  ) : null}
+                </div>
+              </div>
+            </div>
 
             <form className="space-y-5" onSubmit={handleProfileSubmit}>
               <div className="grid gap-4 sm:grid-cols-2">

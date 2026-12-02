@@ -4,16 +4,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { FieldShell, ShellButton } from "@/components/shared/form-shell";
-import { ApiKeysPanel } from "@/components/settings/api-keys-panel";
 import { BrandingPanel } from "@/components/settings/branding-panel";
 import { EmbeddingPanel } from "@/components/settings/embedding-panel";
+import { LegacyIntegrationsAccordion } from "@/components/settings/LegacyIntegrationsAccordion";
 import { Part11Panel } from "@/components/settings/part11-panel";
 import { PeoplePanel } from "@/components/settings/people-panel";
 import { SecurityPanel } from "@/components/settings/security-panel";
 import { SignerDataPanel } from "@/components/settings/signer-data-panel";
 import { StickySaveBar } from "@/components/settings/StickySaveBar";
 import { TeamsPanel } from "@/components/settings/teams-panel";
-import { WebhooksPanel } from "@/components/settings/webhooks-panel";
 import {
   Field,
   FieldDescription,
@@ -796,11 +795,11 @@ export function OrganizationSettings({
           <Part11Panel initialEnabled={values.part11Mode} />
         ) : null}
 
-        {showIntegracoes && !values.hosted ? <ApiKeysPanel /> : null}
-
-        {showIntegracoes && !values.hosted ? <WebhooksPanel /> : null}
-
         {showIntegracoes && !values.hosted ? <EmbeddingPanel /> : null}
+
+        {showIntegracoes && !values.hosted ? (
+          <LegacyIntegrationsAccordion />
+        ) : null}
 
         {showAssinatura ? <SignerDataPanel /> : null}
       </div>

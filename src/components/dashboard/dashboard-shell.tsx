@@ -818,7 +818,11 @@ export function DashboardShell({
                             isSelected && "bg-(--accent-softer)/50",
                           )}
                           key={envelope.id}
-                          onClick={() => setDrawerEnvelopeId(envelope.id)}
+                          onClick={() =>
+                            router.push(
+                              `/envelopes/${encodeURIComponent(envelope.id)}`,
+                            )
+                          }
                         >
                           <td
                             className="py-3.5 pl-5 pr-2 align-middle"
@@ -1109,13 +1113,21 @@ export function DashboardShell({
                                   </button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" className="w-52">
+                                  <DropdownMenuItem
+                                    onSelect={() =>
+                                      setDrawerEnvelopeId(envelope.id)
+                                    }
+                                  >
+                                    <ExternalLinkIcon className="size-4" />
+                                    Resumo rápido
+                                  </DropdownMenuItem>
                                   <DropdownMenuItem asChild>
                                     <Link
                                       className="flex items-center gap-2"
                                       href={`/envelopes/${encodeURIComponent(envelope.id)}`}
                                     >
                                       <ExternalLinkIcon className="size-4" />
-                                      Abrir página completa
+                                      Abrir documento
                                     </Link>
                                   </DropdownMenuItem>
                                   {isOpen ? (
@@ -1157,11 +1169,15 @@ export function DashboardShell({
                   return (
                     <div
                       className={cn(
-                        "space-y-3 p-4 transition",
+                        "cursor-pointer space-y-3 p-4 transition",
                         isSelected && "bg-(--accent-softer)/50",
                       )}
                       key={envelope.id}
-                      onClick={() => setDrawerEnvelopeId(envelope.id)}
+                      onClick={() =>
+                        router.push(
+                          `/envelopes/${encodeURIComponent(envelope.id)}`,
+                        )
+                      }
                     >
                       <div className="flex items-start justify-between gap-2.5">
                         <div className="flex min-w-0 items-start gap-2.5">

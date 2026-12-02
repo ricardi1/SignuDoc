@@ -1,10 +1,14 @@
 import {
+  EnvelopeDocumentSplitView,
+  type EnvelopeWebhookLogItem,
+} from "@/components/envelopes/EnvelopeDocumentSplitView";
+import {
   EnvelopeDetailShell,
   type EnvelopeDeletionNotice,
 } from "@/components/envelopes/envelope-detail-shell";
 import { isAdminUser } from "@/lib/auth/admin";
 import { getAuthSession } from "@/lib/auth/server";
-import { getDb, queryOne } from "@/lib/db/connection";
+import { getDb, queryMany, queryOne } from "@/lib/db/connection";
 import {
   formatEnvelopeOwner,
   resolveEnvelopeViewerAccess,
@@ -12,6 +16,7 @@ import {
 import { getScheduledEnvelopeDeletion } from "@/lib/envelope-deletion";
 import { getEnvelopeDetailDataForUser } from "@/lib/envelopes";
 import { formatBrazilDateTimeFromUnix } from "@/lib/format-date";
+import { getUserWorkspacePermissions } from "@/lib/workspace-rbac";
 
 type EnvelopeDetailPageProps = {
   params: Promise<{
@@ -32,6 +37,10 @@ export default async function EnvelopeDetailPage({
   let ownerListView: "all" | "team" = "all";
   let scheduledDeletion: EnvelopeDeletionNotice | undefined;
   let externalId: string | null = null;
+  let webhookDeliveries: EnvelopeWebhookLogItem[] = [];
+  let canDownload = true;
+  let canRemind = true;
+  let canVoid = true;
 
   try {
     const session = await getAuthSession();
@@ -40,16 +49,66 @@ export default async function EnvelopeDetailPage({
       ? await resolveEnvelopeViewerAccess(session.user.id, id, getDb())
       : null;
 
-    detailRecord = access
-      ? await getEnvelopeDetailDataForUser(access.ownerUserId, id, getDb())
-      : null;
-    if (detailRecord) {
-      const extRow = await queryOne<{ externalId: string | null }>(
+    if (access && session) {
+      const envMeta = await queryOne<{
+        externalId: string | null;
+        workspaceId: string | null;
+      }>(
         getDb(),
-        `SELECT external_id AS "externalId" FROM envelopes WHERE id = $1 LIMIT 1`,
+        `SELECT external_id AS "externalId", workspace_id AS "workspaceId" FROM envelopes WHERE id = $1 LIMIT 1`,
         [id],
       );
-      externalId = extRow?.externalId ?? null;
+      externalId = envMeta?.externalId ?? null;
+
+      const permissions = envMeta?.workspaceId
+        ? await getUserWorkspacePermissions(
+            session.user.id,
+            envMeta.workspaceId,
+            getDb(),
+          )
+        : null;
+
+      const canView =
+        access.viewerIsOwner ||
+        !permissions ||
+        permissions.has("envelopes.view_all");
+
+      if (canView) {
+        detailRecord = await getEnvelopeDetailDataForUser(
+          access.ownerUserId,
+          id,
+          getDb(),
+        );
+        if (permissions) {
+          canDownload = permissions.has("envelopes.download");
+          canRemind = permissions.has("envelopes.remind");
+          canVoid = permissions.has("envelopes.void");
+        }
+      }
+    }
+
+    if (detailRecord) {
+      const deliveries = await queryMany<EnvelopeWebhookLogItem>(
+        getDb(),
+        `
+          SELECT
+            id,
+            COALESCE(event, event_type) AS event,
+            COALESCE(status_code, last_status_code) AS "statusCode",
+            COALESCE(response_body, last_error) AS "responseBody",
+            COALESCE(success, status = 'delivered') AS success,
+            created_at AS "createdAt"
+          FROM webhook_deliveries
+          WHERE envelope_id = $1
+          ORDER BY created_at DESC
+          LIMIT 30
+        `,
+        [id],
+      ).catch(() => []);
+      webhookDeliveries = deliveries.map((d) => ({
+        ...d,
+        createdAt: Number(d.createdAt),
+      }));
     }
     initialState = detailRecord ? undefined : "not-found";
     ownerLabel =
@@ -79,17 +138,52 @@ export default async function EnvelopeDetailPage({
     initialState = "error";
   }
 
+  if (!detailRecord) {
+    return (
+      <EnvelopeDetailShell
+        canDeleteFinished={canDeleteFinished}
+        envelopeId={id}
+        externalId={externalId}
+        initialState={initialState}
+        key={id}
+        ownerLabel={ownerLabel}
+        ownerListView={ownerListView}
+        record={undefined}
+        scheduledDeletion={scheduledDeletion}
+      />
+    );
+  }
+
   return (
-    <EnvelopeDetailShell
-      canDeleteFinished={canDeleteFinished}
-      envelopeId={id}
-      externalId={externalId}
-      initialState={initialState}
-      key={id}
-      ownerLabel={ownerLabel}
-      ownerListView={ownerListView}
-      record={detailRecord ?? undefined}
-      scheduledDeletion={scheduledDeletion}
-    />
+    <div className="space-y-6">
+      <EnvelopeDocumentSplitView
+        canDownload={canDownload}
+        canRemind={canRemind}
+        canVoid={canVoid}
+        envelopeId={id}
+        externalId={externalId}
+        record={detailRecord}
+        webhookDeliveries={webhookDeliveries}
+      />
+
+      <details className="panel group p-4 sm:px-6">
+        <summary className="cursor-pointer list-none text-sm font-bold text-(--secondary) transition hover:text-(--fg)">
+          Mais ações, prazo, lembretes automáticos e detalhes avançados
+        </summary>
+        <div className="mt-5 border-t border-(--border) pt-5">
+          <EnvelopeDetailShell
+            canDeleteFinished={canDeleteFinished}
+            envelopeId={id}
+            externalId={externalId}
+            initialState={initialState}
+            key={id}
+            ownerLabel={ownerLabel}
+            ownerListView={ownerListView}
+            record={detailRecord}
+            scheduledDeletion={scheduledDeletion}
+          />
+        </div>
+      </details>
+    </div>
   );
 }
