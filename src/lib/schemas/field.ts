@@ -297,6 +297,9 @@ export const signingSubmissionSchema = z.object({
       password: z.string().min(1).max(128),
     })
     .optional(),
+  signatureFont: z.string().trim().max(64).nullable().optional(),
+  signatureMode: z.enum(["typed", "drawn"]).optional(),
+  signatureText: z.string().trim().max(160).nullable().optional(),
 });
 
 export type FieldPlacement = z.infer<typeof fieldPlacementSchema>;

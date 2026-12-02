@@ -1,5 +1,6 @@
 import {
   EnvelopeDocumentSplitView,
+  type EnvelopeSignerEvidenceItem,
   type EnvelopeWebhookLogItem,
 } from "@/components/envelopes/EnvelopeDocumentSplitView";
 import {
@@ -42,6 +43,7 @@ export default async function EnvelopeDetailPage({
   let scheduledDeletion: EnvelopeDeletionNotice | undefined;
   let externalId: string | null = null;
   let webhookDeliveries: EnvelopeWebhookLogItem[] = [];
+  let signerEvidences: EnvelopeSignerEvidenceItem[] = [];
   let canDownload = true;
   let canEdit = true;
   let canInPerson = true;
@@ -130,6 +132,61 @@ export default async function EnvelopeDetailPage({
         ...d,
         createdAt: Number(d.createdAt),
       }));
+
+      const rawEvidences = await queryMany<{
+        channel: string | null;
+        createdAt: number;
+        hostEmail: string | null;
+        hostName: string | null;
+        ipAddress: string | null;
+        signatureFont: string | null;
+        signatureMode: string | null;
+        signerEmail: string | null;
+        signerId: string | null;
+        signerName: string | null;
+        userAgent: string | null;
+      }>(
+        getDb(),
+        `
+          SELECT
+            ae.created_at AS "createdAt",
+            ae.ip_address AS "ipAddress",
+            ae.user_agent AS "userAgent",
+            ae.metadata->>'signerId' AS "signerId",
+            COALESCE(ae.metadata->>'signerName', ae.actor_email) AS "signerName",
+            COALESCE(ae.metadata->>'signerEmail', ae.actor_email) AS "signerEmail",
+            ae.metadata->>'channel' AS channel,
+            ae.metadata->>'signatureMode' AS "signatureMode",
+            ae.metadata->>'signatureFont' AS "signatureFont",
+            ae.metadata->'inPerson'->>'hostName' AS "hostName",
+            ae.metadata->'inPerson'->>'hostEmail' AS "hostEmail"
+          FROM audit_events ae
+          WHERE ae.envelope_id = $1
+            AND ae.event IN ('signed', 'approved')
+          ORDER BY ae.created_at ASC
+        `,
+        [id],
+      ).catch(() => []);
+
+      signerEvidences = rawEvidences.map((row, idx) => ({
+        channel: row.channel === "in_person" ? "in_person" : "remote",
+        createdAt: Number(row.createdAt),
+        hostLabel: row.hostName
+          ? row.hostEmail && row.hostEmail !== row.hostName
+            ? `${row.hostName} (${row.hostEmail})`
+            : row.hostName
+          : (row.hostEmail ?? null),
+        id: row.signerId ?? `sig-ev-${idx}`,
+        ipAddress: row.ipAddress ?? null,
+        signatureFont: row.signatureFont ?? null,
+        signatureMode:
+          row.signatureMode === "typed" || row.signatureMode === "drawn"
+            ? row.signatureMode
+            : null,
+        signerEmail: row.signerEmail ?? "",
+        signerName: row.signerName ?? "Signatário",
+        userAgent: row.userAgent ?? null,
+      }));
     }
     initialState = detailRecord ? undefined : "not-found";
     ownerLabel =
@@ -188,6 +245,7 @@ export default async function EnvelopeDetailPage({
         externalId={externalId}
         isSuperAdmin={isSuperAdmin}
         record={detailRecord}
+        signerEvidences={signerEvidences}
         webhookDeliveries={webhookDeliveries}
       />
 

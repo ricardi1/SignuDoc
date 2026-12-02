@@ -11,6 +11,10 @@ import {
   normalizeBrandColor,
 } from "@/lib/brand-color";
 import type { SigningPayload } from "@/lib/schemas/signing";
+import {
+  SignaturePadSelector,
+  type SignaturePadValue,
+} from "./SignaturePadSelector";
 import type { SigningWorkspaceBranding } from "./SigningTrustHeader";
 
 type SigningConfirmSheetProps = {
@@ -28,6 +32,7 @@ type SigningConfirmSheetProps = {
   onMeaningConfirmedChange: (checked: boolean) => void;
   onReauthEmailChange: (value: string) => void;
   onReauthPasswordChange: (value: string) => void;
+  onSignaturePadChange?: (value: SignaturePadValue) => void;
   open: boolean;
   part11: SigningPayload["part11"];
   providerSignature: SigningPayload["providerSignature"];
@@ -55,6 +60,7 @@ export function SigningConfirmSheet({
   onMeaningConfirmedChange,
   onReauthEmailChange,
   onReauthPasswordChange,
+  onSignaturePadChange,
   open,
   part11,
   providerSignature,
@@ -178,6 +184,16 @@ export function SigningConfirmSheet({
               ) : null}
             </dl>
           </div>
+
+          {/* Seletor de Assinatura (Digitar com fonte cursiva / Desenhar) */}
+          {!isApprover && onSignaturePadChange ? (
+            <SignaturePadSelector
+              brandColor={branding.brandColor}
+              disabled={isSubmitting}
+              onChange={onSignaturePadChange}
+              signerName={record.signer.name}
+            />
+          ) : null}
 
           {/* Consentimento legal efetivo do workspace */}
           <div className="space-y-2.5">

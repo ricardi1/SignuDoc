@@ -12,6 +12,7 @@ import type { FieldRecord } from "../schemas/field.ts";
 import type { SignerRecord } from "../schemas/signer.ts";
 import { buildSignatureManifestation } from "../signature-meanings.ts";
 import { formatBrazilDateTimeFromUnix } from "../format-date.ts";
+import { formatSignatureMethodLabel } from "../signature-fonts.ts";
 import { formatTaxIdLabel } from "../tax-id.ts";
 import { hasSharedSigningStep, signingStepOf } from "../signing-steps.ts";
 import { describeSignerCorrectedEvent } from "./audit.ts";
@@ -2215,9 +2216,23 @@ function describeSignerEvidence(
     );
   }
 
+  const signatureModeMeta =
+    typeof signed?.metadata?.signatureMode === "string"
+      ? signed.metadata.signatureMode
+      : null;
+  const signatureFontMeta =
+    typeof signed?.metadata?.signatureFont === "string"
+      ? signed.metadata.signatureFont
+      : null;
+  const formattedMethod = formatSignatureMethodLabel(
+    signatureModeMeta,
+    signatureFontMeta,
+  );
   const methods = readStringArray(signed?.metadata?.signatureMethods);
 
-  if (methods.length > 0) {
+  if (formattedMethod) {
+    details.push(`Método da assinatura: ${formattedMethod}`);
+  } else if (methods.length > 0) {
     details.push(`Assinatura adotada por: ${methods.join(", ")}`);
   }
 
@@ -2243,10 +2258,41 @@ function describeSignerEvidence(
     );
   }
 
+  if (signed?.createdAt) {
+    details.push(
+      `Data/hora: ${formatBrazilDateTimeFromUnix(signed.createdAt)} (America/Sao_Paulo / UTC-3)`,
+    );
+  }
+
   if (!redacted && signed?.ipAddress) {
     details.push(
       `${approver ? "Aprovado" : "Assinado"} do IP ${signed.ipAddress}`,
     );
+  }
+
+  if (!redacted && signed?.userAgent) {
+    const ua = signed.userAgent.trim();
+    const browser = /Edg\//i.test(ua)
+      ? "Microsoft Edge"
+      : /Chrome\//i.test(ua)
+        ? "Google Chrome"
+        : /Firefox\//i.test(ua)
+          ? "Mozilla Firefox"
+          : /Safari\//i.test(ua)
+            ? "Safari"
+            : "Navegador Web";
+    const os = /iPhone|iPad|iOS/i.test(ua)
+      ? "iOS"
+      : /Android/i.test(ua)
+        ? "Android"
+        : /Mac OS X|Macintosh/i.test(ua)
+          ? "macOS"
+          : /Windows/i.test(ua)
+            ? "Windows"
+            : /Linux/i.test(ua)
+              ? "Linux"
+              : "Dispositivo";
+    details.push(`Dispositivo / Navegador: ${browser} em ${os}`);
   }
 
   const geoFromAudit =

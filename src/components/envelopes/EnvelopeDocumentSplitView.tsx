@@ -44,6 +44,7 @@ import { cn } from "@/lib/cn";
 import type { EnvelopeDetailData } from "@/lib/envelopes";
 import { formatBrazilDateTimeFromUnix } from "@/lib/format-date";
 import type { WorkspacePermission } from "@/lib/permissions";
+import { formatSignatureMethodLabel } from "@/lib/signature-fonts";
 import { formatSignerRoleLabel } from "@/lib/signing-format";
 
 export type EnvelopeWebhookLogItem = {
@@ -54,6 +55,46 @@ export type EnvelopeWebhookLogItem = {
   statusCode: number | null;
   success: boolean;
 };
+
+export type EnvelopeSignerEvidenceItem = {
+  channel: "in_person" | "remote";
+  createdAt: number;
+  hostLabel: string | null;
+  id: string;
+  ipAddress: string | null;
+  signatureFont: string | null;
+  signatureMode: "drawn" | "typed" | null;
+  signerEmail: string;
+  signerName: string;
+  userAgent: string | null;
+};
+
+function summarizeUserAgent(ua: string | null): string | null {
+  if (!ua?.trim()) {
+    return null;
+  }
+  const browser = /Edg\//i.test(ua)
+    ? "Edge"
+    : /Chrome\//i.test(ua)
+      ? "Chrome"
+      : /Firefox\//i.test(ua)
+        ? "Firefox"
+        : /Safari\//i.test(ua)
+          ? "Safari"
+          : "Navegador Web";
+  const os = /iPhone|iPad|iOS/i.test(ua)
+    ? "iOS"
+    : /Android/i.test(ua)
+      ? "Android"
+      : /Mac OS X|Macintosh/i.test(ua)
+        ? "macOS"
+        : /Windows/i.test(ua)
+          ? "Windows"
+          : /Linux/i.test(ua)
+            ? "Linux"
+            : "Dispositivo";
+  return `${browser} · ${os}`;
+}
 
 type SideTab = "audit" | "signers" | "webhooks";
 type PdfVariant = "original" | "signed";
@@ -69,6 +110,7 @@ type EnvelopeDocumentSplitViewProps = {
   externalId: string | null;
   isSuperAdmin?: boolean;
   record: EnvelopeDetailData;
+  signerEvidences?: EnvelopeSignerEvidenceItem[];
   webhookDeliveries: EnvelopeWebhookLogItem[];
 };
 
@@ -109,6 +151,7 @@ export function EnvelopeDocumentSplitView({
   externalId,
   isSuperAdmin = false,
   record,
+  signerEvidences = [],
   webhookDeliveries,
 }: EnvelopeDocumentSplitViewProps) {
   const router = useRouter();
@@ -777,27 +820,87 @@ export function EnvelopeDocumentSplitView({
                 )}
               </div>
             ) : sideTab === "audit" ? (
-              <ol className="space-y-3">
-                {record.timeline.length === 0 ? (
-                  <p className="text-sm text-(--secondary)">
-                    Nenhum evento registrado ainda.
-                  </p>
-                ) : (
-                  record.timeline.map((item) => (
-                    <li
-                      className="rounded-xl border border-(--border) bg-(--paper) p-3 text-xs"
-                      key={item.id}
-                    >
-                      <p className="font-semibold text-(--fg)">
-                        {item.description}
-                      </p>
-                      <p className="mt-1 text-[0.7rem] text-(--tertiary)">
-                        {item.timestamp}
-                      </p>
-                    </li>
-                  ))
-                )}
-              </ol>
+              <div className="space-y-4">
+                {signerEvidences.length > 0 ? (
+                  <div className="space-y-2.5">
+                    <p className="text-[0.7rem] font-bold uppercase tracking-wider text-(--tertiary)">
+                      Evidências dos signatários
+                    </p>
+                    {signerEvidences.map((ev) => {
+                      const methodLabel = formatSignatureMethodLabel(
+                        ev.signatureMode,
+                        ev.signatureFont,
+                      );
+                      const uaSummary = summarizeUserAgent(ev.userAgent);
+                      return (
+                        <div
+                          className="space-y-1.5 rounded-xl border border-(--border) bg-(--surface-subtle) p-3 text-xs"
+                          key={ev.id}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate font-bold text-(--fg)">
+                              {ev.signerName}
+                            </span>
+                            <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[0.68rem] font-semibold text-(--secondary) ring-1 ring-(--border)">
+                              {ev.channel === "in_person"
+                                ? "Presencial"
+                                : "Remota"}
+                            </span>
+                          </div>
+                          <p className="text-[0.72rem] text-(--secondary)">
+                            {formatBrazilDateTimeFromUnix(ev.createdAt)}{" "}
+                            <span className="text-(--tertiary)">
+                              (America/Sao_Paulo · UTC-3)
+                            </span>
+                          </p>
+                          {ev.ipAddress ? (
+                            <p className="font-mono text-[0.72rem] text-(--fg)">
+                              IP: {ev.ipAddress}
+                            </p>
+                          ) : null}
+                          {methodLabel ? (
+                            <p className="text-[0.72rem] text-(--secondary)">
+                              Método: <strong>{methodLabel}</strong>
+                            </p>
+                          ) : null}
+                          {uaSummary ? (
+                            <p className="text-[0.72rem] text-(--tertiary)">
+                              Dispositivo: {uaSummary}
+                            </p>
+                          ) : null}
+                          {ev.channel === "in_person" && ev.hostLabel ? (
+                            <p className="text-[0.72rem] text-(--tertiary)">
+                              Operador: {ev.hostLabel}
+                            </p>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+
+                <ol className="space-y-3">
+                  {record.timeline.length === 0 ? (
+                    <p className="text-sm text-(--secondary)">
+                      Nenhum evento registrado ainda.
+                    </p>
+                  ) : (
+                    record.timeline.map((item) => (
+                      <li
+                        className="rounded-xl border border-(--border) bg-(--paper) p-3 text-xs"
+                        key={item.id}
+                      >
+                        <p className="font-semibold text-(--fg)">
+                          {item.description}
+                        </p>
+                        <p className="mt-1 text-[0.7rem] text-(--tertiary)">
+                          {item.timestamp}
+                        </p>
+                      </li>
+                    ))
+                  )}
+                </ol>
+              </div>
             ) : (
               <div className="space-y-2.5">
                 {webhookDeliveries.length === 0 ? (

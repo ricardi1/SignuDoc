@@ -19,7 +19,12 @@ import {
 import { useBranding } from "@/components/layout/branding-provider";
 import { PublicLegalFooter } from "@/components/layout/public-legal-links";
 import { PdfContinuousViewer } from "@/components/signing/PdfContinuousViewer";
+import {
+  renderTypedSignatureToPngDataUrl,
+  type SignaturePadValue,
+} from "@/components/signing/SignaturePadSelector";
 import { SigningConfirmSheet } from "@/components/signing/SigningConfirmSheet";
+import { DEFAULT_SIGNATURE_FONT_ID } from "@/lib/signature-fonts";
 import {
   SigningTrustHeader,
   type SigningWorkspaceBranding,
@@ -552,6 +557,14 @@ export function SigningLiveShell({
   const [isDeclineDialogOpen, setIsDeclineDialogOpen] = useState(false);
   const [isDeclining, setIsDeclining] = useState(false);
   const [isFinishDialogOpen, setIsFinishDialogOpen] = useState(false);
+  const [signaturePadValue, setSignaturePadValue] = useState<SignaturePadValue>(
+    () => ({
+      drawnDataUrl: null,
+      mode: "typed",
+      signatureFont: DEFAULT_SIGNATURE_FONT_ID,
+      signatureText: record.signer.name,
+    }),
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Part 11 envelopes: the signer's email address and password, given again
   // for this signature, and their confirmation of what it means.
@@ -879,35 +892,75 @@ export function SigningLiveShell({
       const geolocationPayload = record.requestGeolocation
         ? (geolocation ?? { status: "skipped" as const })
         : undefined;
+
+      let submissionBody: Record<string, unknown>;
+      if (isApprover) {
+        submissionBody = {
+          clientTimezoneOffsetMinutes: new Date().getTimezoneOffset(),
+          ...(geolocationPayload ? { geolocation: geolocationPayload } : {}),
+        };
+      } else {
+        const basePayload = buildSigningSubmissionPayload(
+          record,
+          enteredValues,
+        );
+        const signaturePngDataUrl =
+          signaturePadValue.mode === "typed"
+            ? await renderTypedSignatureToPngDataUrl({
+                fontId: signaturePadValue.signatureFont,
+                text: signaturePadValue.signatureText.trim() || record.signer.name,
+              })
+            : signaturePadValue.drawnDataUrl;
+
+        const signatureFieldIds = new Set(
+          record.currentSignerFields
+            .filter((field) => field.type === "signature")
+            .map((field) => field.id),
+        );
+
+        const mergedFields = signaturePngDataUrl
+          ? basePayload.fields.map((field) =>
+              signatureFieldIds.has(field.fieldId)
+                ? {
+                    fieldId: field.fieldId,
+                    imageDataUrl: signaturePngDataUrl,
+                    inputMethod: "drawn" as const,
+                  }
+                : field,
+            )
+          : basePayload.fields;
+
+        submissionBody = {
+          ...basePayload,
+          fields: mergedFields,
+          signatureFont:
+            signaturePadValue.mode === "typed"
+              ? signaturePadValue.signatureFont
+              : null,
+          signatureMode: signaturePadValue.mode,
+          signatureText:
+            signaturePadValue.mode === "typed"
+              ? signaturePadValue.signatureText.trim() || record.signer.name
+              : null,
+          ...(geolocationPayload ? { geolocation: geolocationPayload } : {}),
+          ...(part11
+            ? {
+                reauthentication: {
+                  email: reauthEmail,
+                  meaningConfirmed: true,
+                  password: reauthPassword,
+                },
+              }
+            : {}),
+        };
+      }
+
       const response = await fetch(
         isApprover && record.approveUrl
           ? record.approveUrl
           : (providerSignature?.startUrl ?? record.submitUrl),
         {
-          body: JSON.stringify(
-            isApprover
-              ? {
-                  clientTimezoneOffsetMinutes: new Date().getTimezoneOffset(),
-                  ...(geolocationPayload
-                    ? { geolocation: geolocationPayload }
-                    : {}),
-                }
-              : {
-                  ...buildSigningSubmissionPayload(record, enteredValues),
-                  ...(geolocationPayload
-                    ? { geolocation: geolocationPayload }
-                    : {}),
-                  ...(part11
-                    ? {
-                        reauthentication: {
-                          email: reauthEmail,
-                          meaningConfirmed: true,
-                          password: reauthPassword,
-                        },
-                      }
-                    : {}),
-                },
-          ),
+          body: JSON.stringify(submissionBody),
           headers: {
             "content-type": "application/json",
           },
@@ -1555,7 +1608,13 @@ export function SigningLiveShell({
       <SigningConfirmSheet
         branding={effectiveBranding}
         confirmDisabled={
-          !isReauthReady || (consentedAt === null && !isConsentChecked)
+          !isReauthReady ||
+          (consentedAt === null && !isConsentChecked) ||
+          (!isApprover &&
+            ((signaturePadValue.mode === "typed" &&
+              !signaturePadValue.signatureText.trim()) ||
+              (signaturePadValue.mode === "drawn" &&
+                !signaturePadValue.drawnDataUrl)))
         }
         confirmLabel={
           isApprover
@@ -1579,6 +1638,7 @@ export function SigningLiveShell({
         onConfirm={() => {
           void handleFinishSigning();
         }}
+        onSignaturePadChange={setSignaturePadValue}
         onConsentCheckedChange={setIsConsentChecked}
         onMeaningConfirmedChange={setIsMeaningConfirmed}
         onReauthEmailChange={setReauthEmail}

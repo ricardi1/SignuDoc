@@ -1101,7 +1101,10 @@ function buildSignedAuditEvent(input: {
   inPerson?: { hostEmail: string; hostName: string } | null;
   part11?: Part11SignatureRecord | null;
   providerSignature?: ProviderSignatureEvidence | null;
+  signatureFont?: string | null;
   signatureMethods: readonly string[];
+  signatureMode?: "drawn" | "typed" | null;
+  signatureText?: string | null;
   requestMeta: SigningRequestMeta;
   signer: ReturnType<typeof signerRecordSchema.parse>;
   submittedAt: number;
@@ -1120,6 +1123,7 @@ function buildSignedAuditEvent(input: {
     id: randomUUID(),
     ipAddress: input.requestMeta.ipAddress ?? null,
     metadata: {
+      channel: input.inPerson ? "in_person" : "remote",
       signerEmail: input.signer.email,
       signerId: input.signer.id,
       signerName: input.signer.name,
@@ -1128,6 +1132,9 @@ function buildSignedAuditEvent(input: {
       ...(approval ? { role: "approver" } : {}),
       authMethods: [...input.authMethods],
       signatureMethods: [...input.signatureMethods],
+      ...(input.signatureMode ? { signatureMode: input.signatureMode } : {}),
+      ...(input.signatureFont ? { signatureFont: input.signatureFont } : {}),
+      ...(input.signatureText ? { signatureText: input.signatureText } : {}),
       timezoneOffsetMinutes: input.timezoneOffsetMinutes,
       ...(input.geolocation ? { geolocation: input.geolocation } : {}),
       ...(input.inPerson ? { inPerson: input.inPerson } : {}),
@@ -3338,6 +3345,7 @@ async function submitSigningOnce(
       inPerson: inPersonEvidence,
       part11: part11Signature,
       providerSignature: providerSignature?.evidence ?? null,
+      signatureFont: parsedInput.signatureFont ?? null,
       signatureMethods: [
         ...new Set(
           [...fieldUpdates.values()]
@@ -3355,6 +3363,8 @@ async function submitSigningOnce(
             ),
         ),
       ],
+      signatureMode: parsedInput.signatureMode ?? null,
+      signatureText: parsedInput.signatureText ?? null,
       requestMeta,
       signer: context.signer,
       submittedAt,
@@ -3455,7 +3465,11 @@ async function submitSigningOnce(
               geo_lat = $6,
               geo_lng = $7,
               geo_accuracy = $8,
-              geo_status = $9
+              geo_status = $9,
+              signed_ip = $10,
+              signature_mode = $11,
+              signature_font = $12,
+              signature_text = $13
             WHERE id = $3
               AND envelope_id = $4
               AND status = 'notified'
@@ -3477,6 +3491,10 @@ async function submitSigningOnce(
               ? (parsedInput.geolocation.accuracy ?? null)
               : null,
             parsedInput.geolocation?.status ?? null,
+            requestMeta.ipAddress ?? null,
+            parsedInput.signatureMode ?? null,
+            parsedInput.signatureFont ?? null,
+            parsedInput.signatureText ?? null,
           ],
         );
 
@@ -3846,7 +3864,11 @@ async function submitSigningOnce(
               geo_lat = $6,
               geo_lng = $7,
               geo_accuracy = $8,
-              geo_status = $9
+              geo_status = $9,
+              signed_ip = $10,
+              signature_mode = $11,
+              signature_font = $12,
+              signature_text = $13
             WHERE id = $3
               AND envelope_id = $4
               AND status = 'notified'
@@ -3868,6 +3890,10 @@ async function submitSigningOnce(
               ? (parsedInput.geolocation.accuracy ?? null)
               : null,
             parsedInput.geolocation?.status ?? null,
+            requestMeta.ipAddress ?? null,
+            parsedInput.signatureMode ?? null,
+            parsedInput.signatureFont ?? null,
+            parsedInput.signatureText ?? null,
           ],
         );
 

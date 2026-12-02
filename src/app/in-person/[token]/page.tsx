@@ -8,6 +8,7 @@ import {
   getClientIpAddress,
   getRequestUserAgent,
 } from "@/lib/security/request";
+import { SIGNATURE_FONT_VARIABLES_CLASSNAME } from "@/lib/signature-fonts-loader";
 import { verifiedMethodsFromCookies } from "@/lib/signer-checks";
 import { getSigningPayloadForToken } from "@/lib/signing";
 
@@ -35,7 +36,11 @@ export default async function InPersonSigningPage({
       ),
     });
 
-    return <InPersonSigningShell record={record} token={token} />;
+    return (
+      <div className={SIGNATURE_FONT_VARIABLES_CLASSNAME}>
+        <InPersonSigningShell record={record} token={token} />
+      </div>
+    );
   } catch {
     return (
       <div className="flex min-h-screen flex-col bg-(--bg)">
