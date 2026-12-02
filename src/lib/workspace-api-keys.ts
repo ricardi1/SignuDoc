@@ -109,7 +109,7 @@ export async function authenticateWorkspaceApiKey(
         workspace_id AS "workspaceId"
       FROM api_keys
       WHERE key_hash = $1
-        AND is_active = true
+        AND COALESCE(is_active, true) = true
         AND revoked_at IS NULL
         AND (expires_at IS NULL OR expires_at > $2)
       LIMIT 1

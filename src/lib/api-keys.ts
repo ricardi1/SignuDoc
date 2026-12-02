@@ -66,6 +66,7 @@ export type ApiKeyPrincipal = {
     id: string;
     name: string;
     scope: ApiKeyScope;
+    workspaceId?: string | null;
   };
   user: {
     email: string;
@@ -112,11 +113,15 @@ export function generateApiKey(): string {
 }
 
 /**
- * Whether a string has the shape of one of our keys. Checked before the
- * database is asked, so stray headers cost nothing.
+ * Whether a string has the shape of one of our keys (organization `sdk_` or
+ * workspace `sk_live_`). Checked before the database is asked, so stray
+ * headers cost nothing.
  */
 export function looksLikeApiKey(value: string): boolean {
-  return /^sdk_[A-Za-z0-9_-]{43}$/.test(value);
+  return (
+    /^sdk_[A-Za-z0-9_-]{43}$/.test(value) ||
+    /^sk_live_[A-Za-z0-9_-]{24,128}$/.test(value)
+  );
 }
 
 /**
@@ -468,6 +473,7 @@ export async function authenticateApiKey(
     return null;
   }
 
+  const isWorkspaceKey = presented.startsWith("sk_live_");
   const presentedHash = hashApiKey(presented);
   const row = await queryOne<{
     email: string;
@@ -477,9 +483,10 @@ export async function authenticateApiKey(
     lastUsedAt: number | null;
     name: string;
     role: string;
-    scope: ApiKeyScope;
+    scope: ApiKeyScope | null;
     userId: string;
     userName: string;
+    workspaceId: string | null;
   }>(
     database,
     `
@@ -489,14 +496,16 @@ export async function authenticateApiKey(
         k.scope,
         k.key_hash AS "keyHash",
         k.last_used_at AS "lastUsedAt",
+        k.workspace_id AS "workspaceId",
         u.id AS "userId",
         u.email,
         u.name AS "userName",
         u.role,
         u."emailVerified" AS "emailVerified"
       FROM api_keys k
-      JOIN "user" u ON u.id = k.user_id
+      JOIN "user" u ON u.id = COALESCE(k.user_id, k.created_by)
       WHERE k.key_hash = $1
+        AND COALESCE(k.is_active, true) = true
         AND k.revoked_at IS NULL
         AND (k.expires_at IS NULL OR k.expires_at > $2)
         AND NOT EXISTS (
@@ -508,8 +517,7 @@ export async function authenticateApiKey(
 
   if (
     !row ||
-    row.role !== "admin" ||
-    row.emailVerified !== true ||
+    (!isWorkspaceKey && (row.role !== "admin" || row.emailVerified !== true)) ||
     // The lookup was by hash already; this only guards against a database
     // that compares text loosely.
     !timingSafeEqual(Buffer.from(row.keyHash), Buffer.from(presentedHash))
@@ -540,7 +548,12 @@ export async function authenticateApiKey(
   }
 
   return {
-    apiKey: { id: row.id, name: row.name, scope: row.scope },
+    apiKey: {
+      id: row.id,
+      name: row.name,
+      scope: row.scope ?? "write",
+      workspaceId: row.workspaceId,
+    },
     user: { email: row.email, id: row.userId, name: row.userName },
   };
 }
