@@ -232,17 +232,30 @@ export function toApiEnvelope(
   };
 }
 
-/** One envelope the account can see, or null. */
+/** One envelope the account (or its workspace/org API key) can see, or null. */
 export async function getApiEnvelope(
   userId: string,
   envelopeId: string,
   database: DbExecutor = getDb(),
+  options: { allowAnyOwner?: boolean; workspaceId?: string | null } = {},
 ): Promise<ApiEnvelope | null> {
-  const row = await queryOne<EnvelopeRow>(
-    database,
-    `SELECT ${ENVELOPE_COLUMNS} FROM envelopes e WHERE e.id = $1 AND e.user_id = $2`,
-    [envelopeId, userId],
-  );
+  const row = options.workspaceId
+    ? await queryOne<EnvelopeRow>(
+        database,
+        `SELECT ${ENVELOPE_COLUMNS} FROM envelopes e WHERE e.id = $1 AND (e.workspace_id = $2 OR e.user_id = $3)`,
+        [envelopeId, options.workspaceId, userId],
+      )
+    : options.allowAnyOwner
+      ? await queryOne<EnvelopeRow>(
+          database,
+          `SELECT ${ENVELOPE_COLUMNS} FROM envelopes e WHERE e.id = $1`,
+          [envelopeId],
+        )
+      : await queryOne<EnvelopeRow>(
+          database,
+          `SELECT ${ENVELOPE_COLUMNS} FROM envelopes e WHERE e.id = $1 AND e.user_id = $2`,
+          [envelopeId, userId],
+        );
 
   if (!row) {
     return null;

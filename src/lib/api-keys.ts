@@ -119,7 +119,7 @@ export function generateApiKey(): string {
  */
 export function looksLikeApiKey(value: string): boolean {
   return (
-    /^sdk_[A-Za-z0-9_-]{43}$/.test(value) ||
+    /^sdk_[A-Za-z0-9_-]{24,128}$/.test(value) ||
     /^sk_live_[A-Za-z0-9_-]{24,128}$/.test(value)
   );
 }
@@ -135,7 +135,7 @@ export function readBearerToken(headers: Headers): string | null {
     return null;
   }
 
-  const match = /^Bearer\s+(\S+)\s*$/i.exec(header);
+  const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
 
   return match?.[1] ?? null;
 }
@@ -473,19 +473,21 @@ export async function authenticateApiKey(
     return null;
   }
 
-  const isWorkspaceKey = presented.startsWith("sk_live_");
+  const isWorkspacePrefix = presented.startsWith("sk_live_");
   const presentedHash = hashApiKey(presented);
   const row = await queryOne<{
-    email: string;
-    emailVerified: boolean;
+    createdBy: string | null;
+    email: string | null;
+    emailVerified: boolean | null;
     id: string;
     keyHash: string;
+    keyUserId: string | null;
     lastUsedAt: number | null;
     name: string;
-    role: string;
+    role: string | null;
     scope: ApiKeyScope | null;
-    userId: string;
-    userName: string;
+    userId: string | null;
+    userName: string | null;
     workspaceId: string | null;
   }>(
     database,
@@ -497,30 +499,48 @@ export async function authenticateApiKey(
         k.key_hash AS "keyHash",
         k.last_used_at AS "lastUsedAt",
         k.workspace_id AS "workspaceId",
+        k.user_id AS "keyUserId",
+        k.created_by AS "createdBy",
         u.id AS "userId",
         u.email,
         u.name AS "userName",
         u.role,
         u."emailVerified" AS "emailVerified"
       FROM api_keys k
-      JOIN "user" u ON u.id = COALESCE(k.user_id, k.created_by)
+      LEFT JOIN public."user" u ON u.id = COALESCE(k.user_id, k.created_by)
       WHERE k.key_hash = $1
         AND COALESCE(k.is_active, true) = true
         AND k.revoked_at IS NULL
         AND (k.expires_at IS NULL OR k.expires_at > $2)
         AND NOT EXISTS (
-          SELECT 1 FROM account_closure_requests c WHERE c.user_id = u.id
+          SELECT 1
+          FROM account_closure_requests c
+          WHERE c.user_id = COALESCE(u.id, k.user_id, k.created_by)
         )
+      LIMIT 1
     `,
     [presentedHash, now],
   );
 
+  if (!row) {
+    return null;
+  }
+
+  const isWorkspaceKey = isWorkspacePrefix || row.workspaceId !== null;
+  const resolvedUserId = row.userId ?? row.keyUserId ?? row.createdBy;
+  const storedHashBuffer = Buffer.from(row.keyHash);
+  const presentedHashBuffer = Buffer.from(presentedHash);
+
   if (
-    !row ||
-    (!isWorkspaceKey && (row.role !== "admin" || row.emailVerified !== true)) ||
+    !resolvedUserId ||
+    (!isWorkspaceKey &&
+      (row.userId === null ||
+        row.role !== "admin" ||
+        row.emailVerified !== true)) ||
     // The lookup was by hash already; this only guards against a database
     // that compares text loosely.
-    !timingSafeEqual(Buffer.from(row.keyHash), Buffer.from(presentedHash))
+    storedHashBuffer.length !== presentedHashBuffer.length ||
+    !timingSafeEqual(storedHashBuffer, presentedHashBuffer)
   ) {
     return null;
   }
@@ -554,6 +574,10 @@ export async function authenticateApiKey(
       scope: row.scope ?? "write",
       workspaceId: row.workspaceId,
     },
-    user: { email: row.email, id: row.userId, name: row.userName },
+    user: {
+      email: row.email ?? "api@signudoc.local",
+      id: resolvedUserId,
+      name: row.userName ?? row.name,
+    },
   };
 }
