@@ -4,7 +4,10 @@ import { apiError } from "@/lib/api/http";
 import { handleApi } from "@/lib/api/route";
 import { getDb, queryOne } from "@/lib/db/connection";
 import { applyPendingWatermark } from "@/lib/services/pdf-watermark";
-import { createStorageService } from "@/lib/services/storage";
+import {
+  buildContentDisposition,
+  createStorageService,
+} from "@/lib/services/storage";
 
 const NO_STORE = { "cache-control": "private, no-store" };
 
@@ -69,19 +72,20 @@ export async function GET(request: Request, context: DownloadRouteContext) {
           ? stored.body
           : await applyPendingWatermark(stored.body);
 
-        const safeFileName = (
+        const rawName = (
           envelope.sourcePdfFilename || `${envelope.title}.pdf`
-        )
-          .replace(/[^\w.\-() ]+/g, "_")
-          .slice(0, 180);
-        const finalFileName = safeFileName.toLowerCase().endsWith(".pdf")
-          ? safeFileName
-          : `${safeFileName}.pdf`;
+        ).slice(0, 180);
+        const finalFileName = rawName.toLowerCase().endsWith(".pdf")
+          ? rawName
+          : `${rawName}.pdf`;
 
         return new NextResponse(Buffer.from(pdfBytes), {
           headers: {
             ...NO_STORE,
-            "content-disposition": `attachment; filename="${finalFileName}"`,
+            "content-disposition": buildContentDisposition(
+              finalFileName,
+              "attachment",
+            ),
             "content-length": String(pdfBytes.length),
             "content-type": "application/pdf",
           },

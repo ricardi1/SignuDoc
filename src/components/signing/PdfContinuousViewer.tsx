@@ -52,6 +52,26 @@ function clampZoom(value: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100));
 }
 
+function appendDownloadParam(url: string): string {
+  if (!url) {
+    return url;
+  }
+
+  try {
+    const isAbsolute = /^https?:\/\//i.test(url);
+    const parsed = new URL(
+      url,
+      typeof window !== "undefined" ? window.location.origin : "http://localhost",
+    );
+    parsed.searchParams.set("download", "1");
+    return isAbsolute
+      ? parsed.toString()
+      : `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return url.includes("?") ? `${url}&download=1` : `${url}?download=1`;
+  }
+}
+
 export function PdfContinuousViewer({
   documentUrl,
   onDocumentStateChange,
@@ -295,7 +315,7 @@ export function PdfContinuousViewer({
           <a
             className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-(--border) bg-white px-3 text-xs font-semibold text-(--fg) transition hover:bg-(--surface)"
             download="documento.pdf"
-            href={`${documentUrl}?download=1`}
+            href={appendDownloadParam(documentUrl)}
           >
             <DownloadIcon aria-hidden="true" className="size-3.5" />
             <span className="hidden sm:inline">Baixar PDF</span>
@@ -332,7 +352,7 @@ export function PdfContinuousViewer({
               </button>
               <a
                 className="btn-quiet inline-flex items-center justify-center gap-2 text-sm"
-                href={`${documentUrl}?download=1`}
+                href={appendDownloadParam(documentUrl)}
                 rel="noopener noreferrer"
                 target="_blank"
               >

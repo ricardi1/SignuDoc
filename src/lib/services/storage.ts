@@ -34,7 +34,13 @@ export function buildContentDisposition(
   // toWellFormed() swaps a lone surrogate for U+FFFD, since
   // encodeURIComponent throws on one.
   const wellFormedName = fileName.toWellFormed();
-  const fallbackName = wellFormedName.replace(/[^\x20-\x7e]+|["\\]+/g, "_");
+  const fallbackName =
+    wellFormedName
+      .replace(/[\u2013\u2014\u2212]/g, "-")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^\x20-\x7e]+|["\\]+/g, "_")
+      .trim() || "documento.pdf";
   const encodedName = encodeURIComponent(wellFormedName).replace(
     /['()*]/g,
     (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,

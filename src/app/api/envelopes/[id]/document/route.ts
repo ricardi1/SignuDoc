@@ -71,12 +71,15 @@ export async function GET(
         : document.body;
     const responseBody = pdfBytes.slice().buffer as ArrayBuffer;
 
+    const wantsDownload =
+      new URL(request.url).searchParams.get("download") === "1";
+
     return new Response(responseBody, {
       headers: {
         "cache-control": "private, no-store",
         "content-disposition": buildContentDisposition(
           document.fileName,
-          "inline",
+          wantsDownload ? "attachment" : "inline",
         ),
         "content-length": String(pdfBytes.length),
         "content-type": document.contentType,
