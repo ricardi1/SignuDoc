@@ -64,6 +64,8 @@ export const fieldPlacementSchema = z
     options: z.array(fieldOptionSchema).max(MAX_FIELD_OPTIONS).optional(),
     // The group a radio button belongs to. The signer picks one per group.
     groupId: z.string().trim().min(1).max(64).optional(),
+    // Shared identifier for fields replicated across multiple pages.
+    replicaGroupId: z.string().trim().min(1).max(64).optional(),
   })
   .superRefine((field, ctx) => {
     if (field.label !== undefined && !isWellFormedUnicode(field.label)) {

@@ -4,7 +4,10 @@ import {
   CalendarIcon,
   CaseSensitiveIcon,
   CircleDotIcon,
+  CopyPlusIcon,
   HashIcon,
+  LayersIcon,
+  RefreshCwIcon,
   SignatureIcon,
   SquareCheckIcon,
   SquareChevronDownIcon,
@@ -26,6 +29,12 @@ import {
 } from "react";
 
 import { type PrepareEnvelopeData } from "@/lib/envelopes";
+import { ReplicateFieldDialog } from "@/components/envelopes/ReplicateFieldDialog";
+import {
+  generateReplicatedFields,
+  syncReplicaGroupGeometry,
+  type PageDimension,
+} from "@/lib/field-replication";
 import {
   describeChoiceFieldProblem,
   findChoiceFieldProblem,
@@ -139,10 +148,15 @@ type FieldEditorProps = {
   groupSize: number;
   onAddRadioButton: () => void;
   onDelete: () => void;
+  onOpenReplicate: () => void;
+  onRemoveReplicaGroup: () => void;
   onSetLabel: (label: string | undefined) => void;
   onSetOptions: (options: string[]) => void;
   onSetRequired: (required: boolean) => void;
   onSignerChange: (signerId: string) => void;
+  onSyncReplicaGroup: () => void;
+  pageCount: number;
+  replicaGroupCount: number;
   signers: readonly PrepareShellSigner[];
 };
 
@@ -298,6 +312,8 @@ function buildLiveFields(
     label: field.label,
     options: field.options ? [...field.options] : undefined,
     page: field.page,
+    replicaGroupId:
+      "replicaGroupId" in field ? field.replicaGroupId : undefined,
     required: field.required,
     signerId: field.signerId,
     type: field.type,
@@ -345,6 +361,7 @@ function buildFieldRequest(fields: readonly PrepareField[]) {
       label: field.label,
       options: field.type === "dropdown" ? (field.options ?? []) : undefined,
       page: field.page,
+      replicaGroupId: field.replicaGroupId,
       required: field.required,
       signerId: field.signerId,
       type: field.type,
@@ -483,6 +500,7 @@ function PrepareLiveShellContent({
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
   const [armedTool, setArmedTool] = useState<PrepareFieldType | null>(null);
   const [fields, setFields] = useState<PrepareField[]>(initialFields);
+  const [replicateDialogOpen, setReplicateDialogOpen] = useState(false);
   const [isMobileToolsOpen, setIsMobileToolsOpen] = useState(false);
   const openMobileToolsRef = useRef<HTMLButtonElement>(null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
@@ -550,12 +568,39 @@ function PrepareLiveShellContent({
   const selectedGroupSize = selectedField
     ? fields.filter((field) => isSameChoice(selectedField, field)).length
     : 0;
+  const pageDimensionsMap = new Map<number, PageDimension>(
+    record.pages.map((p) => [
+      p.pageNumber,
+      {
+        heightPt: p.heightPt,
+        pageNumber: p.pageNumber,
+        widthPt: p.widthPt,
+      },
+    ]),
+  );
+  const selectedReplicaGroupCount = selectedField?.replicaGroupId
+    ? fields.filter(
+        (field) => field.replicaGroupId === selectedField.replicaGroupId,
+      ).length
+    : 0;
   const fieldEditorActions = selectedField
     ? {
         onAddRadioButton: () =>
           addRadioButton(selectedField.id, setFields, setSelectedFieldId),
         onDelete: () =>
           deleteField(selectedField.id, setFields, setSelectedFieldId),
+        onOpenReplicate: () => setReplicateDialogOpen(true),
+        onRemoveReplicaGroup: () => {
+          const groupId = selectedField.replicaGroupId;
+          if (!groupId) {
+            return;
+          }
+          setFields((currentFields) =>
+            currentFields.filter(
+              (f) => f.id === selectedField.id || f.replicaGroupId !== groupId,
+            ),
+          );
+        },
         onSetLabel: (label: string | undefined) =>
           updateField(selectedField.id, { label }, setFields),
         onSetOptions: (options: string[]) =>
@@ -566,6 +611,17 @@ function PrepareLiveShellContent({
           setSelectedSignerId(signerId);
           reassignField(selectedField.id, signerId, setFields);
         },
+        onSyncReplicaGroup: () => {
+          setFields((currentFields) =>
+            syncReplicaGroupGeometry(
+              currentFields,
+              selectedField,
+              pageDimensionsMap,
+            ),
+          );
+        },
+        pageCount,
+        replicaGroupCount: selectedReplicaGroupCount,
       }
     : null;
 
@@ -1318,6 +1374,45 @@ function PrepareLiveShellContent({
         </aside>
       </div>
 
+      {selectedField && pageCount > 1 ? (
+        <ReplicateFieldDialog
+          currentPage={selectedField.page}
+          fieldLabel={getFieldTool(selectedField.type).label}
+          onClose={() => setReplicateDialogOpen(false)}
+          onConfirm={({ avoidDuplicates, targetPages }) => {
+            setFields((currentFields) => {
+              const source = currentFields.find(
+                (f) => f.id === selectedField.id,
+              );
+              if (!source) {
+                return currentFields;
+              }
+              const { createdFields, replicaGroupId } =
+                generateReplicatedFields(
+                  source,
+                  targetPages,
+                  pageDimensionsMap,
+                  {
+                    avoidDuplicates,
+                    existingFields: currentFields,
+                  },
+                );
+              if (createdFields.length === 0) {
+                return currentFields;
+              }
+              return [
+                ...currentFields.map((f) =>
+                  f.id === source.id ? { ...f, replicaGroupId } : f,
+                ),
+                ...createdFields,
+              ];
+            });
+          }}
+          open={replicateDialogOpen}
+          totalPages={pageCount}
+        />
+      ) : null}
+
       {isMobileToolsOpen ? (
         <MobileFieldToolsSheet
           armedTool={armedTool}
@@ -1708,14 +1803,20 @@ function FieldEditor({
   groupSize,
   onAddRadioButton,
   onDelete,
+  onOpenReplicate,
+  onRemoveReplicaGroup,
   onSetLabel,
   onSetOptions,
   onSetRequired,
   onSignerChange,
+  onSyncReplicaGroup,
+  pageCount,
+  replicaGroupCount,
   signers,
 }: FieldEditorProps) {
   const tool = getFieldTool(field.type);
   const isOptionalField = canBeOptional(field.type);
+  const [confirmRemoveCopies, setConfirmRemoveCopies] = useState(false);
   // What is being typed, kept as typed. The field itself holds the tidied
   // value, and saving hands that back; without a copy of its own the box
   // would lose a trailing space or an empty line in mid-thought. The editor
@@ -1888,6 +1989,69 @@ function FieldEditor({
                 </button>
               ))}
             </div>
+          </div>
+        ) : null}
+
+        {pageCount > 1 ? (
+          <div className="space-y-2.5 border-t border-(--border) pt-3">
+            <Button
+              className="w-full gap-2"
+              onClick={onOpenReplicate}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              <CopyPlusIcon className="h-4 w-4" />
+              Replicar para páginas
+            </Button>
+
+            {replicaGroupCount > 1 ? (
+              <div className="space-y-2 rounded-xl border border-(--border) bg-(--surface-subtle) p-3">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-(--secondary)">
+                  <LayersIcon className="h-3.5 w-3.5 text-(--accent)" />
+                  Grupo replicado • {replicaGroupCount} págs.
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <button
+                    className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-(--border) bg-white px-2.5 text-xs font-medium text-(--fg) transition hover:bg-(--surface)"
+                    onClick={onSyncReplicaGroup}
+                    type="button"
+                  >
+                    <RefreshCwIcon className="h-3.5 w-3.5" />
+                    Sincronizar posição/tamanho
+                  </button>
+                  {confirmRemoveCopies ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        className="inline-flex h-8 flex-1 items-center justify-center rounded-lg border border-(--border) bg-white px-2 text-xs font-medium text-(--secondary)"
+                        onClick={() => setConfirmRemoveCopies(false)}
+                        type="button"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        className="inline-flex h-8 flex-1 items-center justify-center rounded-lg bg-rose-600 px-2 text-xs font-semibold text-white hover:bg-rose-700"
+                        onClick={() => {
+                          setConfirmRemoveCopies(false);
+                          onRemoveReplicaGroup();
+                        }}
+                        type="button"
+                      >
+                        Confirmar
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 text-xs font-medium text-rose-700 transition hover:bg-rose-50"
+                      onClick={() => setConfirmRemoveCopies(true)}
+                      type="button"
+                    >
+                      Remover todas as cópias
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
 

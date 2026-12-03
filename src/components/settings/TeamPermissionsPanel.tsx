@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { FieldShell, ShellButton } from "@/components/shared/form-shell";
 import { UserAvatar } from "@/components/shared/UserAvatar";
+import { WorkspaceInvitationsSection } from "@/components/settings/WorkspaceInvitationsSection";
 import {
   Dialog,
   DialogContent,
@@ -546,6 +547,11 @@ export function TeamPermissionsPanel({
               );
             })}
           </ul>
+
+          <WorkspaceInvitationsSection
+            roles={roles}
+            workspaceId={workspaceId}
+          />
         </div>
       ) : (
         <div className="space-y-4">

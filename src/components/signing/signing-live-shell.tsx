@@ -912,23 +912,27 @@ export function SigningLiveShell({
               })
             : signaturePadValue.drawnDataUrl;
 
-        const signatureFieldIds = new Set(
-          record.currentSignerFields
-            .filter((field) => field.type === "signature")
-            .map((field) => field.id),
+        const signatureFields = record.currentSignerFields.filter(
+          (field): field is SigningCurrentField & { type: "initials" | "signature" } =>
+            field.type === "signature" || field.type === "initials",
         );
 
-        const mergedFields = signaturePngDataUrl
-          ? basePayload.fields.map((field) =>
-              signatureFieldIds.has(field.fieldId)
-                ? {
-                    fieldId: field.fieldId,
-                    imageDataUrl: signaturePngDataUrl,
-                    inputMethod: "drawn" as const,
-                  }
-                : field,
-            )
-          : basePayload.fields;
+        const existingByFieldId = new Map(
+          basePayload.fields.map((field) => [field.fieldId, field] as const),
+        );
+
+        if (signaturePngDataUrl) {
+          for (const field of signatureFields) {
+            existingByFieldId.set(field.id, {
+              fieldId: field.id,
+              imageDataUrl: signaturePngDataUrl,
+              inputMethod: "drawn" as const,
+              type: field.type,
+            });
+          }
+        }
+
+        const mergedFields = Array.from(existingByFieldId.values());
 
         submissionBody = {
           ...basePayload,
@@ -1579,10 +1583,19 @@ export function SigningLiveShell({
               ...current,
               [signatureModal.type]: entry,
             }));
-            setSignatureValues((current) => ({
-              ...current,
-              [signatureModal.fieldId]: entry,
-            }));
+            setSignatureValues((current) => {
+              const next = {
+                ...current,
+                [signatureModal.fieldId]: entry,
+              };
+              // Auto-fill all replicated signature/initials fields of the same type
+              for (const field of record.currentSignerFields) {
+                if (field.type === signatureModal.type && !next[field.id]) {
+                  next[field.id] = entry;
+                }
+              }
+              return next;
+            });
             setSubmitError(null);
             setSignatureModal(null);
           }}

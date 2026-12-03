@@ -1532,6 +1532,7 @@ async function listFieldsForEnvelopeIds(
         checked,
         options,
         group_id AS "groupId",
+        replica_group_id AS "replicaGroupId",
         submitted_at AS "submittedAt",
         created_at AS "createdAt",
         updated_at AS "updatedAt"
@@ -4795,9 +4796,10 @@ export async function replaceDraftEnvelopeFields(
             created_at,
             updated_at,
             options,
-            group_id
+            group_id,
+            replica_group_id
           ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL, NULL, NULL, NULL, NULL, $12, $13, $14::jsonb, $15
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL, NULL, NULL, NULL, NULL, $12, $13, $14::jsonb, $15, $16
           )
         `,
         [
@@ -4818,6 +4820,7 @@ export async function replaceDraftEnvelopeFields(
             ? JSON.stringify(field.options ?? [])
             : null,
           field.groupId ?? null,
+          field.replicaGroupId ?? null,
         ],
       );
     }

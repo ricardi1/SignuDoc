@@ -774,6 +774,7 @@ async function listFieldRows(
         checked,
         options,
         group_id AS "groupId",
+        replica_group_id AS "replicaGroupId",
         submitted_at AS "submittedAt",
         created_at AS "createdAt",
         updated_at AS "updatedAt"
