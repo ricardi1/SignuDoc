@@ -91,7 +91,11 @@ import {
   parseSignatureMeaning,
   signatureMeaningLabel,
 } from "./part11.ts";
-import { getBranding, readStoredSettings } from "./settings.ts";
+import {
+  getBranding,
+  isMissingSchemaError,
+  readStoredSettings,
+} from "./settings.ts";
 import { type RecipientRole, type SignatureMeaning } from "./types/domain.ts";
 import { importPdfDocument } from "./services/document-import.ts";
 import {
@@ -1511,37 +1515,89 @@ async function listFieldsForEnvelopeIds(
   }
 
   const placeholders = buildInClausePlaceholders(envelopeIds.length);
-  const rows = await queryMany<FieldRow>(
-    database,
-    `
-      SELECT
-        id,
-        envelope_id AS "envelopeId",
-        signer_id AS "signerId",
-        type,
-        page,
-        x,
-        y,
-        width,
-        height,
-        required,
-        label,
-        input_method AS "inputMethod",
-        value,
-        image_key AS "imageKey",
-        checked,
-        options,
-        group_id AS "groupId",
-        replica_group_id AS "replicaGroupId",
-        submitted_at AS "submittedAt",
-        created_at AS "createdAt",
-        updated_at AS "updatedAt"
-      FROM fields
-      WHERE envelope_id IN (${placeholders})
-      ORDER BY envelope_id ASC, page ASC, created_at ASC, id ASC
-    `,
-    envelopeIds,
-  );
+  let rows: FieldRow[];
+  try {
+    rows = await queryMany<FieldRow>(
+      database,
+      `
+        SELECT
+          id,
+          envelope_id AS "envelopeId",
+          signer_id AS "signerId",
+          type,
+          page,
+          x,
+          y,
+          width,
+          height,
+          required,
+          label,
+          input_method AS "inputMethod",
+          value,
+          image_key AS "imageKey",
+          checked,
+          options,
+          group_id AS "groupId",
+          replica_group_id AS "replicaGroupId",
+          submitted_at AS "submittedAt",
+          created_at AS "createdAt",
+          updated_at AS "updatedAt"
+        FROM fields
+        WHERE envelope_id IN (${placeholders})
+        ORDER BY envelope_id ASC, page ASC, created_at ASC, id ASC
+      `,
+      envelopeIds,
+    );
+  } catch (err) {
+    if (!isMissingSchemaError(err)) {
+      throw err;
+    }
+    const pgErr = err as {
+      code?: string;
+      detail?: string;
+      message?: string;
+      stack?: string;
+    };
+    console.error(
+      "[envelopes] coluna opcional ausente em fields (fallback sem replica_group_id):",
+      {
+        code: pgErr?.code,
+        detail: pgErr?.detail,
+        message: pgErr?.message ?? String(err),
+      },
+    );
+    rows = await queryMany<FieldRow>(
+      database,
+      `
+        SELECT
+          id,
+          envelope_id AS "envelopeId",
+          signer_id AS "signerId",
+          type,
+          page,
+          x,
+          y,
+          width,
+          height,
+          required,
+          label,
+          input_method AS "inputMethod",
+          value,
+          image_key AS "imageKey",
+          checked,
+          options,
+          group_id AS "groupId",
+          NULL::text AS "replicaGroupId",
+          submitted_at AS "submittedAt",
+          created_at AS "createdAt",
+          updated_at AS "updatedAt"
+        FROM fields
+        WHERE envelope_id IN (${placeholders})
+        ORDER BY envelope_id ASC, page ASC, created_at ASC, id ASC
+      `,
+      envelopeIds,
+    );
+  }
 
   const fieldsByEnvelope = new Map<string, PersistedFieldRecord[]>();
 

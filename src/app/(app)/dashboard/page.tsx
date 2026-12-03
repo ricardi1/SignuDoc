@@ -136,6 +136,23 @@ export default async function DashboardPage({
         ...(isSuperAdmin ? (["all"] as const) : []),
       ];
       view = views.includes(requestedView) ? requestedView : "mine";
+
+      if (isSuperAdmin) {
+        effectivePermissions = [...WORKSPACE_PERMISSIONS];
+        canEdit = true;
+        canInPerson = true;
+      } else if (activeWorkspaceId) {
+        const permissions = await getUserWorkspacePermissions(
+          session.user.id,
+          activeWorkspaceId,
+          database,
+        );
+        effectivePermissions = Array.from(permissions);
+        canEdit = permissions.has("envelopes.create");
+        canInPerson =
+          permissions.has("envelopes.remind") ||
+          permissions.has("envelopes.create");
+      }
     }
 
     const filters = {
@@ -164,30 +181,25 @@ export default async function DashboardPage({
       ]);
       result = loadedResult;
       counts = loadedCounts;
-
-      if (isSuperAdmin) {
-        effectivePermissions = [...WORKSPACE_PERMISSIONS];
-        canEdit = true;
-        canInPerson = true;
-      } else if (activeWorkspaceId) {
-        const permissions = await getUserWorkspacePermissions(
-          session.user.id,
-          activeWorkspaceId,
-          database,
-        );
-        effectivePermissions = Array.from(permissions);
-        canEdit = permissions.has("envelopes.create");
-        canInPerson =
-          permissions.has("envelopes.remind") ||
-          permissions.has("envelopes.create");
-      }
     }
 
     initialState =
       counts.all === 0 && !search && statusChip === "all" && page === 1
         ? "empty"
         : "default";
-  } catch {
+  } catch (err) {
+    const pgErr = err as {
+      code?: string;
+      detail?: string;
+      message?: string;
+      stack?: string;
+    };
+    console.error("[dashboard] falha ao carregar documentos:", {
+      code: pgErr?.code,
+      detail: pgErr?.detail,
+      message: pgErr?.message ?? String(err),
+      stack: pgErr?.stack,
+    });
     initialState = "error";
   }
 

@@ -138,7 +138,7 @@ export async function getUserWorkspacePermissions(
       return new Set();
     }
 
-    if (row.roleId && Array.isArray(row.permissions)) {
+    if (row.roleId && Array.isArray(row.permissions) && row.permissions.length > 0) {
       return new Set(sanitizeWorkspacePermissions(row.permissions));
     }
 
@@ -151,22 +151,54 @@ export async function getUserWorkspacePermissions(
     );
     return new Set(operatorSeed?.permissions ?? []);
   } catch (error) {
+    const pgErr = error as {
+      code?: string;
+      detail?: string;
+      message?: string;
+      stack?: string;
+    };
+    console.error("[workspace-rbac] falha ao resolver permissões do workspace:", {
+      code: pgErr?.code,
+      detail: pgErr?.detail,
+      message: pgErr?.message ?? String(error),
+      stack: pgErr?.stack,
+      userId,
+      workspaceId,
+    });
+
     if (isMissingSchemaError(error)) {
-      const fallback = await queryOne<{ role: string }>(
-        database,
-        `SELECT role FROM public.workspace_members WHERE workspace_id = $1 AND user_id = $2 LIMIT 1`,
-        [workspaceId, userId],
-      );
-      if (!fallback) {
+      try {
+        const fallback = await queryOne<{ role: string }>(
+          database,
+          `SELECT role FROM public.workspace_members WHERE workspace_id = $1 AND user_id = $2 LIMIT 1`,
+          [workspaceId, userId],
+        );
+        if (!fallback) {
+          return new Set();
+        }
+        if (fallback.role === "admin") {
+          return new Set(WORKSPACE_PERMISSIONS);
+        }
+        const operatorSeed = DEFAULT_WORKSPACE_ROLES.find(
+          (role) => role.slug === "operator",
+        );
+        return new Set(operatorSeed?.permissions ?? []);
+      } catch (fallbackErr) {
+        const fallbackPgErr = fallbackErr as {
+          code?: string;
+          detail?: string;
+          message?: string;
+        };
+        console.error(
+          "[workspace-rbac] falha no fallback legado de workspace_members:",
+          {
+            code: fallbackPgErr?.code,
+            detail: fallbackPgErr?.detail,
+            message: fallbackPgErr?.message ?? String(fallbackErr),
+          },
+        );
         return new Set();
       }
-      if (fallback.role === "admin") {
-        return new Set(WORKSPACE_PERMISSIONS);
-      }
-      const operatorSeed = DEFAULT_WORKSPACE_ROLES.find(
-        (role) => role.slug === "operator",
-      );
-      return new Set(operatorSeed?.permissions ?? []);
     }
 
     throw error;
