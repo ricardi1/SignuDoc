@@ -73,6 +73,19 @@ export class WorkspaceError extends Error {
 
 export const workspaceRoleSchema = z.enum(["admin", "member"]);
 
+const WORKSPACE_SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+const workspaceSlugFieldSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(2, "O slug deve ter pelo menos 2 caracteres.")
+  .max(64, "O slug pode ter no máximo 64 caracteres.")
+  .regex(
+    WORKSPACE_SLUG_REGEX,
+    "O slug deve conter apenas letras minúsculas (a-z), números (0-9) e hífens.",
+  );
+
 export const createWorkspaceSchema = z.object({
   description: z
     .string()
@@ -85,6 +98,7 @@ export const createWorkspaceSchema = z.object({
     .trim()
     .min(2, "Informe um nome com pelo menos 2 caracteres.")
     .max(80, "O nome pode ter no máximo 80 caracteres."),
+  slug: workspaceSlugFieldSchema.optional().or(z.literal("")),
 });
 
 export const updateWorkspaceSchema = z
@@ -101,10 +115,14 @@ export const updateWorkspaceSchema = z
       .min(2, "Informe um nome com pelo menos 2 caracteres.")
       .max(80, "O nome pode ter no máximo 80 caracteres.")
       .optional(),
+    slug: workspaceSlugFieldSchema.optional(),
   })
   .refine(
-    (value) => value.name !== undefined || value.description !== undefined,
-    { message: "Informe um nome ou descrição para atualizar." },
+    (value) =>
+      value.name !== undefined ||
+      value.slug !== undefined ||
+      value.description !== undefined,
+    { message: "Informe um nome, slug ou descrição para atualizar." },
   );
 
 export const addWorkspaceMemberSchema = z.object({
@@ -230,10 +248,10 @@ export async function ensureUserWorkspaceMembership(
   );
 }
 
-async function attachWorkspaceBranding(
-  workspaces: WorkspaceSummary[],
+async function attachWorkspaceBranding<T extends WorkspaceSummary>(
+  workspaces: T[],
   database: DbExecutor,
-): Promise<WorkspaceSummary[]> {
+): Promise<T[]> {
   if (workspaces.length === 0) {
     return workspaces;
   }
@@ -487,7 +505,8 @@ export async function listManageableWorkspacesForUser(
       [userId, DEFAULT_WORKSPACE_SLUG],
     );
 
-    return { isGlobalAdmin: true, workspaces: rows };
+    const enriched = await attachWorkspaceBranding(rows, database);
+    return { isGlobalAdmin: true, workspaces: enriched };
   }
 
   const rows = await queryMany<ManagedWorkspaceRecord>(
@@ -510,7 +529,8 @@ export async function listManageableWorkspacesForUser(
     [userId, DEFAULT_WORKSPACE_SLUG],
   );
 
-  return { isGlobalAdmin: false, workspaces: rows };
+  const enriched = await attachWorkspaceBranding(rows, database);
+  return { isGlobalAdmin: false, workspaces: enriched };
 }
 
 export async function createWorkspace(
@@ -520,7 +540,7 @@ export async function createWorkspace(
 ): Promise<ManagedWorkspaceRecord> {
   if (!(await isAdminUser(actorUserId, database))) {
     throw new WorkspaceError(
-      "Apenas administradores globais podem criar departamentos.",
+      "Apenas administradores globais podem criar empresas.",
       403,
     );
   }
@@ -529,19 +549,38 @@ export async function createWorkspace(
 
   if (!parsed.success) {
     throw new WorkspaceError(
-      parsed.error.issues[0]?.message ?? "Dados do departamento inválidos.",
+      parsed.error.issues[0]?.message ?? "Dados da empresa inválidos.",
       400,
     );
   }
 
   const name = parsed.data.name;
+  const requestedSlug = parsed.data.slug?.trim() || null;
   const description = parsed.data.description?.trim() || null;
 
   return withTransaction(async (tx) => {
-    const slug = await generateUniqueWorkspaceSlug(name, tx);
+    let slug: string;
+    if (requestedSlug) {
+      const conflict = await queryOne<{ id: string }>(
+        tx,
+        `SELECT id FROM workspaces WHERE slug = $1 LIMIT 1`,
+        [requestedSlug],
+      );
+      if (conflict) {
+        throw new WorkspaceError(
+          `Já existe uma empresa cadastrada com o slug "${requestedSlug}".`,
+          409,
+        );
+      }
+      slug = requestedSlug;
+    } else {
+      slug = await generateUniqueWorkspaceSlug(name, tx);
+    }
+
     const id = `ws_${randomUUID()}`;
     const now = Math.floor(Date.now() / 1000);
 
+    // 1. Insert workspace
     await tx.query(
       `
         INSERT INTO workspaces (id, name, slug, description, created_at)
@@ -550,54 +589,55 @@ export async function createWorkspace(
       [id, name, slug, description, now],
     );
 
+    // 2. Create initial workspace_settings record with organization_name
     await tx.query(
       `
-        INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
-        VALUES ($1, $2, 'admin', $3)
-        ON CONFLICT (workspace_id, user_id) DO NOTHING
+        INSERT INTO public.workspace_settings (workspace_id, organization_name)
+        VALUES ($1, $2)
+        ON CONFLICT (workspace_id) DO NOTHING
       `,
-      [id, actorUserId, now],
+      [id, name],
     );
 
-    // Seed the 4 default RBAC roles for the new workspace and bind creator to admin role.
+    // 3. Seed the 4 default RBAC roles for the new workspace
     for (const seed of DEFAULT_WORKSPACE_ROLES) {
-      await tx
-        .query(
-          `
-            INSERT INTO public.workspace_roles (
-              id, workspace_id, slug, name, description, permissions, is_system
-            ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
-            ON CONFLICT (workspace_id, slug) DO NOTHING
-          `,
-          [
-            `wrole_${id}_${seed.slug}`,
-            id,
-            seed.slug,
-            seed.name,
-            seed.description,
-            JSON.stringify(seed.permissions),
-            seed.isSystem,
-          ],
-        )
-        .catch(() => undefined);
+      await tx.query(
+        `
+          INSERT INTO public.workspace_roles (
+            id, workspace_id, slug, name, description, permissions, is_system
+          ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+          ON CONFLICT (workspace_id, slug) DO NOTHING
+        `,
+        [
+          `wrole_${id}_${seed.slug}`,
+          id,
+          seed.slug,
+          seed.name,
+          seed.description,
+          JSON.stringify(seed.permissions),
+          seed.isSystem,
+        ],
+      );
     }
 
-    await tx
-      .query(
-        `
-          UPDATE public.workspace_members
-          SET role_id = $1
-          WHERE workspace_id = $2 AND user_id = $3
-        `,
-        [`wrole_${id}_admin`, id, actorUserId],
-      )
-      .catch(() => undefined);
+    // 4. Bind creator Super-Admin in workspace_members with role='admin' and admin role_id
+    await tx.query(
+      `
+        INSERT INTO workspace_members (workspace_id, user_id, role, role_id, created_at)
+        VALUES ($1, $2, 'admin', $3, $4)
+        ON CONFLICT (workspace_id, user_id) DO UPDATE
+        SET role = 'admin', role_id = EXCLUDED.role_id
+      `,
+      [id, actorUserId, `wrole_${id}_admin`, now],
+    );
 
     return {
+      brandColor: null,
       createdAt: now,
       description,
       envelopeCount: 0,
       id,
+      logoUrl: null,
       memberCount: 1,
       memberRole: "admin",
       name,
@@ -614,7 +654,7 @@ export async function updateWorkspace(
 ): Promise<ManagedWorkspaceRecord> {
   if (!(await canUserManageWorkspace(actorUserId, workspaceId, database))) {
     throw new WorkspaceError(
-      "Você não tem permissão para editar este departamento.",
+      "Você não tem permissão para editar esta empresa.",
       403,
     );
   }
@@ -623,7 +663,7 @@ export async function updateWorkspace(
 
   if (!parsed.success) {
     throw new WorkspaceError(
-      parsed.error.issues[0]?.message ?? "Dados do departamento inválidos.",
+      parsed.error.issues[0]?.message ?? "Dados da empresa inválidos.",
       400,
     );
   }
@@ -632,29 +672,45 @@ export async function updateWorkspace(
     description: string | null;
     id: string;
     name: string;
+    slug: string;
   }>(
     database,
-    `SELECT id, name, description FROM workspaces WHERE id = $1 LIMIT 1`,
+    `SELECT id, name, slug, description FROM workspaces WHERE id = $1 LIMIT 1`,
     [workspaceId],
   );
 
   if (!existing) {
-    throw new WorkspaceError("Departamento não encontrado.", 404);
+    throw new WorkspaceError("Empresa não encontrada.", 404);
   }
 
   const nextName = parsed.data.name ?? existing.name;
+  const nextSlug = parsed.data.slug ?? existing.slug;
   const nextDescription =
     parsed.data.description === undefined
       ? existing.description
       : parsed.data.description?.trim() || null;
 
+  if (nextSlug !== existing.slug) {
+    const conflict = await queryOne<{ id: string }>(
+      database,
+      `SELECT id FROM workspaces WHERE slug = $1 AND id <> $2 LIMIT 1`,
+      [nextSlug, workspaceId],
+    );
+    if (conflict) {
+      throw new WorkspaceError(
+        `Já existe outra empresa cadastrada com o slug "${nextSlug}".`,
+        409,
+      );
+    }
+  }
+
   await database.query(
     `
       UPDATE workspaces
-      SET name = $1, description = $2
-      WHERE id = $3
+      SET name = $1, slug = $2, description = $3
+      WHERE id = $4
     `,
-    [nextName, nextDescription, workspaceId],
+    [nextName, nextSlug, nextDescription, workspaceId],
   );
 
   const updated = await queryOne<ManagedWorkspaceRecord>(
@@ -678,10 +734,11 @@ export async function updateWorkspace(
   );
 
   if (!updated) {
-    throw new WorkspaceError("Departamento não encontrado.", 404);
+    throw new WorkspaceError("Empresa não encontrada.", 404);
   }
 
-  return updated;
+  const [enriched] = await attachWorkspaceBranding([updated], database);
+  return enriched ?? updated;
 }
 
 export async function deleteWorkspace(

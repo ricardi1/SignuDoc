@@ -96,6 +96,7 @@ export function AppShell({
               <WorkspaceSwitcher
                 activeWorkspace={activeWorkspace}
                 defaultBrandColor={defaultBrandColor}
+                isAdmin={isAdmin}
                 workspaces={workspaces}
               />
             ) : null}

@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronsUpDown, Plus } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -17,6 +18,7 @@ import type { WorkspaceSummary } from "@/lib/workspaces";
 type WorkspaceSwitcherProps = {
   activeWorkspace: WorkspaceSummary;
   defaultBrandColor?: string | null;
+  isAdmin?: boolean;
   workspaces: WorkspaceSummary[];
 };
 
@@ -52,6 +54,7 @@ function WorkspaceBadgeMark({
 export function WorkspaceSwitcher({
   activeWorkspace,
   defaultBrandColor,
+  isAdmin = false,
   workspaces,
 }: WorkspaceSwitcherProps) {
   const router = useRouter();
@@ -143,6 +146,20 @@ export function WorkspaceSwitcher({
             </DropdownMenuItem>
           );
         })}
+        {isAdmin ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild className="px-3 py-2">
+              <Link
+                className="flex items-center gap-2 font-semibold text-(--accent-ink)"
+                href="/settings?section=empresas"
+              >
+                <Plus aria-hidden="true" className="size-4 shrink-0" />
+                <span>Nova empresa / Gerenciar empresas</span>
+              </Link>
+            </DropdownMenuItem>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -1,6 +1,7 @@
 export type SettingsSectionId =
   | "api-keys"
   | "canais"
+  | "empresas"
   | "identidade"
   | "membros"
   | "sistema"
@@ -18,11 +19,14 @@ const ACCOUNT_ALIASES = new Set(["account", "conta", "minha-conta", "perfil"]);
 
 const GLOBAL_ALIASES = new Set([
   "assinatura",
+  "departamentos",
+  "empresas",
   "global",
   "padroes-globais",
   "plataforma",
   "seguranca",
   "sistema",
+  "workspaces",
 ]);
 
 const SECTION_ALIASES: Record<string, SettingsSectionId> = {
@@ -30,7 +34,9 @@ const SECTION_ALIASES: Record<string, SettingsSectionId> = {
   assinatura: "sistema",
   canais: "canais",
   "chaves-api": "api-keys",
+  departamentos: "empresas",
   email: "canais",
+  empresas: "empresas",
   equipe: "membros",
   geral: "identidade",
   global: "sistema",
@@ -47,6 +53,7 @@ const SECTION_ALIASES: Record<string, SettingsSectionId> = {
   sistema: "sistema",
   webhooks: "webhooks",
   whatsapp: "canais",
+  workspaces: "empresas",
 };
 
 export function isAccountSettingsAlias(

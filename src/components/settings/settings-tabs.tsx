@@ -2,6 +2,7 @@
 
 import {
   Bell,
+  Building2,
   KeyRound,
   Palette,
   ServerCog,
@@ -12,6 +13,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { CompaniesPanel } from "@/components/settings/CompaniesPanel";
 import { IntegrationsPanel } from "@/components/settings/integrations-panel";
 import { OrganizationSettings, type DirtyOrganizationSection } from "@/components/settings/organization-settings";
 import { TeamPermissionsPanel } from "@/components/settings/TeamPermissionsPanel";
@@ -137,6 +139,15 @@ export function SettingsTabs({
           label: "Webhooks",
         },
       );
+    }
+
+    if (isAdmin) {
+      list.push({
+        group: "platform",
+        icon: Building2,
+        id: "empresas",
+        label: "Empresas (Workspaces)",
+      });
     }
 
     if (isAdmin && initialOrganizationSettings) {
@@ -358,7 +369,9 @@ export function SettingsTabs({
             <p className="mt-0.5 text-sm text-(--secondary)">
               {activeSection === "sistema"
                 ? "Configurações globais de infraestrutura e padrões fallback da plataforma."
-                : "Alterações nesta área afetam apenas o workspace selecionado."}
+                : activeSection === "empresas"
+                  ? "Gerencie as empresas (workspaces) independentes cadastradas na plataforma."
+                  : "Alterações nesta área afetam apenas o workspace selecionado."}
             </p>
           </div>
         </div>
@@ -522,6 +535,14 @@ export function SettingsTabs({
                 workspaceName={workspaceName}
               />
             </div>
+          ) : null}
+
+          {/* PLATAFORMA: Empresas / Workspaces (exclusivo user.role === 'admin') */}
+          {activeSection === "empresas" && isAdmin ? (
+            <CompaniesPanel
+              activeWorkspaceId={workspaceId}
+              defaultBrandColor={workspaceBrandColor}
+            />
           ) : null}
 
           {/* PLATAFORMA: Padrões Globais (exclusivo user.role === 'admin') */}
