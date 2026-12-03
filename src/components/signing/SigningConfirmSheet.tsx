@@ -26,6 +26,8 @@ type SigningConfirmSheetProps = {
   confirmDisabled: boolean;
   confirmLabel: string;
   errorMessage: string | null;
+  hasInitialsFields?: boolean;
+  initialsPreviewUrl?: string | null;
   isApprover: boolean;
   isConsentChecked: boolean;
   isMeaningConfirmed: boolean;
@@ -56,6 +58,8 @@ export function SigningConfirmSheet({
   confirmLabel,
   errorMessage,
   extraContent,
+  hasInitialsFields = false,
+  initialsPreviewUrl,
   isApprover,
   isConsentChecked,
   isMeaningConfirmed,
@@ -213,39 +217,91 @@ export function SigningConfirmSheet({
                 ) : null}
               </div>
 
-              <div className="rounded-xl border border-(--border) bg-slate-50/70 px-4 py-3 text-center">
-                {signaturePreviewUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    alt="Prévia da assinatura definida"
-                    className="mx-auto max-h-16 w-auto object-contain"
-                    src={signaturePreviewUrl}
-                  />
-                ) : signaturePadValue.mode === "drawn" &&
-                  signaturePadValue.drawnDataUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    alt="Prévia da assinatura desenhada"
-                    className="mx-auto max-h-16 w-auto object-contain"
-                    src={signaturePadValue.drawnDataUrl}
-                  />
-                ) : (
-                  <div
-                    className="truncate text-3xl text-[#0F172A]"
-                    style={{
-                      fontFamily: `var(${getSignatureFontById(signaturePadValue.signatureFont).cssVar}), "${getSignatureFontById(signaturePadValue.signatureFont).fontFamily}", cursive`,
-                      lineHeight: 1.35,
-                    }}
-                  >
-                    {signaturePadValue.signatureText.trim() || record.signer.name}
+              <div
+                className={
+                  hasInitialsFields
+                    ? "grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_132px]"
+                    : undefined
+                }
+              >
+                <div className="rounded-xl border border-(--border) bg-slate-50/70 px-4 py-3 text-center">
+                  {signaturePreviewUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      alt="Prévia da assinatura definida"
+                      className="mx-auto max-h-16 w-auto object-contain"
+                      src={signaturePreviewUrl}
+                    />
+                  ) : signaturePadValue.mode === "drawn" &&
+                    signaturePadValue.drawnDataUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      alt="Prévia da assinatura desenhada"
+                      className="mx-auto max-h-16 w-auto object-contain"
+                      src={signaturePadValue.drawnDataUrl}
+                    />
+                  ) : (
+                    <div
+                      className="truncate text-3xl text-[#0F172A]"
+                      style={{
+                        fontFamily: `var(${getSignatureFontById(signaturePadValue.signatureFont).cssVar}), "${getSignatureFontById(signaturePadValue.signatureFont).fontFamily}", cursive`,
+                        fontWeight: getSignatureFontById(
+                          signaturePadValue.signatureFont,
+                        ).weight,
+                        lineHeight: 1.35,
+                      }}
+                    >
+                      {signaturePadValue.signatureText.trim() ||
+                        record.signer.name}
+                    </div>
+                  )}
+                  <div className="mx-auto mt-2 h-px w-4/5 bg-slate-300" />
+                  <p className="mt-1.5 text-[0.7rem] font-medium text-(--tertiary)">
+                    {signaturePadValue.mode === "drawn"
+                      ? "Assinatura desenhada à mão"
+                      : `Estilo: ${getSignatureFontById(signaturePadValue.signatureFont).label}`}
+                  </p>
+                </div>
+
+                {hasInitialsFields ? (
+                  <div className="flex flex-col justify-between rounded-xl border border-(--border) bg-slate-50/70 px-3 py-3 text-center">
+                    {initialsPreviewUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        alt="Prévia da rubrica definida"
+                        className="mx-auto max-h-16 w-auto object-contain"
+                        src={initialsPreviewUrl}
+                      />
+                    ) : signaturePadValue.mode === "drawn" &&
+                      signaturePadValue.initialsDrawnDataUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        alt="Prévia da rubrica desenhada"
+                        className="mx-auto max-h-16 w-auto object-contain"
+                        src={signaturePadValue.initialsDrawnDataUrl}
+                      />
+                    ) : (
+                      <div
+                        className="text-3xl text-[#0F172A]"
+                        style={{
+                          fontFamily: `var(${getSignatureFontById(signaturePadValue.signatureFont).cssVar}), "${getSignatureFontById(signaturePadValue.signatureFont).fontFamily}", cursive`,
+                          fontWeight: getSignatureFontById(
+                            signaturePadValue.signatureFont,
+                          ).weight,
+                          lineHeight: 1.35,
+                        }}
+                      >
+                        {signaturePadValue.initialsText.trim()}
+                      </div>
+                    )}
+                    <div>
+                      <div className="mx-auto mt-2 h-px w-4/5 bg-slate-300" />
+                      <p className="mt-1.5 text-[0.7rem] font-medium text-(--tertiary)">
+                        Rubrica
+                      </p>
+                    </div>
                   </div>
-                )}
-                <div className="mx-auto mt-2 h-px w-4/5 bg-slate-300" />
-                <p className="mt-1.5 text-[0.7rem] font-medium text-(--tertiary)">
-                  {signaturePadValue.mode === "drawn"
-                    ? "Assinatura desenhada à mão"
-                    : `Estilo: ${getSignatureFontById(signaturePadValue.signatureFont).label}`}
-                </p>
+                ) : null}
               </div>
             </div>
           ) : null}

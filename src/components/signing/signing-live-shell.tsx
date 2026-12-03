@@ -29,6 +29,7 @@ import {
   DEFAULT_SIGNATURE_FONT_ID,
   formatInitialSignatureName,
 } from "@/lib/signature-fonts";
+import { extractSignatureInitials } from "@/lib/signature-initials";
 import {
   SigningTrustHeader,
   type SigningWorkspaceBranding,
@@ -556,15 +557,23 @@ export function SigningLiveShell({
   const [isDeclineDialogOpen, setIsDeclineDialogOpen] = useState(false);
   const [isDeclining, setIsDeclining] = useState(false);
   const [isFinishDialogOpen, setIsFinishDialogOpen] = useState(false);
+  const hasInitialsFields = record.currentSignerFields.some(
+    (field) => field.type === "initials",
+  );
   const [signaturePadValue, setSignaturePadValue] = useState<SignaturePadValue>(
     () => ({
       drawnDataUrl: null,
+      initialsDrawnDataUrl: null,
+      initialsText: extractSignatureInitials(record.signer.name),
       mode: "typed",
       signatureFont: DEFAULT_SIGNATURE_FONT_ID,
       signatureText: formatInitialSignatureName(record.signer.name),
     }),
   );
   const [signaturePreviewUrl, setSignaturePreviewUrl] = useState<string | null>(
+    null,
+  );
+  const [initialsPreviewUrl, setInitialsPreviewUrl] = useState<string | null>(
     null,
   );
   const [hasDefinedSignature, setHasDefinedSignature] = useState(false);
@@ -906,13 +915,32 @@ export function SigningLiveShell({
           signaturePadValue.mode === "typed"
             ? await renderTypedSignatureToPngDataUrl({
                 fontId: signaturePadValue.signatureFont,
-                text: signaturePadValue.signatureText.trim() || record.signer.name,
+                text:
+                  signaturePadValue.signatureText.trim() ||
+                  formatInitialSignatureName(record.signer.name),
+                variant: "signature",
               })
             : signaturePadValue.drawnDataUrl;
 
+        const initialsPngDataUrl = hasInitialsFields
+          ? signaturePadValue.mode === "typed"
+            ? await renderTypedSignatureToPngDataUrl({
+                fontId: signaturePadValue.signatureFont,
+                text:
+                  signaturePadValue.initialsText.trim() ||
+                  extractSignatureInitials(record.signer.name),
+                variant: "initials",
+              })
+            : signaturePadValue.initialsDrawnDataUrl
+          : null;
+
         const signatureFields = record.currentSignerFields.filter(
-          (field): field is SigningCurrentField & { type: "initials" | "signature" } =>
-            field.type === "signature" || field.type === "initials",
+          (field): field is SigningCurrentField & { type: "signature" } =>
+            field.type === "signature",
+        );
+        const initialsFields = record.currentSignerFields.filter(
+          (field): field is SigningCurrentField & { type: "initials" } =>
+            field.type === "initials",
         );
 
         const existingByFieldId = new Map(
@@ -925,7 +953,18 @@ export function SigningLiveShell({
               fieldId: field.id,
               imageDataUrl: signaturePngDataUrl,
               inputMethod: "drawn" as const,
-              type: field.type,
+              type: "signature",
+            });
+          }
+        }
+
+        if (initialsPngDataUrl) {
+          for (const field of initialsFields) {
+            existingByFieldId.set(field.id, {
+              fieldId: field.id,
+              imageDataUrl: initialsPngDataUrl,
+              inputMethod: "drawn" as const,
+              type: "initials",
             });
           }
         }
@@ -1579,40 +1618,65 @@ export function SigningLiveShell({
         <SignatureCaptureModal
           brandColor={effectiveBranding.brandColor}
           fieldType={signatureModal.type}
+          hasInitialsFields={hasInitialsFields}
           initialValue={signaturePadValue}
           onClose={() => setSignatureModal(null)}
-          onConfirm={(nextValue, renderedPng) => {
+          onConfirm={(nextValue, renderedSignaturePng, renderedInitialsPng) => {
             setSignaturePadValue(nextValue);
-            setSignaturePreviewUrl(renderedPng);
+            setSignaturePreviewUrl(renderedSignaturePng);
+            if (renderedInitialsPng) {
+              setInitialsPreviewUrl(renderedInitialsPng);
+            }
             setHasDefinedSignature(true);
 
-            const entry: SignatureEntry = {
-              imageDataUrl: renderedPng,
+            const signatureEntry: SignatureEntry = {
+              imageDataUrl: renderedSignaturePng,
               inputMethod: "drawn",
               value:
                 nextValue.mode === "typed"
-                  ? nextValue.signatureText.trim() || record.signer.name
-                  : signatureModal.type === "initials"
-                    ? "Rubrica desenhada"
-                    : "Assinatura desenhada",
+                  ? nextValue.signatureText.trim() ||
+                    formatInitialSignatureName(record.signer.name)
+                  : "Assinatura desenhada",
             };
+
+            const initialsEntry: SignatureEntry | null = renderedInitialsPng
+              ? {
+                  imageDataUrl: renderedInitialsPng,
+                  inputMethod: "drawn",
+                  value:
+                    nextValue.mode === "typed"
+                      ? nextValue.initialsText.trim() ||
+                        extractSignatureInitials(record.signer.name)
+                      : "Rubrica desenhada",
+                }
+              : null;
 
             setReusableSignatureEntries((current) => ({
               ...current,
-              [signatureModal.type]: entry,
+              signature: signatureEntry,
+              ...(initialsEntry ? { initials: initialsEntry } : {}),
             }));
+
             setSignatureValues((current) => {
               const next = { ...current };
-              if (signatureModal.fieldId) {
-                next[signatureModal.fieldId] = entry;
-              }
-              // Auto-fill all signature/initials fields of the same type
+              // Apply full signature strictly to signature fields, and initials strictly to initials fields
               for (const field of record.currentSignerFields) {
-                if (
-                  field.type === signatureModal.type &&
-                  (!next[field.id] || signatureModal.returnToConfirm)
-                ) {
-                  next[field.id] = entry;
+                if (field.type === "signature") {
+                  if (
+                    field.id === signatureModal.fieldId ||
+                    !next[field.id] ||
+                    signatureModal.returnToConfirm
+                  ) {
+                    next[field.id] = signatureEntry;
+                  }
+                } else if (field.type === "initials" && initialsEntry) {
+                  if (
+                    field.id === signatureModal.fieldId ||
+                    !next[field.id] ||
+                    signatureModal.returnToConfirm
+                  ) {
+                    next[field.id] = initialsEntry;
+                  }
                 }
               }
               return next;
@@ -1636,9 +1700,13 @@ export function SigningLiveShell({
           (consentedAt === null && !isConsentChecked) ||
           (!isApprover &&
             ((signaturePadValue.mode === "typed" &&
-              !signaturePadValue.signatureText.trim()) ||
+              (!signaturePadValue.signatureText.trim() ||
+                (hasInitialsFields &&
+                  !signaturePadValue.initialsText.trim()))) ||
               (signaturePadValue.mode === "drawn" &&
-                !signaturePadValue.drawnDataUrl)))
+                (!signaturePadValue.drawnDataUrl ||
+                  (hasInitialsFields &&
+                    !signaturePadValue.initialsDrawnDataUrl)))))
         }
         confirmLabel={
           isApprover
@@ -1648,6 +1716,8 @@ export function SigningLiveShell({
               : "Finalizar assinatura"
         }
         errorMessage={submitError}
+        hasInitialsFields={hasInitialsFields}
+        initialsPreviewUrl={initialsPreviewUrl}
         isApprover={isApprover}
         isConsentChecked={consentedAt !== null || isConsentChecked}
         isMeaningConfirmed={isMeaningConfirmed}
@@ -2171,6 +2241,7 @@ function VisibleFieldStamp({ field }: { field: SigningVisibleField }) {
 function SignatureCaptureModal({
   brandColor,
   fieldType,
+  hasInitialsFields,
   initialValue,
   onClose,
   onConfirm,
@@ -2178,25 +2249,32 @@ function SignatureCaptureModal({
 }: {
   brandColor?: string | null;
   fieldType: "initials" | "signature";
+  hasInitialsFields: boolean;
   initialValue: SignaturePadValue;
   onClose: () => void;
-  onConfirm: (value: SignaturePadValue, renderedPng: string) => void;
+  onConfirm: (
+    value: SignaturePadValue,
+    renderedSignaturePng: string,
+    renderedInitialsPng: string | null,
+  ) => void;
   signerName: string;
 }) {
   const [draftValue, setDraftValue] = useState<SignaturePadValue>(() => ({
     ...initialValue,
+    initialsText:
+      initialValue.initialsText.trim() || extractSignatureInitials(signerName),
     signatureText:
       initialValue.signatureText.trim() ||
-      (fieldType === "initials"
-        ? truncateToWholeCharacters(getSignerInitials(signerName), 4)
-        : signerName),
+      formatInitialSignatureName(signerName),
   }));
   const [isApplying, setIsApplying] = useState(false);
 
   const canApply =
     draftValue.mode === "typed"
-      ? draftValue.signatureText.trim().length > 0
-      : Boolean(draftValue.drawnDataUrl);
+      ? draftValue.signatureText.trim().length > 0 &&
+        (!hasInitialsFields || draftValue.initialsText.trim().length > 0)
+      : Boolean(draftValue.drawnDataUrl) &&
+        (!hasInitialsFields || Boolean(draftValue.initialsDrawnDataUrl));
 
   async function handleApply() {
     if (!canApply || isApplying) {
@@ -2205,19 +2283,34 @@ function SignatureCaptureModal({
 
     setIsApplying(true);
     try {
-      const renderedPng =
+      const renderedSignaturePng =
         draftValue.mode === "typed"
           ? await renderTypedSignatureToPngDataUrl({
               fontId: draftValue.signatureFont,
-              text: draftValue.signatureText.trim() || signerName,
+              text:
+                draftValue.signatureText.trim() ||
+                formatInitialSignatureName(signerName),
+              variant: "signature",
             })
           : (draftValue.drawnDataUrl ?? "");
 
-      if (!renderedPng) {
+      const renderedInitialsPng = hasInitialsFields
+        ? draftValue.mode === "typed"
+          ? await renderTypedSignatureToPngDataUrl({
+              fontId: draftValue.signatureFont,
+              text:
+                draftValue.initialsText.trim() ||
+                extractSignatureInitials(signerName),
+              variant: "initials",
+            })
+          : (draftValue.initialsDrawnDataUrl ?? null)
+        : null;
+
+      if (!renderedSignaturePng) {
         return;
       }
 
-      onConfirm(draftValue, renderedPng);
+      onConfirm(draftValue, renderedSignaturePng, renderedInitialsPng);
     } finally {
       setIsApplying(false);
     }
@@ -2225,19 +2318,28 @@ function SignatureCaptureModal({
 
   return (
     <DialogFrame
-      description="Escolha o estilo da sua assinatura ou desenhe diretamente abaixo."
+      description={
+        hasInitialsFields
+          ? "Defina sua assinatura e rubrica (iniciais) usando uma fonte caligráfica ou desenhando abaixo."
+          : "Escolha o estilo da sua assinatura ou desenhe diretamente abaixo."
+      }
       title={
-        fieldType === "initials"
-          ? "Definir sua rubrica"
-          : "Definir sua assinatura"
+        hasInitialsFields
+          ? "Definir assinatura e rubrica"
+          : fieldType === "initials"
+            ? "Definir sua rubrica"
+            : "Definir sua assinatura"
       }
       onClose={onClose}
     >
       <SignaturePadSelector
         brandColor={brandColor}
         disabled={isApplying}
+        hasInitialsFields={hasInitialsFields}
         initialDrawnDataUrl={initialValue.drawnDataUrl}
         initialFont={initialValue.signatureFont}
+        initialInitialsDrawnDataUrl={initialValue.initialsDrawnDataUrl}
+        initialInitialsText={draftValue.initialsText}
         initialMode={initialValue.mode}
         initialText={draftValue.signatureText}
         onChange={setDraftValue}
@@ -2254,9 +2356,11 @@ function SignatureCaptureModal({
         >
           {isApplying
             ? "Aplicando..."
-            : fieldType === "initials"
-              ? "Usar esta rubrica"
-              : "Usar esta assinatura"}
+            : hasInitialsFields
+              ? "Usar esta assinatura e rubrica"
+              : fieldType === "initials"
+                ? "Usar esta rubrica"
+                : "Usar esta assinatura"}
         </ShellButton>
       </div>
     </DialogFrame>
