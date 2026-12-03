@@ -21,6 +21,7 @@ import { PublicLegalFooter } from "@/components/layout/public-legal-links";
 import { PdfContinuousViewer } from "@/components/signing/PdfContinuousViewer";
 import {
   renderTypedSignatureToPngDataUrl,
+  SignaturePadSelector,
   type SignaturePadValue,
 } from "@/components/signing/SignaturePadSelector";
 import { SigningConfirmSheet } from "@/components/signing/SigningConfirmSheet";
@@ -58,12 +59,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  SignatureModeTabs,
-  type SignatureModeTabsPrimitives,
-} from "@/components/signing/signature-mode-tabs";
 import { SigningStateScreen } from "@/components/signing/signing-state-screen";
 import {
   type SigningCurrentField,
@@ -90,8 +86,8 @@ type SignatureEntry = {
 };
 
 type SignatureModalState = {
-  fieldId: string;
-  mode: "drawn" | "typed";
+  fieldId: string | null;
+  returnToConfirm: boolean;
   type: "initials" | "signature";
 };
 
@@ -565,6 +561,10 @@ export function SigningLiveShell({
       signatureText: record.signer.name,
     }),
   );
+  const [signaturePreviewUrl, setSignaturePreviewUrl] = useState<string | null>(
+    null,
+  );
+  const [hasDefinedSignature, setHasDefinedSignature] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Part 11 envelopes: the signer's email address and password, given again
   // for this signature, and their confirmation of what it means.
@@ -606,7 +606,6 @@ export function SigningLiveShell({
   );
   const checkedAnswersRef = useRef<Record<string, string>>({});
   const latestTextValuesRef = useRef(textValues);
-  const [drawnSignatureVersion, setDrawnSignatureVersion] = useState(0);
   const [geolocation, setGeolocation] = useState<{
     accuracy?: number | null;
     lat?: number | null;
@@ -823,7 +822,6 @@ export function SigningLiveShell({
     const existingFieldEntry = signatureValues[field.id];
     const reusableEntry = reusableSignatureEntries[fieldType];
 
-    setDrawnSignatureVersion(0);
     setSubmitError(null);
 
     if (!existingFieldEntry && reusableEntry) {
@@ -836,10 +834,7 @@ export function SigningLiveShell({
 
     setSignatureModal({
       fieldId: field.id,
-      mode:
-        existingFieldEntry?.inputMethod ??
-        reusableEntry?.inputMethod ??
-        "typed",
+      returnToConfirm: false,
       type: fieldType,
     });
   }
@@ -1548,6 +1543,14 @@ export function SigningLiveShell({
               disabled={!canFinish || isDeclining || isSubmitting}
               onClick={() => {
                 setSubmitError(null);
+                if (!isApprover && !hasDefinedSignature) {
+                  setSignatureModal({
+                    fieldId: null,
+                    returnToConfirm: true,
+                    type: "signature",
+                  });
+                  return;
+                }
                 setIsFinishDialogOpen(true);
               }}
               style={{
@@ -1570,50 +1573,55 @@ export function SigningLiveShell({
       </div>
 
       {signatureModal ? (
-        <SignatureModal
-          existingEntry={
-            signatureValues[signatureModal.fieldId] ??
-            reusableSignatureEntries[signatureModal.type] ??
-            undefined
-          }
-          drawnSignatureVersion={drawnSignatureVersion}
+        <SignatureCaptureModal
+          brandColor={effectiveBranding.brandColor}
           fieldType={signatureModal.type}
-          onApply={(entry) => {
+          initialValue={signaturePadValue}
+          onClose={() => setSignatureModal(null)}
+          onConfirm={(nextValue, renderedPng) => {
+            setSignaturePadValue(nextValue);
+            setSignaturePreviewUrl(renderedPng);
+            setHasDefinedSignature(true);
+
+            const entry: SignatureEntry = {
+              imageDataUrl: renderedPng,
+              inputMethod: "drawn",
+              value:
+                nextValue.mode === "typed"
+                  ? nextValue.signatureText.trim() || record.signer.name
+                  : signatureModal.type === "initials"
+                    ? "Rubrica desenhada"
+                    : "Assinatura desenhada",
+            };
+
             setReusableSignatureEntries((current) => ({
               ...current,
               [signatureModal.type]: entry,
             }));
             setSignatureValues((current) => {
-              const next = {
-                ...current,
-                [signatureModal.fieldId]: entry,
-              };
-              // Auto-fill all replicated signature/initials fields of the same type
+              const next = { ...current };
+              if (signatureModal.fieldId) {
+                next[signatureModal.fieldId] = entry;
+              }
+              // Auto-fill all signature/initials fields of the same type
               for (const field of record.currentSignerFields) {
-                if (field.type === signatureModal.type && !next[field.id]) {
+                if (
+                  field.type === signatureModal.type &&
+                  (!next[field.id] || signatureModal.returnToConfirm)
+                ) {
                   next[field.id] = entry;
                 }
               }
               return next;
             });
+
+            const shouldOpenConfirm = signatureModal.returnToConfirm;
             setSubmitError(null);
             setSignatureModal(null);
+            if (shouldOpenConfirm) {
+              setIsFinishDialogOpen(true);
+            }
           }}
-          onClearDrawnSignature={() =>
-            setDrawnSignatureVersion((current) => current + 1)
-          }
-          onClose={() => setSignatureModal(null)}
-          onModeChange={(mode) =>
-            setSignatureModal((current) =>
-              current
-                ? {
-                    ...current,
-                    mode,
-                  }
-                : null,
-            )
-          }
-          signatureMode={signatureModal.mode}
           signerName={record.signer.name}
         />
       ) : null}
@@ -1634,13 +1642,24 @@ export function SigningLiveShell({
             ? "Confirmar aprovação"
             : providerSignature
               ? `Continuar para ${providerSignature.providerName}`
-              : "Confirmar assinatura"
+              : "Finalizar assinatura"
         }
         errorMessage={submitError}
         isApprover={isApprover}
         isConsentChecked={consentedAt !== null || isConsentChecked}
         isMeaningConfirmed={isMeaningConfirmed}
         isSubmitting={isSubmitting}
+        onChangeSignature={() => {
+          if (isSubmitting) {
+            return;
+          }
+          setIsFinishDialogOpen(false);
+          setSignatureModal({
+            fieldId: null,
+            returnToConfirm: true,
+            type: "signature",
+          });
+        }}
         onClose={() => {
           if (isSubmitting) {
             return;
@@ -1651,7 +1670,6 @@ export function SigningLiveShell({
         onConfirm={() => {
           void handleFinishSigning();
         }}
-        onSignaturePadChange={setSignaturePadValue}
         onConsentCheckedChange={setIsConsentChecked}
         onMeaningConfirmedChange={setIsMeaningConfirmed}
         onReauthEmailChange={setReauthEmail}
@@ -1662,6 +1680,8 @@ export function SigningLiveShell({
         reauthEmail={reauthEmail}
         reauthPassword={reauthPassword}
         record={record}
+        signaturePadValue={signaturePadValue}
+        signaturePreviewUrl={signaturePreviewUrl}
         signerRoleLabel={signerRoleLabel}
         signerTaxIdFormatted={signerTaxIdFormatted}
       />
@@ -2145,370 +2165,98 @@ function VisibleFieldStamp({ field }: { field: SigningVisibleField }) {
   );
 }
 
-const signatureModeTabsPrimitives: SignatureModeTabsPrimitives = {
-  Content: TabsContent,
-  List: TabsList,
-  Root: Tabs,
-  Trigger: TabsTrigger,
-};
-
-function SignatureModal({
-  existingEntry,
-  drawnSignatureVersion,
+function SignatureCaptureModal({
+  brandColor,
   fieldType,
-  onApply,
-  onClearDrawnSignature,
+  initialValue,
   onClose,
-  onModeChange,
-  signatureMode,
+  onConfirm,
   signerName,
 }: {
-  existingEntry?: SignatureEntry;
-  drawnSignatureVersion: number;
+  brandColor?: string | null;
   fieldType: "initials" | "signature";
-  onApply: (entry: SignatureEntry) => void;
-  onClearDrawnSignature: () => void;
+  initialValue: SignaturePadValue;
   onClose: () => void;
-  onModeChange: (mode: "drawn" | "typed") => void;
-  signatureMode: "drawn" | "typed";
+  onConfirm: (value: SignaturePadValue, renderedPng: string) => void;
   signerName: string;
 }) {
-  const [drawnSignatureDataUrl, setDrawnSignatureDataUrl] = useState<
-    string | null
-  >(
-    existingEntry?.inputMethod === "drawn"
-      ? (existingEntry.imageDataUrl ?? null)
-      : null,
-  );
-  const [typedSignatureValue, setTypedSignatureValue] = useState(() => {
-    if (existingEntry?.inputMethod === "typed" && existingEntry.value.trim()) {
-      return existingEntry.value;
-    }
+  const [draftValue, setDraftValue] = useState<SignaturePadValue>(() => ({
+    ...initialValue,
+    signatureText:
+      initialValue.signatureText.trim() ||
+      (fieldType === "initials"
+        ? truncateToWholeCharacters(getSignerInitials(signerName), 4)
+        : signerName),
+  }));
+  const [isApplying, setIsApplying] = useState(false);
 
-    // The same whole-character cut as typing, so applying the default
-    // submits what editing it would.
-    return fieldType === "initials"
-      ? truncateToWholeCharacters(getSignerInitials(signerName), 4)
-      : signerName;
-  });
-  const drawPreviewMessage =
-    drawnSignatureVersion === 0
-      ? "Desenhe com o mouse ou o dedo"
-      : `Área limpa ${drawnSignatureVersion} ${drawnSignatureVersion === 1 ? "vez" : "vezes"}`;
-  const typedPlaceholder =
-    fieldType === "initials" ? "Digite sua rubrica" : "Digite sua assinatura";
-  const normalizedTypedSignatureValue = typedSignatureValue.trim();
   const canApply =
-    signatureMode === "typed"
-      ? normalizedTypedSignatureValue.length > 0
-      : Boolean(drawnSignatureDataUrl);
+    draftValue.mode === "typed"
+      ? draftValue.signatureText.trim().length > 0
+      : Boolean(draftValue.drawnDataUrl);
 
-  function handleTypedSignatureValueChange(value: string) {
-    if (fieldType === "initials") {
-      setTypedSignatureValue(truncateToWholeCharacters(value.toUpperCase(), 4));
+  async function handleApply() {
+    if (!canApply || isApplying) {
       return;
     }
 
-    setTypedSignatureValue(value);
+    setIsApplying(true);
+    try {
+      const renderedPng =
+        draftValue.mode === "typed"
+          ? await renderTypedSignatureToPngDataUrl({
+              fontId: draftValue.signatureFont,
+              text: draftValue.signatureText.trim() || signerName,
+            })
+          : (draftValue.drawnDataUrl ?? "");
+
+      if (!renderedPng) {
+        return;
+      }
+
+      onConfirm(draftValue, renderedPng);
+    } finally {
+      setIsApplying(false);
+    }
   }
 
   return (
     <DialogFrame
-      description="Ao assinar, você concorda que esta assinatura eletrônica tem equivalência jurídica à sua assinatura manuscrita."
+      description="Escolha o estilo da sua assinatura ou desenhe diretamente abaixo."
       title={
         fieldType === "initials"
-          ? "Adicionar sua rubrica"
-          : "Adicionar sua assinatura"
+          ? "Definir sua rubrica"
+          : "Definir sua assinatura"
       }
       onClose={onClose}
     >
-      <SignatureModeTabs
-        drawnLabel="Desenhar"
-        drawnPanel={
-          <>
-            <SignatureDrawCanvas
-              emptyMessage={drawPreviewMessage}
-              // The canvas unmounts while the Type tab is shown, so it is seeded
-              // from the drawing that Apply would use, never a stale one.
-              initialDataUrl={drawnSignatureDataUrl}
-              key={drawnSignatureVersion}
-              onChange={setDrawnSignatureDataUrl}
-            />
-            <div className="mt-2 flex justify-end">
-              <ShellButton
-                className="min-h-10 px-4 text-sm"
-                onClick={() => {
-                  setDrawnSignatureDataUrl(null);
-                  onClearDrawnSignature();
-                }}
-                variant="ghost"
-              >
-                Limpar
-              </ShellButton>
-            </div>
-          </>
-        }
-        mode={signatureMode}
-        onModeChange={onModeChange}
-        primitives={signatureModeTabsPrimitives}
-        typedLabel="Digitar"
-        typedPanel={
-          <>
-            <label className="grid gap-1.5">
-              <span className="text-[0.8125rem] font-semibold text-(--secondary)">
-                {fieldType === "initials"
-                  ? "Digitar rubrica"
-                  : "Digitar assinatura"}
-              </span>
-              <input
-                autoFocus
-                className="field-input"
-                id={`signature-modal-${fieldType}`}
-                maxLength={fieldType === "initials" ? 4 : 80}
-                name={`signature-modal-${fieldType}`}
-                onChange={(event) =>
-                  handleTypedSignatureValueChange(event.target.value)
-                }
-                placeholder={typedPlaceholder}
-                value={typedSignatureValue}
-              />
-            </label>
-
-            <div className="well px-6 py-8 text-center">
-              <p
-                className={`text-[40px] leading-none sm:text-[52px] ${
-                  normalizedTypedSignatureValue
-                    ? "text-(--fg)"
-                    : "text-(--placeholder)"
-                }`}
-                style={{ fontFamily: typedSignatureFont }}
-              >
-                {normalizedTypedSignatureValue || typedPlaceholder}
-              </p>
-              <p className="mt-4 text-xs font-medium text-(--tertiary)">
-                Renderizado em estilo de assinatura
-              </p>
-            </div>
-          </>
-        }
+      <SignaturePadSelector
+        brandColor={brandColor}
+        disabled={isApplying}
+        initialDrawnDataUrl={initialValue.drawnDataUrl}
+        initialFont={initialValue.signatureFont}
+        initialMode={initialValue.mode}
+        initialText={draftValue.signatureText}
+        onChange={setDraftValue}
+        signerName={signerName}
       />
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-        <ShellButton onClick={onClose} variant="secondary">
+        <ShellButton disabled={isApplying} onClick={onClose} variant="secondary">
           Cancelar
         </ShellButton>
         <ShellButton
-          disabled={!canApply}
-          onClick={() =>
-            onApply(
-              signatureMode === "drawn"
-                ? {
-                    imageDataUrl: drawnSignatureDataUrl,
-                    inputMethod: "drawn",
-                    value:
-                      fieldType === "initials"
-                        ? "Rubrica desenhada"
-                        : "Assinatura desenhada",
-                  }
-                : {
-                    imageDataUrl: null,
-                    inputMethod: "typed",
-                    value: normalizedTypedSignatureValue,
-                  },
-            )
-          }
+          disabled={!canApply || isApplying}
+          onClick={() => void handleApply()}
         >
-          {fieldType === "initials" ? "Aplicar rubrica" : "Aplicar assinatura"}
+          {isApplying
+            ? "Aplicando..."
+            : fieldType === "initials"
+              ? "Usar esta rubrica"
+              : "Usar esta assinatura"}
         </ShellButton>
       </div>
     </DialogFrame>
-  );
-}
-
-function SignatureDrawCanvas({
-  emptyMessage,
-  initialDataUrl,
-  onChange,
-}: {
-  emptyMessage: string;
-  initialDataUrl?: string | null;
-  onChange: (value: string | null) => void;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const isDrawingRef = useRef(false);
-  const lastPointRef = useRef<{ x: number; y: number } | null>(null);
-  const storedDataUrlRef = useRef<string | null>(initialDataUrl ?? null);
-  const [hasSignature, setHasSignature] = useState(Boolean(initialDataUrl));
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-
-    if (!canvas) {
-      return;
-    }
-
-    const redrawStoredImage = () => {
-      const context = canvas.getContext("2d");
-
-      if (!context) {
-        return;
-      }
-
-      context.clearRect(0, 0, canvas.width, canvas.height);
-
-      if (!storedDataUrlRef.current) {
-        return;
-      }
-
-      const image = new window.Image();
-
-      image.onload = () => {
-        context.drawImage(image, 0, 0, canvas.clientWidth, canvas.clientHeight);
-      };
-      image.src = storedDataUrlRef.current;
-    };
-
-    const resizeCanvas = () => {
-      const ratio = Math.max(window.devicePixelRatio || 1, 1);
-      const width = Math.max(canvas.offsetWidth, 1);
-      const height = Math.max(canvas.offsetHeight, 1);
-
-      canvas.width = Math.floor(width * ratio);
-      canvas.height = Math.floor(height * ratio);
-      const context = canvas.getContext("2d");
-
-      if (!context) {
-        return;
-      }
-
-      context.scale(ratio, ratio);
-      context.lineCap = "round";
-      context.lineJoin = "round";
-      context.lineWidth = 2.2;
-      context.strokeStyle = "#111111";
-      redrawStoredImage();
-    };
-
-    resizeCanvas();
-    setHasSignature(Boolean(storedDataUrlRef.current));
-    window.addEventListener("resize", resizeCanvas);
-
-    return () => {
-      window.removeEventListener("resize", resizeCanvas);
-    };
-  }, [onChange]);
-
-  function getCanvasPoint(event: ReactPointerEvent<HTMLCanvasElement>) {
-    const canvas = canvasRef.current;
-
-    if (!canvas) {
-      return null;
-    }
-
-    const rect = canvas.getBoundingClientRect();
-
-    if (rect.width === 0 || rect.height === 0) {
-      return null;
-    }
-
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-
-    return { x, y };
-  }
-
-  function commitDrawing() {
-    const canvas = canvasRef.current;
-
-    if (!canvas) {
-      return;
-    }
-
-    const dataUrl = canvas.toDataURL("image/png");
-
-    storedDataUrlRef.current = dataUrl;
-    setHasSignature(true);
-    onChange(dataUrl);
-  }
-
-  function handlePointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d");
-    const point = getCanvasPoint(event);
-
-    if (!canvas || !context || !point) {
-      return;
-    }
-
-    event.preventDefault();
-    canvas.setPointerCapture(event.pointerId);
-    isDrawingRef.current = true;
-    lastPointRef.current = point;
-    context.beginPath();
-    context.arc(point.x, point.y, 1.2, 0, Math.PI * 2);
-    context.fillStyle = "#111111";
-    context.fill();
-    context.beginPath();
-    context.moveTo(point.x, point.y);
-    setHasSignature(true);
-  }
-
-  function handlePointerMove(event: ReactPointerEvent<HTMLCanvasElement>) {
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d");
-    const point = getCanvasPoint(event);
-
-    if (
-      !isDrawingRef.current ||
-      !canvas ||
-      !context ||
-      !point ||
-      !lastPointRef.current
-    ) {
-      return;
-    }
-
-    event.preventDefault();
-    context.beginPath();
-    context.moveTo(lastPointRef.current.x, lastPointRef.current.y);
-    context.lineTo(point.x, point.y);
-    context.stroke();
-    lastPointRef.current = point;
-    setHasSignature(true);
-  }
-
-  function handlePointerEnd(event: ReactPointerEvent<HTMLCanvasElement>) {
-    const canvas = canvasRef.current;
-
-    if (!isDrawingRef.current || !canvas) {
-      return;
-    }
-
-    event.preventDefault();
-    isDrawingRef.current = false;
-    lastPointRef.current = null;
-    canvas.releasePointerCapture(event.pointerId);
-    commitDrawing();
-  }
-
-  return (
-    <div className="relative overflow-hidden rounded-xl border-2 border-dashed border-(--border-strong) bg-white">
-      <canvas
-        aria-label="Área para desenhar assinatura"
-        className="h-[220px] w-full touch-none"
-        onPointerCancel={handlePointerEnd}
-        onPointerDown={handlePointerDown}
-        onPointerLeave={handlePointerEnd}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerEnd}
-        ref={canvasRef}
-      />
-      {!hasSignature ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-(--tertiary)">
-          {emptyMessage}
-        </div>
-      ) : null}
-    </div>
   );
 }
 

@@ -26,8 +26,10 @@ export type SignaturePadValue = {
 type SignaturePadSelectorProps = {
   brandColor?: string | null;
   disabled?: boolean;
+  initialDrawnDataUrl?: string | null;
   initialFont?: SignatureFontId;
   initialMode?: SignatureMode;
+  initialText?: string;
   onChange: (value: SignaturePadValue) => void;
   signerName: string;
 };
@@ -107,16 +109,22 @@ export async function renderTypedSignatureToPngDataUrl({
 export function SignaturePadSelector({
   brandColor,
   disabled = false,
+  initialDrawnDataUrl = null,
   initialFont = DEFAULT_SIGNATURE_FONT_ID,
   initialMode = "typed",
+  initialText,
   onChange,
   signerName,
 }: SignaturePadSelectorProps) {
   const [mode, setMode] = useState<SignatureMode>(initialMode);
   const [signatureFont, setSignatureFont] =
     useState<SignatureFontId>(initialFont);
-  const [signatureText, setSignatureText] = useState<string>(signerName);
-  const [drawnDataUrl, setDrawnDataUrl] = useState<string | null>(null);
+  const [signatureText, setSignatureText] = useState<string>(
+    initialText ?? signerName,
+  );
+  const [drawnDataUrl, setDrawnDataUrl] = useState<string | null>(
+    initialDrawnDataUrl,
+  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const isDrawingRef = useRef(false);
@@ -160,7 +168,16 @@ export function SignaturePadSelector({
     ctx.lineJoin = "round";
     ctx.lineWidth = 2.4;
     ctx.strokeStyle = "#0F172A";
-  }, [mode]);
+
+    if (initialDrawnDataUrl) {
+      const img = new window.Image();
+      img.onload = () => {
+        ctx.drawImage(img, 0, 0, width, height);
+        hasStrokeRef.current = true;
+      };
+      img.src = initialDrawnDataUrl;
+    }
+  }, [initialDrawnDataUrl, mode]);
 
   function getPointerPosition(
     canvas: HTMLCanvasElement,

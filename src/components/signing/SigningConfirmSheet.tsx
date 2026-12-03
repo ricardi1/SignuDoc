@@ -1,6 +1,12 @@
 "use client";
 
-import { ExternalLinkIcon, Loader2Icon, ShieldCheckIcon, XIcon } from "lucide-react";
+import {
+  ExternalLinkIcon,
+  Loader2Icon,
+  PencilIcon,
+  ShieldCheckIcon,
+  XIcon,
+} from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 
 import { FieldShell } from "@/components/shared/form-shell";
@@ -11,10 +17,8 @@ import {
   normalizeBrandColor,
 } from "@/lib/brand-color";
 import type { SigningPayload } from "@/lib/schemas/signing";
-import {
-  SignaturePadSelector,
-  type SignaturePadValue,
-} from "./SignaturePadSelector";
+import { getSignatureFontById } from "@/lib/signature-fonts";
+import type { SignaturePadValue } from "./SignaturePadSelector";
 import type { SigningWorkspaceBranding } from "./SigningTrustHeader";
 
 type SigningConfirmSheetProps = {
@@ -26,19 +30,21 @@ type SigningConfirmSheetProps = {
   isConsentChecked: boolean;
   isMeaningConfirmed: boolean;
   isSubmitting: boolean;
+  onChangeSignature?: () => void;
   onClose: () => void;
   onConfirm: () => void;
   onConsentCheckedChange: (checked: boolean) => void;
   onMeaningConfirmedChange: (checked: boolean) => void;
   onReauthEmailChange: (value: string) => void;
   onReauthPasswordChange: (value: string) => void;
-  onSignaturePadChange?: (value: SignaturePadValue) => void;
   open: boolean;
   part11: SigningPayload["part11"];
   providerSignature: SigningPayload["providerSignature"];
   reauthEmail: string;
   reauthPassword: string;
   record: SigningPayload;
+  signaturePadValue?: SignaturePadValue;
+  signaturePreviewUrl?: string | null;
   signerRoleLabel: string;
   signerTaxIdFormatted: string | null;
   extraContent?: ReactNode;
@@ -54,19 +60,21 @@ export function SigningConfirmSheet({
   isConsentChecked,
   isMeaningConfirmed,
   isSubmitting,
+  onChangeSignature,
   onClose,
   onConfirm,
   onConsentCheckedChange,
   onMeaningConfirmedChange,
   onReauthEmailChange,
   onReauthPasswordChange,
-  onSignaturePadChange,
   open,
   part11,
   providerSignature,
   reauthEmail,
   reauthPassword,
   record,
+  signaturePadValue,
+  signaturePreviewUrl,
   signerRoleLabel,
   signerTaxIdFormatted,
 }: SigningConfirmSheetProps) {
@@ -185,14 +193,61 @@ export function SigningConfirmSheet({
             </dl>
           </div>
 
-          {/* Seletor de Assinatura (Digitar com fonte cursiva / Desenhar) */}
-          {!isApprover && onSignaturePadChange ? (
-            <SignaturePadSelector
-              brandColor={branding.brandColor}
-              disabled={isSubmitting}
-              onChange={onSignaturePadChange}
-              signerName={record.signer.name}
-            />
+          {/* Prévia somente leitura da assinatura definida na Etapa 1 */}
+          {!isApprover && signaturePadValue ? (
+            <div className="space-y-2 rounded-2xl border border-(--border) bg-white p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-(--tertiary)">
+                  Sua assinatura
+                </p>
+                {onChangeSignature ? (
+                  <button
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-(--accent-ink) transition hover:bg-(--accent-softer) disabled:opacity-40"
+                    disabled={isSubmitting}
+                    onClick={onChangeSignature}
+                    type="button"
+                  >
+                    <PencilIcon aria-hidden="true" className="size-3" />
+                    Alterar assinatura
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="rounded-xl border border-(--border) bg-slate-50/70 px-4 py-3 text-center">
+                {signaturePreviewUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    alt="Prévia da assinatura definida"
+                    className="mx-auto max-h-16 w-auto object-contain"
+                    src={signaturePreviewUrl}
+                  />
+                ) : signaturePadValue.mode === "drawn" &&
+                  signaturePadValue.drawnDataUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    alt="Prévia da assinatura desenhada"
+                    className="mx-auto max-h-16 w-auto object-contain"
+                    src={signaturePadValue.drawnDataUrl}
+                  />
+                ) : (
+                  <div
+                    className="truncate text-3xl text-[#0F172A]"
+                    style={{
+                      fontFamily: `var(${getSignatureFontById(signaturePadValue.signatureFont).cssVar}), "${getSignatureFontById(signaturePadValue.signatureFont).fontFamily}", cursive`,
+                      lineHeight: 1.35,
+                    }}
+                  >
+                    {signaturePadValue.signatureText.trim() || record.signer.name}
+                  </div>
+                )}
+                <div className="mx-auto mt-2 h-px w-4/5 bg-slate-300" />
+                <p className="mt-1.5 text-[0.7rem] font-medium text-(--tertiary)">
+                  {signaturePadValue.mode === "drawn"
+                    ? "Assinatura desenhada à mão"
+                    : `Estilo: ${getSignatureFontById(signaturePadValue.signatureFont).label}`}
+                </p>
+              </div>
+            </div>
           ) : null}
 
           {/* Consentimento legal efetivo do workspace */}
