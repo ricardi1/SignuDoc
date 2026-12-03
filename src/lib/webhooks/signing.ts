@@ -1,5 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
+import { signSignedWebhookBody } from "../webhook-delivery.ts";
+
 // Signatures in the Standard Webhooks format
 // (https://www.standardwebhooks.com), so a receiver can check them with an
 // existing library instead of code written for us:
@@ -45,7 +47,7 @@ export function webhookHeaders(
 ): Record<string, string> {
   const primarySecret = secrets[0];
   const signuDocSignature = primarySecret
-    ? `sha256=${createHmac("sha256", primarySecret).update(input.body).digest("hex")}`
+    ? signSignedWebhookBody(input.body, primarySecret)
     : undefined;
 
   return {

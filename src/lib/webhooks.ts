@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import {
@@ -8,6 +8,10 @@ import {
   queryOne,
 } from "./db/connection.ts";
 import { resolveAppUrl } from "./utils/env.ts";
+import {
+  deliverSignedWebhook,
+  signSignedWebhookBody,
+} from "./webhook-delivery.ts";
 import { canUserManageWorkspace, WorkspaceError } from "./workspaces.ts";
 
 export const WORKSPACE_WEBHOOK_EVENTS = [
@@ -96,8 +100,7 @@ export function signWebhookPayload(
   payloadJson: string,
   secret: string,
 ): string {
-  const digest = createHmac("sha256", secret).update(payloadJson).digest("hex");
-  return `sha256=${digest}`;
+  return signSignedWebhookBody(payloadJson, secret);
 }
 
 function normalizeBaseUrl(): string {
@@ -128,36 +131,13 @@ async function deliverSingleWebhook(
 ): Promise<WorkspaceWebhookDeliveryRecord> {
   const deliveryId = `whd_${randomUUID()}`;
   const createdAt = Math.floor(Date.now() / 1000);
-  const body = JSON.stringify(payload);
-  const signature = signWebhookPayload(body, webhook.secret);
-
-  let statusCode: number | null = null;
-  let responseBody: string | null = null;
-  let success = false;
-
-  try {
-    const response = await fetch(webhook.url, {
-      body,
-      headers: {
-        "Content-Type": "application/json",
-        "User-Agent": "SignuDoc-Webhooks/1.0",
-        "X-SignuDoc-Event": event,
-        "X-SignuDoc-Signature": signature,
-      },
-      method: "POST",
-      signal: AbortSignal.timeout(10_000),
+  const { rawBody, responseBody, statusCode, success } =
+    await deliverSignedWebhook({
+      event,
+      payload,
+      secret: webhook.secret,
+      url: webhook.url,
     });
-
-    statusCode = response.status;
-    success = response.ok;
-    const rawText = await response.text().catch(() => "");
-    responseBody = rawText ? rawText.slice(0, 2000) : null;
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Falha na requisição HTTP.";
-    responseBody = message.slice(0, 2000);
-    success = false;
-  }
 
   await database
     .query(
@@ -189,7 +169,7 @@ async function deliverSingleWebhook(
         webhook.id,
         event,
         envelopeId,
-        body,
+        rawBody,
         success ? "delivered" : "failed",
         statusCode,
         success ? null : responseBody,

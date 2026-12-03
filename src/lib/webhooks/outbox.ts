@@ -102,7 +102,16 @@ export async function enqueueWebhookDeliveries(
         'msg_' || replace(gen_random_uuid()::text, '-', ''),
         id, $1, $2, $3, $4, 'pending', 0, $5, $6, $6
       FROM webhook_endpoints
-      WHERE enabled AND $1 = ANY(events)
+      WHERE enabled
+        AND $1 = ANY(events)
+        AND NOT EXISTS (
+          SELECT 1
+          FROM webhooks w
+          JOIN envelopes e ON e.id = $2
+          WHERE w.workspace_id = e.workspace_id
+            AND w.is_active = true
+            AND lower(trim(w.url)) = lower(trim(webhook_endpoints.url))
+        )
       -- An endpoint being removed at this moment is waited for and then
       -- skipped, instead of failing this envelope's change on the foreign
       -- key once the removal commits. The lock also keeps a matching
