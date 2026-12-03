@@ -3680,6 +3680,10 @@ async function submitSigningOnce(
       context.signers,
       currentSignerId,
       submittedAt,
+    ).map((signer) =>
+      signer.id === currentSignerId
+        ? { ...signer, signedIp: requestMeta.ipAddress ?? null }
+        : signer,
     );
     const sourcePdfHead = await storageService.headObject(
       context.envelope.sourcePdfKey,

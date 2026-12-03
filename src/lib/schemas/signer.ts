@@ -231,6 +231,7 @@ export const signerRecordSchema = draftSignerSchema.extend({
     .optional(),
   signedInPerson: z.boolean().optional(),
   inPersonHostId: z.string().nullable().optional(),
+  signedIp: z.string().trim().max(128).nullable().optional(),
   createdAt: unixTimestampSchema,
   updatedAt: unixTimestampSchema,
 });

@@ -2126,9 +2126,21 @@ function describeSignerEvidence(
   auditEvents: readonly AuditEventRecord[],
   redacted: boolean,
 ): string[] {
-  const forSigner = auditEvents.filter(
-    (event) => event.metadata?.signerId === signer.id,
-  );
+  const normalizedSignerEmail = signer.email.trim().toLowerCase();
+  const forSigner = auditEvents.filter((event) => {
+    if (event.metadata?.signerId) {
+      return event.metadata.signerId === signer.id;
+    }
+    const metaEmail =
+      typeof event.metadata?.signerEmail === "string"
+        ? event.metadata.signerEmail.trim().toLowerCase()
+        : null;
+    const actorEmail = event.actorEmail?.trim().toLowerCase() ?? null;
+    return (
+      (metaEmail !== null && metaEmail === normalizedSignerEmail) ||
+      (event.actorType === "signer" && actorEmail === normalizedSignerEmail)
+    );
+  });
   const details: string[] = [];
   const approver = signer.role === "approver";
   // The signature, or an approver's approval.
@@ -2264,10 +2276,15 @@ function describeSignerEvidence(
     );
   }
 
-  if (!redacted && signed?.ipAddress) {
-    details.push(
-      `${approver ? "Aprovado" : "Assinado"} do IP ${signed.ipAddress}`,
-    );
+  const resolvedIp =
+    signer.signedIp?.trim() ||
+    signed?.ipAddress?.trim() ||
+    ended?.ipAddress?.trim() ||
+    forSigner.findLast((event) => Boolean(event.ipAddress?.trim()))?.ipAddress?.trim() ||
+    null;
+
+  if (!redacted && resolvedIp) {
+    details.push(`IP: ${resolvedIp}`);
   }
 
   if (!redacted && signed?.userAgent) {
@@ -2341,15 +2358,12 @@ function describeEventEvidence(event: AuditEventRecord): string[] {
   const details: string[] = [];
   const metadata = event.metadata ?? {};
 
-  if (event.ipAddress || event.userAgent) {
-    details.push(
-      [
-        event.ipAddress ? `IP ${event.ipAddress}` : null,
-        event.userAgent ? `navegador ${event.userAgent.slice(0, 160)}` : null,
-      ]
-        .filter(Boolean)
-        .join(" | "),
-    );
+  if (event.ipAddress?.trim()) {
+    details.push(`IP: ${event.ipAddress.trim()}`);
+  }
+
+  if (event.userAgent?.trim()) {
+    details.push(`Navegador: ${event.userAgent.trim().slice(0, 160)}`);
   }
 
   if (typeof metadata.timezoneOffsetMinutes === "number") {
