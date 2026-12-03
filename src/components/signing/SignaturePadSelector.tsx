@@ -1,7 +1,7 @@
 "use client";
 
 import { EraserIcon, KeyboardIcon, PenToolIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   DEFAULT_BRAND_COLOR,
@@ -10,6 +10,8 @@ import {
 import { cn } from "@/lib/cn";
 import {
   DEFAULT_SIGNATURE_FONT_ID,
+  formatInitialSignatureName,
+  getCardPreviewSignatureName,
   getSignatureFontById,
   SIGNATURE_FONTS,
   type SignatureFontId,
@@ -52,18 +54,22 @@ export async function renderTypedSignatureToPngDataUrl({
   // Resolve the actual loaded CSS font-family name from next/font/google CSS var
   let resolvedFamily = `"${font.fontFamily}", cursive`;
   if (typeof window !== "undefined") {
-    const computed = getComputedStyle(document.documentElement)
-      .getPropertyValue(font.cssVar)
-      .trim();
+    const computed =
+      getComputedStyle(document.documentElement)
+        .getPropertyValue(font.cssVar)
+        .trim() ||
+      getComputedStyle(document.body).getPropertyValue(font.cssVar).trim();
     if (computed) {
       resolvedFamily = `${computed}, "${font.fontFamily}", cursive`;
     }
   }
 
+  const fontWeight = font.weight;
+
   if (typeof document !== "undefined" && "fonts" in document) {
     try {
       await document.fonts.ready;
-      await document.fonts.load(`64px ${resolvedFamily}`, cleanText);
+      await document.fonts.load(`${fontWeight} 64px ${resolvedFamily}`, cleanText);
     } catch {
       // Proceed with whatever font is available
     }
@@ -92,18 +98,92 @@ export async function renderTypedSignatureToPngDataUrl({
   let fontSize = font.id === "great-vibes" || font.id === "allura" ? 44 : 38;
   const minFontSize = 14;
 
-  ctx.font = `${fontSize}px ${resolvedFamily}`;
+  ctx.font = `${fontWeight} ${fontSize}px ${resolvedFamily}`;
   let measured = ctx.measureText(cleanText).width;
 
   while (measured > maxWidth && fontSize > minFontSize) {
     fontSize -= 1;
-    ctx.font = `${fontSize}px ${resolvedFamily}`;
+    ctx.font = `${fontWeight} ${fontSize}px ${resolvedFamily}`;
     measured = ctx.measureText(cleanText).width;
   }
 
   ctx.fillText(cleanText, logicalWidth / 2, logicalHeight / 2 + 2, maxWidth);
 
   return canvas.toDataURL("image/png");
+}
+
+function AutoFitSignaturePreview({
+  baseFontSize,
+  className,
+  fontFamily,
+  fontWeight,
+  minScale = 0.42,
+  text,
+}: {
+  baseFontSize: number;
+  className?: string;
+  fontFamily: string;
+  fontWeight: number;
+  minScale?: number;
+  text: string;
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const textRef = useRef<HTMLSpanElement | null>(null);
+  const [scale, setScale] = useState(1);
+
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    const textEl = textRef.current;
+    if (!container || !textEl) {
+      return;
+    }
+
+    const updateScale = () => {
+      const availableWidth = container.clientWidth;
+      const contentWidth = textEl.scrollWidth;
+      if (availableWidth > 0 && contentWidth > availableWidth) {
+        setScale(Math.max(minScale, availableWidth / contentWidth));
+      } else {
+        setScale(1);
+      }
+    };
+
+    updateScale();
+
+    if (typeof document !== "undefined" && "fonts" in document) {
+      void document.fonts.ready.then(updateScale);
+    }
+
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(updateScale);
+      observer.observe(container);
+      return () => observer.disconnect();
+    }
+  }, [baseFontSize, fontFamily, fontWeight, minScale, text]);
+
+  return (
+    <div
+      className={cn(
+        "flex w-full items-center justify-center overflow-hidden",
+        className,
+      )}
+      ref={containerRef}
+    >
+      <span
+        className="inline-block origin-center whitespace-nowrap text-[#0F172A] transition-transform duration-150"
+        ref={textRef}
+        style={{
+          fontFamily,
+          fontSize: `${baseFontSize}px`,
+          fontWeight,
+          lineHeight: 1.35,
+          transform: scale < 1 ? `scale(${scale})` : undefined,
+        }}
+      >
+        {text}
+      </span>
+    </div>
+  );
 }
 
 export function SignaturePadSelector({
@@ -116,11 +196,12 @@ export function SignaturePadSelector({
   onChange,
   signerName,
 }: SignaturePadSelectorProps) {
+  const formattedDefaultName = formatInitialSignatureName(signerName);
   const [mode, setMode] = useState<SignatureMode>(initialMode);
   const [signatureFont, setSignatureFont] =
     useState<SignatureFontId>(initialFont);
-  const [signatureText, setSignatureText] = useState<string>(
-    initialText ?? signerName,
+  const [signatureText, setSignatureText] = useState<string>(() =>
+    initialText ? formatInitialSignatureName(initialText) : formattedDefaultName,
   );
   const [drawnDataUrl, setDrawnDataUrl] = useState<string | null>(
     initialDrawnDataUrl,
@@ -321,17 +402,20 @@ export function SignaturePadSelector({
             />
           </div>
 
-          {/* Pré-visualização principal simulando a linha de assinatura */}
+          {/* Pré-visualização principal simulando a linha de assinatura (sem truncar) */}
           <div className="rounded-xl border border-(--border) bg-slate-50/70 px-4 py-4 text-center">
-            <div
-              className="truncate text-3xl text-[#0F172A] sm:text-4xl"
-              style={{
-                fontFamily: `var(${activeFont.cssVar}), "${activeFont.fontFamily}", cursive`,
-                lineHeight: 1.35,
-              }}
-            >
-              {signatureText.trim() || signerName}
-            </div>
+            <AutoFitSignaturePreview
+              baseFontSize={
+                activeFont.id === "great-vibes" || activeFont.id === "allura"
+                  ? 42
+                  : 36
+              }
+              className="min-h-[56px]"
+              fontFamily={`var(${activeFont.cssVar}), "${activeFont.fontFamily}", cursive`}
+              fontWeight={activeFont.weight}
+              minScale={0.35}
+              text={signatureText.trim() || formattedDefaultName}
+            />
             <div className="mx-auto mt-2 h-px w-4/5 bg-slate-300" />
             <p className="mt-1.5 text-[0.7rem] font-medium text-(--tertiary)">
               Fonte selecionada: {activeFont.label}
@@ -339,9 +423,12 @@ export function SignaturePadSelector({
           </div>
 
           {/* Grade de 5 fontes cursivas */}
-          <div className="grid max-h-52 grid-cols-1 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-2">
+          <div className="grid max-h-56 grid-cols-1 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-2">
             {SIGNATURE_FONTS.map((font) => {
               const selected = font.id === signatureFont;
+              const cardSample = getCardPreviewSignatureName(
+                signatureText.trim() || formattedDefaultName,
+              );
               return (
                 <button
                   className={cn(
@@ -363,15 +450,18 @@ export function SignaturePadSelector({
                   }
                   type="button"
                 >
-                  <span
-                    className="w-full truncate text-2xl text-[#0F172A]"
-                    style={{
-                      fontFamily: `var(${font.cssVar}), "${font.fontFamily}", cursive`,
-                      lineHeight: 1.3,
-                    }}
-                  >
-                    {signatureText.trim() || signerName}
-                  </span>
+                  <AutoFitSignaturePreview
+                    baseFontSize={
+                      font.id === "great-vibes" || font.id === "allura"
+                        ? 26
+                        : 22
+                    }
+                    className="min-h-[34px] justify-start"
+                    fontFamily={`var(${font.cssVar}), "${font.fontFamily}", cursive`}
+                    fontWeight={font.weight}
+                    minScale={0.55}
+                    text={cardSample}
+                  />
                   <span className="mt-1 text-[0.68rem] font-semibold text-(--tertiary)">
                     {font.label}
                   </span>

@@ -25,7 +25,10 @@ import {
   type SignaturePadValue,
 } from "@/components/signing/SignaturePadSelector";
 import { SigningConfirmSheet } from "@/components/signing/SigningConfirmSheet";
-import { DEFAULT_SIGNATURE_FONT_ID } from "@/lib/signature-fonts";
+import {
+  DEFAULT_SIGNATURE_FONT_ID,
+  formatInitialSignatureName,
+} from "@/lib/signature-fonts";
 import {
   SigningTrustHeader,
   type SigningWorkspaceBranding,
@@ -558,7 +561,7 @@ export function SigningLiveShell({
       drawnDataUrl: null,
       mode: "typed",
       signatureFont: DEFAULT_SIGNATURE_FONT_ID,
-      signatureText: record.signer.name,
+      signatureText: formatInitialSignatureName(record.signer.name),
     }),
   );
   const [signaturePreviewUrl, setSignaturePreviewUrl] = useState<string | null>(

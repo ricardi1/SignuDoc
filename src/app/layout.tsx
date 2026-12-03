@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { SIGNATURE_FONT_VARIABLES_CLASSNAME } from "@/lib/signature-fonts-loader";
 
 import "./globals.css";
 
@@ -27,7 +28,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR">
+    <html className={SIGNATURE_FONT_VARIABLES_CLASSNAME} lang="pt-BR">
       <body className={`${plusJakartaSans.variable} antialiased`}>
         <TooltipProvider>{children}</TooltipProvider>
       </body>
