@@ -51,6 +51,7 @@ export default async function EnvelopeDetailPage({
   let canVoid = true;
   let isSuperAdmin = false;
   let effectivePermissions: WorkspacePermission[] = [];
+  let envelopeWorkspaceId: string | null = null;
 
   try {
     const session = await getAuthSession();
@@ -72,6 +73,7 @@ export default async function EnvelopeDetailPage({
         [id],
       );
       externalId = envMeta?.externalId ?? null;
+      envelopeWorkspaceId = envMeta?.workspaceId ?? null;
 
       const permissions = isSuperAdmin
         ? new Set<WorkspacePermission>(WORKSPACE_PERMISSIONS)
