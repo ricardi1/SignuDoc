@@ -187,11 +187,13 @@ async function claimDueDeliveries(
         SELECT d.id
         FROM webhook_deliveries d
         JOIN webhook_endpoints e ON e.id = d.endpoint_id
+        LEFT JOIN envelopes env ON env.id = d.envelope_id
         WHERE d.status = 'pending'
           AND d.next_attempt_at <= $1
           AND (d.locked_until IS NULL OR d.locked_until <= $1)
           AND d.attempts < $5
           AND e.enabled
+          AND (d.envelope_id IS NULL OR env.workspace_id IS NULL)
           AND ($4::text IS NULL OR d.id = $4)
         ORDER BY d.next_attempt_at, d.id
         LIMIT $2

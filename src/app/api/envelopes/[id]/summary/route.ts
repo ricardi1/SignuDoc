@@ -136,30 +136,34 @@ export async function GET(
     }> = [];
 
     try {
-      const rows = await queryMany<{
-        createdAt: number | string;
-        error: string | null;
-        event: string;
-        id: string;
-        statusCode: number | null;
-        success: boolean;
-      }>(
-        database,
-        `
-          SELECT
-            wd.id,
-            COALESCE(wd.event, wd.event_type, 'evento') AS event,
-            COALESCE(wd.status_code, wd.last_status_code) AS "statusCode",
-            COALESCE(wd.success, wd.status = 'delivered', false) AS success,
-            COALESCE(wd.last_error, CASE WHEN COALESCE(wd.success, wd.status = 'delivered', false) THEN NULL ELSE wd.response_body END) AS error,
-            wd.created_at AS "createdAt"
-          FROM webhook_deliveries wd
-          WHERE wd.envelope_id = $1
-          ORDER BY wd.created_at DESC
-          LIMIT 25
-        `,
-        [id],
-      );
+      const rows = envelope.workspaceId
+        ? await queryMany<{
+            createdAt: number | string;
+            error: string | null;
+            event: string;
+            id: string;
+            statusCode: number | null;
+            success: boolean;
+          }>(
+            database,
+            `
+              SELECT
+                wd.id,
+                COALESCE(wd.event, wd.event_type, 'evento') AS event,
+                COALESCE(wd.status_code, wd.last_status_code) AS "statusCode",
+                COALESCE(wd.success, wd.status = 'delivered', false) AS success,
+                COALESCE(wd.last_error, CASE WHEN COALESCE(wd.success, wd.status = 'delivered', false) THEN NULL ELSE wd.response_body END) AS error,
+                wd.created_at AS "createdAt"
+              FROM webhook_deliveries wd
+              JOIN public.webhooks w ON w.id = wd.webhook_id
+              WHERE wd.envelope_id = $1
+                AND w.workspace_id = $2
+              ORDER BY wd.created_at DESC
+              LIMIT 25
+            `,
+            [id, envelope.workspaceId],
+          )
+        : [];
 
       webhookDeliveries = rows.map((row) => ({
         createdAt: Number(row.createdAt),

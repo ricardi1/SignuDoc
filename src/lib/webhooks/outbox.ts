@@ -1,4 +1,4 @@
-import { afterCommit, type DbExecutor } from "../db/connection.ts";
+import { afterCommit, queryOne, type DbExecutor } from "../db/connection.ts";
 import type { AuditEventType } from "../types/domain.ts";
 import {
   dispatchWorkspaceWebhooks,
@@ -79,61 +79,21 @@ export async function enqueueWebhookDeliveries(
     return 0;
   }
 
-  const signerId =
-    typeof input.metadata?.signerId === "string"
-      ? input.metadata.signerId
-      : null;
-  const now = Math.floor(Date.now() / 1000);
-  // Due now. The audit event's own time can be a second ahead, since
-  // events on one envelope never share a second. A send is not finished
-  // until its invitation email is out, so its delivery waits for that
-  // (see SENT_HOLD_SECONDS) and no drain can take it early.
-  const dueAt =
-    input.event === "sent"
-      ? now + SENT_HOLD_SECONDS
-      : Math.min(input.createdAt, now);
-  const result = await database.query(
-    `
-      INSERT INTO webhook_deliveries (
-        id, endpoint_id, event_type, envelope_id, audit_event_id, signer_id,
-        status, attempts, next_attempt_at, created_at, updated_at
-      )
-      SELECT
-        'msg_' || replace(gen_random_uuid()::text, '-', ''),
-        id, $1, $2, $3, $4, 'pending', 0, $5, $6, $6
-      FROM webhook_endpoints
-      WHERE enabled
-        AND $1 = ANY(events)
-        AND NOT EXISTS (
-          SELECT 1
-          FROM webhooks w
-          JOIN envelopes e ON e.id = $2
-          WHERE w.workspace_id = e.workspace_id
-            AND w.is_active = true
-            AND lower(trim(w.url)) = lower(trim(webhook_endpoints.url))
-        )
-      -- An endpoint being removed at this moment is waited for and then
-      -- skipped, instead of failing this envelope's change on the foreign
-      -- key once the removal commits. The lock also keeps a matching
-      -- endpoint until this transaction ends.
-      FOR KEY SHARE
-    `,
-    [
-      type,
-      input.envelopeId,
-      input.auditEventId,
-      signerId,
-      dueAt,
-      Math.min(input.createdAt, now),
-    ],
+  // Strict multi-tenant isolation: resolve the envelope's workspace_id first.
+  // Never enqueue legacy global `webhook_endpoints` (which have no workspace_id)
+  // for workspace-scoped envelopes, and never broadcast if workspace_id is missing.
+  const envelopeRow = await queryOne<{ workspaceId: string | null }>(
+    database,
+    `SELECT workspace_id AS "workspaceId" FROM envelopes WHERE id = $1 LIMIT 1`,
+    [input.envelopeId],
   );
-  const queued = result.rowCount ?? 0;
 
-  // sendDraftEnvelope releases a send's delivery once the email is out.
-  if (queued > 0 && input.event !== "sent") {
-    afterCommit(database, () => {
-      drainScheduler();
-    });
+  if (!envelopeRow?.workspaceId) {
+    console.warn(
+      "[webhooks] Envelope sem workspace_id; ignorando disparo de webhooks para evitar vazamento multi-tenant:",
+      { envelopeId: input.envelopeId, event: type },
+    );
+    return 0;
   }
 
   if (
@@ -145,5 +105,5 @@ export async function enqueueWebhookDeliveries(
     });
   }
 
-  return queued;
+  return 0;
 }

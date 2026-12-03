@@ -228,7 +228,19 @@ export async function dispatchWorkspaceWebhooks(
       [envelopeId],
     );
 
-    if (!envelope || !envelope.workspaceId) {
+    if (!envelope) {
+      console.warn(
+        "[webhooks] Envelope não encontrado ao disparar webhook:",
+        { envelopeId, event },
+      );
+      return;
+    }
+
+    if (!envelope.workspaceId) {
+      console.warn(
+        "[webhooks] Envelope sem workspace_id; nenhum webhook será disparado:",
+        { envelopeId: envelope.id, event },
+      );
       return;
     }
 
@@ -241,7 +253,7 @@ export async function dispatchWorkspaceWebhooks(
       database,
       `
         SELECT id, url, secret, events
-        FROM webhooks
+        FROM public.webhooks
         WHERE workspace_id = $1 AND is_active = true
       `,
       [envelope.workspaceId],
@@ -252,8 +264,20 @@ export async function dispatchWorkspaceWebhooks(
     );
 
     if (matchingHooks.length === 0) {
+      console.log(
+        "[webhooks] Nenhum webhook ativo configurado para o evento no workspace:",
+        { envelopeId: envelope.id, event, workspaceId: envelope.workspaceId },
+      );
       return;
     }
+
+    console.log("[webhooks] Disparando webhooks do workspace:", {
+      envelopeId: envelope.id,
+      event,
+      webhookCount: matchingHooks.length,
+      webhooks: matchingHooks.map((hook) => ({ id: hook.id, url: hook.url })),
+      workspaceId: envelope.workspaceId,
+    });
 
     const signers = await queryMany<{
       email: string;

@@ -111,23 +111,27 @@ export default async function EnvelopeDetailPage({
     }
 
     if (detailRecord) {
-      const deliveries = await queryMany<EnvelopeWebhookLogItem>(
-        getDb(),
-        `
-          SELECT
-            id,
-            COALESCE(event, event_type) AS event,
-            COALESCE(status_code, last_status_code) AS "statusCode",
-            COALESCE(response_body, last_error) AS "responseBody",
-            COALESCE(success, status = 'delivered') AS success,
-            created_at AS "createdAt"
-          FROM webhook_deliveries
-          WHERE envelope_id = $1
-          ORDER BY created_at DESC
-          LIMIT 30
-        `,
-        [id],
-      ).catch(() => []);
+      const deliveries = envelopeWorkspaceId
+        ? await queryMany<EnvelopeWebhookLogItem>(
+            getDb(),
+            `
+              SELECT
+                wd.id,
+                COALESCE(wd.event, wd.event_type) AS event,
+                COALESCE(wd.status_code, wd.last_status_code) AS "statusCode",
+                COALESCE(wd.response_body, wd.last_error) AS "responseBody",
+                COALESCE(wd.success, wd.status = 'delivered') AS success,
+                wd.created_at AS "createdAt"
+              FROM webhook_deliveries wd
+              JOIN public.webhooks w ON w.id = wd.webhook_id
+              WHERE wd.envelope_id = $1
+                AND w.workspace_id = $2
+              ORDER BY wd.created_at DESC
+              LIMIT 30
+            `,
+            [id, envelopeWorkspaceId],
+          ).catch(() => [])
+        : [];
       webhookDeliveries = deliveries.map((d) => ({
         ...d,
         createdAt: Number(d.createdAt),
