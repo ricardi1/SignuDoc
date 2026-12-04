@@ -1,17 +1,9 @@
 // Evolution API WhatsApp integration (non-blocking).
 
-import { normalizeBrazilPhone } from "./phone.ts";
+import { maskPhoneForLog, normalizeBrazilPhone } from "./phone.ts";
 import { readEnv, type EnvSource } from "./utils/env.ts";
 import { parseWebhookUrl, postWebhook } from "./webhooks/safe-post.ts";
 import { getEffectiveWorkspaceSettings } from "./workspace-settings.ts";
-
-function maskPhoneForLog(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
-  if (digits.length < 8) {
-    return "***";
-  }
-  return `${digits.slice(0, 4)}*****${digits.slice(-4)}`;
-}
 
 type WhatsAppSendResult =
   | { ok: true }

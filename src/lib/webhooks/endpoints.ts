@@ -86,7 +86,11 @@ export function openWebhookSecret(
   value: string,
   env: EnvSource = process.env,
 ): string | null {
-  return decryptPrivateKey(value, secretKeyFor(SECRET_CONTEXT, env));
+  const trimmed = value.trim();
+  if (trimmed.startsWith("whsec_")) {
+    return trimmed;
+  }
+  return decryptPrivateKey(trimmed, secretKeyFor(SECRET_CONTEXT, env));
 }
 
 export function parseWebhookDescription(value: unknown): string | null {

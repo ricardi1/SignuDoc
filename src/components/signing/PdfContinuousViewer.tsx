@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { appendDownloadParam } from "@/lib/download-url";
 import {
   loadPdfJsModule,
   PDF_JS_STANDARD_FONT_DATA_URL,
@@ -50,26 +51,6 @@ const ZOOM_STEP = 0.25;
 
 function clampZoom(value: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100));
-}
-
-function appendDownloadParam(url: string): string {
-  if (!url) {
-    return url;
-  }
-
-  try {
-    const isAbsolute = /^https?:\/\//i.test(url);
-    const parsed = new URL(
-      url,
-      typeof window !== "undefined" ? window.location.origin : "http://localhost",
-    );
-    parsed.searchParams.set("download", "1");
-    return isAbsolute
-      ? parsed.toString()
-      : `${parsed.pathname}${parsed.search}${parsed.hash}`;
-  } catch {
-    return url.includes("?") ? `${url}&download=1` : `${url}?download=1`;
-  }
 }
 
 export function PdfContinuousViewer({

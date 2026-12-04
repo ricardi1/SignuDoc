@@ -5,6 +5,18 @@ export function stripPhoneDigits(value: string): string {
 }
 
 /**
+ * Masks a phone number for safe operational logging (LGPD),
+ * preserving only the first 4 and last 4 digits when length >= 8.
+ */
+export function maskPhoneForLog(phone: string): string {
+  const digits = stripPhoneDigits(phone);
+  if (digits.length < 8) {
+    return "***";
+  }
+  return `${digits.slice(0, 4)}*****${digits.slice(-4)}`;
+}
+
+/**
  * Strips leading Brazil DDI (55) when formatting a stored normalized number
  * (12 or 13 digits starting with 55) back into local display format.
  */

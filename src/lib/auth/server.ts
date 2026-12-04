@@ -573,7 +573,28 @@ export function getAuth(): AppAuth {
   return cachedAuth;
 }
 
+type TestSessionOverride = Awaited<
+  ReturnType<ReturnType<typeof createAppAuth>["api"]["getSession"]>
+>;
+let testSessionResolver:
+  | ((headers: Headers) => Promise<TestSessionOverride> | TestSessionOverride)
+  | null = null;
+
+export function replaceAuthSessionResolverForTests(
+  resolver:
+    | ((headers: Headers) => Promise<TestSessionOverride> | TestSessionOverride)
+    | null,
+) {
+  const previous = testSessionResolver;
+  testSessionResolver = resolver;
+  return previous;
+}
+
 export async function getAuthSessionFromHeaders(requestHeaders: Headers) {
+  if (testSessionResolver) {
+    return testSessionResolver(requestHeaders);
+  }
+
   const session = await getAuth().api.getSession({
     headers: requestHeaders,
   });

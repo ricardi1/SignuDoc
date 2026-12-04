@@ -43,7 +43,8 @@ export default defineConfig({
   ],
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
   retries: process.env.CI ? 1 : 0,
-  testDir: "./e2e",
+  testDir: ".",
+  testMatch: ["e2e/**/*.spec.ts", "tests/e2e/**/*.spec.ts"],
   timeout: 180_000,
   use: {
     baseURL,
