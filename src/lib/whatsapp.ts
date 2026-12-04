@@ -2,7 +2,16 @@
 
 import { normalizeBrazilPhone } from "./phone.ts";
 import { readEnv, type EnvSource } from "./utils/env.ts";
+import { parseWebhookUrl, postWebhook } from "./webhooks/safe-post.ts";
 import { getEffectiveWorkspaceSettings } from "./workspace-settings.ts";
+
+function maskPhoneForLog(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 8) {
+    return "***";
+  }
+  return `${digits.slice(0, 4)}*****${digits.slice(-4)}`;
+}
 
 type WhatsAppSendResult =
   | { ok: true }
@@ -56,34 +65,45 @@ export async function sendWhatsAppText(
     return { ok: false, skipped: true };
   }
 
-  try {
-    const endpoint = `${config.apiUrl}/message/sendText/${encodeURIComponent(config.instanceName)}`;
-    console.log(
-      `[WhatsApp] Enviando mensagem via Evolution API para ${normalizedNumber} (instância: ${config.instanceName})`,
-    );
-    const response = await fetch(endpoint, {
-      body: JSON.stringify({
-        number: normalizedNumber,
-        text,
-      }),
-      headers: {
-        apikey: config.apiKey,
-        "content-type": "application/json",
-      },
-      method: "POST",
-      signal: AbortSignal.timeout(10_000),
-    });
+  const maskedNumber = maskPhoneForLog(normalizedNumber);
 
-    if (!response.ok) {
-      const responseText = await response.text().catch(() => "");
+  try {
+    // Valida a URL contra SSRF (HTTPS em produção, bloqueia IPs privados/loopback/metadata).
+    const safeBaseUrl = parseWebhookUrl(config.apiUrl, env)
+      .toString()
+      .replace(/\/+$/, "");
+    const endpoint = `${safeBaseUrl}/message/sendText/${encodeURIComponent(config.instanceName)}`;
+    console.log(
+      `[WhatsApp] Enviando mensagem via Evolution API para ${maskedNumber} (instância: ${config.instanceName})`,
+    );
+    const result = await postWebhook(
+      endpoint,
+      {
+        body: JSON.stringify({
+          number: normalizedNumber,
+          text,
+        }),
+        headers: {
+          apikey: config.apiKey,
+          "content-type": "application/json",
+        },
+      },
+      { env, timeoutMs: 10_000 },
+    );
+
+    if (!result.ok) {
+      const detail =
+        result.status !== null
+          ? `HTTP ${result.status}: ${result.body.slice(0, 300)}`
+          : result.error.slice(0, 300);
       console.error(
-        `[WhatsApp] Falha ao enviar mensagem via Evolution API (HTTP ${response.status}): ${responseText.slice(0, 300)}`,
+        `[WhatsApp] Falha ao enviar mensagem via Evolution API (${detail})`,
       );
       return { ok: false };
     }
 
     console.log(
-      `[WhatsApp] Mensagem enviada com sucesso via Evolution API para ${normalizedNumber}`,
+      `[WhatsApp] Mensagem enviada com sucesso via Evolution API para ${maskedNumber}`,
     );
     return { ok: true };
   } catch (error) {

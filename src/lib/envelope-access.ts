@@ -20,6 +20,7 @@ export type EnvelopeViewerAccess = {
    * looking at someone else's envelope.
    */
   viewerIsOwner: boolean;
+  workspaceId: string | null;
 };
 
 type AccessRow = {
@@ -105,6 +106,7 @@ export async function resolveEnvelopeViewerAccess(
     ownerUserId: row.ownerUserId,
     viewerIsAdmin: row.viewerRole === "admin",
     viewerIsOwner,
+    workspaceId: row.workspaceId,
   };
 }
 

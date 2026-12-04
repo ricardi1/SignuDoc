@@ -33,6 +33,30 @@ export function privateWebhookUrlsAllowed(
   return env.WEBHOOK_ALLOW_PRIVATE_URLS === "1" && !env.VERCEL;
 }
 
+export function getWebhookAllowlistHosts(
+  env: EnvSource = process.env,
+): Set<string> {
+  const raw = env.WEBHOOK_ALLOWLIST_HOSTS;
+  if (!raw) {
+    return new Set();
+  }
+
+  return new Set(
+    raw
+      .split(",")
+      .map((host) => host.trim().toLowerCase().replace(/^\[|\]$/g, ""))
+      .filter((host) => host.length > 0),
+  );
+}
+
+function isAllowlistedWebhookHost(
+  hostname: string,
+  env: EnvSource = process.env,
+): boolean {
+  const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  return getWebhookAllowlistHosts(env).has(normalized);
+}
+
 /** The URL as stored, or an error that says what is wrong with it. */
 export function parseWebhookUrl(
   value: unknown,
@@ -55,10 +79,13 @@ export function parseWebhookUrl(
   }
 
   const allowPrivate = privateWebhookUrlsAllowed(env);
+  const allowHttp =
+    allowPrivate || (env.NODE_ENV === "development" && !env.VERCEL);
+  const allowlisted = isAllowlistedWebhookHost(url.hostname, env);
 
   if (
     url.protocol !== "https:" &&
-    !(allowPrivate && url.protocol === "http:")
+    !(allowHttp && url.protocol === "http:")
   ) {
     throw new WebhookUrlError("A URL deve começar com https://.");
   }
@@ -73,7 +100,7 @@ export function parseWebhookUrl(
     url.hash = "";
   }
 
-  if (!allowPrivate && isPrivateAddress(url.hostname)) {
+  if (!allowPrivate && !allowlisted && isPrivateAddress(url.hostname)) {
     throw new WebhookUrlError(
       "A URL aponta para um endereço privado ou local, que o aplicativo não chamará.",
     );
@@ -162,7 +189,9 @@ export function postWebhook(
     });
   }
 
-  const allowPrivate = privateWebhookUrlsAllowed(env);
+  const allowPrivate =
+    privateWebhookUrlsAllowed(env) ||
+    isAllowlistedWebhookHost(target.hostname, env);
   const body = Buffer.from(input.body, "utf8");
 
   return new Promise((resolve) => {

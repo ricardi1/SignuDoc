@@ -122,6 +122,10 @@ export function IntegrationsPanel({
   ]);
   const [isCreatingHook, setIsCreatingHook] = useState(false);
   const [testingHookId, setTestingHookId] = useState<string | null>(null);
+  const [revealedWebhookSecret, setRevealedWebhookSecret] = useState<{
+    name: string;
+    secret: string;
+  } | null>(null);
 
   // Edit webhook dialog
   const [editingHook, setEditingHook] = useState<WebhookWithDeliveries | null>(
@@ -347,6 +351,7 @@ export function IntegrationsPanel({
       });
       const payload = (await response.json().catch(() => null)) as {
         error?: string;
+        webhook?: { name?: string; secret?: string };
       } | null;
 
       if (!response.ok) {
@@ -357,10 +362,18 @@ export function IntegrationsPanel({
         return;
       }
 
+      if (payload?.webhook?.secret) {
+        setRevealedWebhookSecret({
+          name: payload.webhook.name ?? newHookName.trim(),
+          secret: payload.webhook.secret,
+        });
+      }
+
       setNewHookName("");
       setNewHookUrl("");
       setFeedback({
-        message: "Webhook cadastrado com sucesso.",
+        message:
+          "Webhook cadastrado com sucesso. Copie o segredo HMAC agora — ele não será exibido novamente.",
         tone: "success",
       });
       await loadWebhooks();
@@ -781,6 +794,50 @@ export function IntegrationsPanel({
             </div>
           </form>
 
+          {revealedWebhookSecret ? (
+            <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50/90 p-4 text-xs text-amber-950">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold">
+                  Segredo HMAC de &ldquo;{revealedWebhookSecret.name}&rdquo; (exibido apenas uma vez):
+                </p>
+                <button
+                  className="text-[0.7rem] font-bold underline hover:opacity-80"
+                  onClick={() => setRevealedWebhookSecret(null)}
+                  type="button"
+                >
+                  Ocultar
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <code className="break-all rounded bg-white px-2.5 py-1 font-mono text-[0.78rem] text-slate-900">
+                  {revealedWebhookSecret.secret}
+                </code>
+                <button
+                  className="inline-flex items-center gap-1 rounded-md border border-amber-400 bg-white px-2.5 py-1 text-[0.72rem] font-bold text-amber-950 hover:bg-amber-100"
+                  onClick={() => {
+                    void copyText(
+                      revealedWebhookSecret.secret,
+                      "revealed-webhook-secret",
+                    );
+                  }}
+                  type="button"
+                >
+                  {copiedId === "revealed-webhook-secret" ? (
+                    <>
+                      <Check className="size-3.5 text-emerald-600" />
+                      Copiado
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="size-3.5" />
+                      Copiar segredo
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           {isLoadingWebhooks ? (
             <p className="text-sm text-(--tertiary)">Carregando webhooks...</p>
           ) : webhooks.length === 0 ? (
@@ -828,25 +885,9 @@ export function IntegrationsPanel({
                         <code className="rounded bg-(--surface-subtle) px-2 py-0.5 font-mono text-[0.75rem] text-(--fg)">
                           {hook.secret}
                         </code>
-                        <button
-                          className="inline-flex items-center gap-1 rounded-md border border-(--border) px-2 py-0.5 text-[0.7rem] font-bold text-(--secondary) hover:bg-(--surface-subtle)"
-                          onClick={() => {
-                            void copyText(hook.secret, `secret-${hook.id}`);
-                          }}
-                          type="button"
-                        >
-                          {copiedId === `secret-${hook.id}` ? (
-                            <>
-                              <Check className="size-3 text-emerald-600" />
-                              Copiado
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="size-3" />
-                              Copiar
-                            </>
-                          )}
-                        </button>
+                        <span className="text-[0.7rem] text-(--tertiary)">
+                          (mascarado por segurança)
+                        </span>
                       </div>
                     </div>
 

@@ -29,6 +29,7 @@ import {
   type ResolvedSettings,
 } from "./settings.ts";
 import { readEnv, type EnvSource } from "./utils/env.ts";
+import { parseWebhookUrl, WebhookUrlError } from "./webhooks/safe-post.ts";
 import { canUserManageWorkspace, WorkspaceError } from "./workspaces.ts";
 
 const EVOLUTION_KEY_CONTEXT = "signudoc/workspace-evolution-key/v1";
@@ -467,10 +468,27 @@ export async function updateWorkspaceSettings(
     input.evolutionInstanceName !== undefined
       ? nonEmpty(input.evolutionInstanceName)
       : (existing?.evolution_instance_name ?? null);
-  const nextEvoUrl =
-    input.evolutionApiUrl !== undefined
-      ? nonEmpty(input.evolutionApiUrl)?.replace(/\/+$/, "") ?? null
-      : (existing?.evolution_api_url ?? null);
+  let nextEvoUrl: string | null = existing?.evolution_api_url ?? null;
+  if (input.evolutionApiUrl !== undefined) {
+    const candidate = nonEmpty(input.evolutionApiUrl);
+    if (candidate) {
+      try {
+        nextEvoUrl = parseWebhookUrl(candidate, env)
+          .toString()
+          .replace(/\/+$/, "");
+      } catch (error) {
+        if (error instanceof WebhookUrlError) {
+          throw new WorkspaceError(
+            `URL da Evolution API inválida: ${error.message}`,
+            400,
+          );
+        }
+        throw error;
+      }
+    } else {
+      nextEvoUrl = null;
+    }
+  }
 
   let nextEvoKeyEnc = existing?.evolution_api_key_enc ?? null;
   if (input.clearEvolutionApiKey) {

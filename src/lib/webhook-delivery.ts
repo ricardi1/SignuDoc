@@ -1,5 +1,7 @@
 import { createHmac } from "node:crypto";
 
+import { postWebhook } from "./webhooks/safe-post.ts";
+
 export type DeliverSignedWebhookInput = {
   event: string;
   extraHeaders?: Record<string, string>;
@@ -49,37 +51,33 @@ export async function deliverSignedWebhook({
 }: DeliverSignedWebhookInput): Promise<DeliverSignedWebhookResult> {
   const rawBody =
     typeof payload === "string" ? payload : JSON.stringify(payload);
-  const rawBodyBuffer = Buffer.from(rawBody, "utf8");
   const signature = signSignedWebhookBody(rawBody, secret);
+  const webhookTimestamp = String(Math.floor(Date.now() / 1000));
 
-  let statusCode: number | null = null;
-  let responseBody: string | null = null;
-  let success = false;
-
-  try {
-    const response = await fetch(url, {
-      body: rawBodyBuffer,
+  const result = await postWebhook(
+    url,
+    {
+      body: rawBody,
       headers: {
         "Content-Type": "application/json; charset=utf-8",
         "User-Agent": "SignuDoc-Webhooks/1.0",
         "X-SignuDoc-Event": event,
         "X-SignuDoc-Signature": signature,
+        "webhook-timestamp": webhookTimestamp,
         ...extraHeaders,
       },
-      method: "POST",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    },
+    { timeoutMs },
+  );
 
-    statusCode = response.status;
-    success = response.ok;
-    const rawText = await response.text().catch(() => "");
-    responseBody = rawText ? rawText.slice(0, 2000) : null;
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Falha na requisição HTTP.";
-    responseBody = message.slice(0, 2000);
-    success = false;
-  }
+  const statusCode = result.status;
+  const success = result.ok;
+  const responseBody =
+    result.status !== null
+      ? result.body
+        ? result.body.slice(0, 2000)
+        : null
+      : result.error.slice(0, 2000);
 
   return {
     rawBody,

@@ -12,6 +12,11 @@ import {
   deliverSignedWebhook,
   signSignedWebhookBody,
 } from "./webhook-delivery.ts";
+import {
+  openWebhookSecret,
+  sealWebhookSecret,
+} from "./webhooks/endpoints.ts";
+import { parseWebhookUrl, WebhookUrlError } from "./webhooks/safe-post.ts";
 import { canUserManageWorkspace, WorkspaceError } from "./workspaces.ts";
 
 export const WORKSPACE_WEBHOOK_EVENTS = [
@@ -96,6 +101,50 @@ function generateWebhookSecret(): string {
   return `whsec_${randomBytes(24).toString("hex")}`;
 }
 
+/**
+ * Descriptografa o secret armazenado em `public.webhooks.secret`.
+ * Mantém 100% de compatibilidade retroativa com secrets legados salvos em texto puro
+ * (ex.: `whsec_...` já configurados antes da criptografia em repouso).
+ */
+export function resolveStoredWebhookSecret(storedSecret: string): string {
+  const trimmed = storedSecret.trim();
+  if (!trimmed || trimmed.startsWith("whsec_")) {
+    return trimmed;
+  }
+
+  try {
+    const opened = openWebhookSecret(trimmed);
+    if (opened !== null) {
+      return opened;
+    }
+  } catch {
+    // Fallback seguro para registros legados não criptografados.
+  }
+
+  return trimmed;
+}
+
+export function maskWebhookSecret(storedOrPlainSecret: string): string {
+  const plaintext = resolveStoredWebhookSecret(storedOrPlainSecret);
+  if (plaintext.length <= 8) {
+    return "****";
+  }
+
+  const tail = plaintext.slice(-4);
+  return plaintext.startsWith("whsec_") ? `whsec_****${tail}` : `****${tail}`;
+}
+
+function validateWebhookEndpointUrl(rawUrl: string): string {
+  try {
+    return parseWebhookUrl(rawUrl).toString();
+  } catch (error) {
+    if (error instanceof WebhookUrlError) {
+      throw new WorkspaceError(error.message, 400);
+    }
+    throw error;
+  }
+}
+
 export function signWebhookPayload(
   payloadJson: string,
   secret: string,
@@ -131,11 +180,12 @@ async function deliverSingleWebhook(
 ): Promise<WorkspaceWebhookDeliveryRecord> {
   const deliveryId = `whd_${randomUUID()}`;
   const createdAt = Math.floor(Date.now() / 1000);
+  const signingSecret = resolveStoredWebhookSecret(webhook.secret);
   const { rawBody, responseBody, statusCode, success } =
     await deliverSignedWebhook({
       event,
       payload,
-      secret: webhook.secret,
+      secret: signingSecret,
       url: webhook.url,
     });
 
@@ -433,7 +483,7 @@ export async function listWorkspaceWebhooks(
     id: hook.id,
     isActive: hook.isActive,
     name: hook.name,
-    secret: hook.secret,
+    secret: maskWebhookSecret(hook.secret),
     url: hook.url,
     workspaceId: hook.workspaceId,
   }));
@@ -461,8 +511,10 @@ export async function createWorkspaceWebhook(
     );
   }
 
+  const safeUrl = validateWebhookEndpointUrl(parsed.data.url);
   const id = `wh_${randomUUID()}`;
   const secret = generateWebhookSecret();
+  const sealedSecret = sealWebhookSecret(secret);
   const createdAt = Math.floor(Date.now() / 1000);
   const uniqueEvents = Array.from(new Set(parsed.data.events));
 
@@ -475,8 +527,8 @@ export async function createWorkspaceWebhook(
       id,
       workspaceId,
       parsed.data.name,
-      parsed.data.url,
-      secret,
+      safeUrl,
+      sealedSecret,
       JSON.stringify(uniqueEvents),
       parsed.data.isActive,
       createdAt,
@@ -490,7 +542,7 @@ export async function createWorkspaceWebhook(
     isActive: parsed.data.isActive,
     name: parsed.data.name,
     secret,
-    url: parsed.data.url,
+    url: safeUrl,
     workspaceId,
   };
 }
@@ -551,7 +603,10 @@ export async function updateWorkspaceWebhook(
   }
 
   const nextName = parsed.data.name ?? existing.name;
-  const nextUrl = parsed.data.url ?? existing.url;
+  const nextUrl =
+    parsed.data.url !== undefined
+      ? validateWebhookEndpointUrl(parsed.data.url)
+      : existing.url;
   const nextEvents =
     parsed.data.events !== undefined
       ? Array.from(new Set(parsed.data.events))
@@ -580,7 +635,7 @@ export async function updateWorkspaceWebhook(
     id: existing.id,
     isActive: nextIsActive,
     name: nextName,
-    secret: existing.secret,
+    secret: maskWebhookSecret(existing.secret),
     url: nextUrl,
     workspaceId: existing.workspaceId,
   };

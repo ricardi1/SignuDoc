@@ -1,10 +1,34 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { identifyRetentionCaller } from "@/lib/retention-job";
 import { logRouteError } from "@/lib/security/logging";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
+import { readEnv } from "@/lib/utils/env";
 import { drainWebhookDeliveries } from "@/lib/webhooks/deliver";
+
+function sha256Digest(value: string): Buffer {
+  return createHash("sha256").update(value).digest();
+}
+
+function authorizeProductionCron(
+  authorizationHeader: string | null,
+): "authorized" | "missing_secret" | "denied" {
+  const cronSecret = readEnv(process.env, "CRON_SECRET");
+  if (!cronSecret) {
+    return "missing_secret";
+  }
+
+  const presented = /^Bearer (.+)$/.exec(authorizationHeader ?? "")?.[1];
+  if (!presented) {
+    return "denied";
+  }
+
+  return timingSafeEqual(sha256Digest(presented), sha256Digest(cronSecret))
+    ? "authorized"
+    : "denied";
+}
 
 // Sends webhook deliveries that are due for another try. Vercel's cron
 // calls this once a day (see vercel.json), which is as often as Hobby
@@ -16,10 +40,28 @@ import { drainWebhookDeliveries } from "@/lib/webhooks/deliver";
 // sends what was due anyway.
 
 async function handle(request: Request) {
-  const caller = identifyRetentionCaller(request.headers.get("authorization"));
+  let caller: "anonymous" | "authorized" | "denied";
 
-  if (caller === "denied") {
-    return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
+  if (process.env.NODE_ENV === "production") {
+    const authResult = authorizeProductionCron(
+      request.headers.get("authorization"),
+    );
+    if (authResult === "missing_secret") {
+      return NextResponse.json(
+        { error: "CRON_SECRET não configurado no ambiente de produção." },
+        { status: 503 },
+      );
+    }
+    if (authResult === "denied") {
+      return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
+    }
+    caller = "authorized";
+  } else {
+    caller = identifyRetentionCaller(request.headers.get("authorization"));
+
+    if (caller === "denied") {
+      return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
+    }
   }
 
   try {

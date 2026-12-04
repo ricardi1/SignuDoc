@@ -6,10 +6,12 @@ import { resolveEnvelopeViewerAccess } from "@/lib/envelope-access";
 import { deadlineFromDays } from "@/lib/envelope-deadline";
 import { logRouteError } from "@/lib/security/logging";
 import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
+import { recordAuditEvent } from "@/lib/services/audit";
 import { issueSigningLink } from "@/lib/services/signing-links";
 import { DEFAULT_ENVELOPE_DEADLINE_DAYS } from "@/lib/types/domain";
 import { resolveAppUrl } from "@/lib/utils/env";
 import { resolveActiveWorkspaceFromRequest } from "@/lib/workspace-context";
+import { getUserWorkspacePermissions } from "@/lib/workspace-rbac";
 
 type SignerLinkRouteContext = {
   params: Promise<{
@@ -43,6 +45,24 @@ export async function POST(
       request,
       database,
     );
+
+    const permissions = await getUserWorkspacePermissions(
+      session.user.id,
+      activeWorkspace.id,
+      database,
+    );
+    if (
+      !permissions.has("envelopes.remind") &&
+      !permissions.has("envelopes.create")
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Você não tem permissão para emitir links de assinatura neste departamento.",
+        },
+        { headers: NO_STORE, status: 403 },
+      );
+    }
 
     const envelope = await queryOne<{
       expiresAt: number | null;
@@ -87,13 +107,16 @@ export async function POST(
     }
 
     const signer = await queryOne<{
+      email: string;
       id: string;
       name: string;
+      role: string;
       signedAt: number | null;
+      status: string;
     }>(
       database,
       `
-        SELECT id, name, signed_at AS "signedAt"
+        SELECT id, name, email, role, status, signed_at AS "signedAt"
         FROM signers
         WHERE id = $1
           AND envelope_id = $2
@@ -109,9 +132,29 @@ export async function POST(
       );
     }
 
+    if (!["signer", "approver", "witness"].includes(signer.role)) {
+      return NextResponse.json(
+        {
+          error:
+            "Somente signatários, aprovadores ou testemunhas possuem link de assinatura.",
+        },
+        { headers: NO_STORE, status: 409 },
+      );
+    }
+
     if (signer.signedAt !== null) {
       return NextResponse.json(
         { error: "Este signatário já concluiu a assinatura." },
+        { headers: NO_STORE, status: 409 },
+      );
+    }
+
+    if (signer.status !== "notified") {
+      return NextResponse.json(
+        {
+          error:
+            "O link de assinatura só pode ser gerado para signatários já notificados na etapa atual.",
+        },
         { headers: NO_STORE, status: 409 },
       );
     }
@@ -138,6 +181,26 @@ export async function POST(
           AND envelope_id = $4
       `,
       [issued.tokenHash, issued.exp, signerId, envelopeId],
+    );
+
+    await recordAuditEvent(
+      {
+        actorEmail: session.user.email,
+        actorType: "sender",
+        envelopeId,
+        event: "reminded_manual",
+        ipAddress: getClientIpAddress(request.headers),
+        metadata: {
+          action: "signer.link_generated",
+          actorEmail: session.user.email,
+          actorUserId: session.user.id,
+          signerEmail: signer.email,
+          signerId: signer.id,
+          signerName: signer.name,
+        },
+        userAgent: request.headers.get("user-agent"),
+      },
+      database,
     );
 
     return NextResponse.json(

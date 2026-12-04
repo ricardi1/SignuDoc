@@ -12,6 +12,7 @@ import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
 import { applyPendingWatermark } from "@/lib/services/pdf-watermark";
 import { buildContentDisposition } from "@/lib/services/storage";
 import { recordSystemAuditEvent } from "@/lib/services/system-audit";
+import { getUserWorkspacePermissions } from "@/lib/workspace-rbac";
 
 type EnvelopeDocumentRouteContext = {
   params: Promise<{
@@ -34,15 +35,44 @@ export async function GET(
 
   try {
     // Its sender's, or, once sent, a teammate's or any administrator's.
+    const database = getDb();
     const access = await resolveEnvelopeViewerAccess(
       session.user.id,
       id,
-      getDb(),
+      database,
     );
+    if (!access) {
+      return NextResponse.json(
+        { error: "Envelope não encontrado." },
+        {
+          headers: { "cache-control": "private, no-store" },
+          status: 404,
+        },
+      );
+    }
+    if (access.workspaceId) {
+      const permissions = await getUserWorkspacePermissions(
+        session.user.id,
+        access.workspaceId,
+        database,
+      );
+      if (!permissions.has("envelopes.download")) {
+        return NextResponse.json(
+          {
+            error:
+              "Você não tem permissão para baixar documentos deste departamento.",
+          },
+          {
+            headers: { "cache-control": "private, no-store" },
+            status: 403,
+          },
+        );
+      }
+    }
     const document = await getDraftEnvelopeDocumentForUser(
-      access?.ownerUserId ?? session.user.id,
+      access.ownerUserId,
       id,
-      { database: getDb() },
+      { database },
     );
 
     if (access && !access.viewerIsOwner) {

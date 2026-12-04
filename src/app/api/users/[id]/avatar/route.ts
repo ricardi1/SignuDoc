@@ -1,11 +1,60 @@
+import { isAdminUser } from "@/lib/auth/admin";
+import { getAuthSessionFromHeaders } from "@/lib/auth/server";
+import { getDb, queryOne } from "@/lib/db/connection";
 import { readUserAvatar } from "@/lib/user-avatar";
 
 type Context = { params: Promise<{ id: string }> };
 
-export async function GET(_request: Request, context: Context) {
+async function canViewerSeeUserAvatar(
+  viewerUserId: string,
+  targetUserId: string,
+): Promise<boolean> {
+  if (viewerUserId === targetUserId) {
+    return true;
+  }
+
+  const database = getDb();
+  if (await isAdminUser(viewerUserId, database)) {
+    return true;
+  }
+
+  const shared = await queryOne<{ allowed: number }>(
+    database,
+    `
+      SELECT 1 AS allowed
+      FROM public.workspace_members m1
+      JOIN public.workspace_members m2
+        ON m2.workspace_id = m1.workspace_id
+      WHERE m1.user_id = $1
+        AND m2.user_id = $2
+      LIMIT 1
+    `,
+    [viewerUserId, targetUserId],
+  );
+
+  return Boolean(shared);
+}
+
+export async function GET(request: Request, context: Context) {
+  const session = await getAuthSessionFromHeaders(request.headers);
+  if (!session) {
+    return new Response(null, {
+      headers: { "cache-control": "private, no-store" },
+      status: 401,
+    });
+  }
+
   const { id } = await context.params;
 
   try {
+    const allowed = await canViewerSeeUserAvatar(session.user.id, id);
+    if (!allowed) {
+      return new Response(null, {
+        headers: { "cache-control": "private, no-store" },
+        status: 403,
+      });
+    }
+
     const avatar = await readUserAvatar(id);
     if (!avatar) {
       return new Response(null, {

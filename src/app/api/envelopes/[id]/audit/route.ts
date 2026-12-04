@@ -2,11 +2,13 @@ import { NextResponse } from "next/server";
 
 import { AuditExportError, exportEnvelopeAuditCsv } from "@/lib/audit-export";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
+import { getDb } from "@/lib/db/connection";
 import { resolveEnvelopeViewerAccess } from "@/lib/envelope-access";
 import { logRouteError } from "@/lib/security/logging";
 import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
 import { buildContentDisposition } from "@/lib/services/storage";
 import { recordSystemAuditEvent } from "@/lib/services/system-audit";
+import { getUserWorkspacePermissions } from "@/lib/workspace-rbac";
 
 type EnvelopeAuditRouteContext = {
   params: Promise<{
@@ -30,9 +32,36 @@ export async function GET(
 
   try {
     // Its sender's, or, once sent, a teammate's or any administrator's.
-    const access = await resolveEnvelopeViewerAccess(sessionResult.user.id, id);
+    const database = getDb();
+    const access = await resolveEnvelopeViewerAccess(
+      sessionResult.user.id,
+      id,
+      database,
+    );
+    if (!access) {
+      return NextResponse.json(
+        { error: "Envelope não encontrado." },
+        { status: 404 },
+      );
+    }
+    if (access.workspaceId) {
+      const permissions = await getUserWorkspacePermissions(
+        sessionResult.user.id,
+        access.workspaceId,
+        database,
+      );
+      if (!permissions.has("envelopes.download")) {
+        return NextResponse.json(
+          {
+            error:
+              "Você não tem permissão para exportar a trilha de auditoria deste departamento.",
+          },
+          { status: 403 },
+        );
+      }
+    }
     const file = await exportEnvelopeAuditCsv(
-      access?.ownerUserId ?? sessionResult.user.id,
+      access.ownerUserId,
       id,
     );
 

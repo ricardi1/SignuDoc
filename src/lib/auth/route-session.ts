@@ -6,7 +6,70 @@ import { logSecurityEvent } from "../security/logging.ts";
 import { getSettings } from "../settings.ts";
 import { needsTwoFactorSetup } from "../sign-in-security.ts";
 import { getClientIpAddress, getRequestPathname } from "../security/request.ts";
+import {
+  readEnv,
+  resolveAppUrl,
+  resolveDeploymentOrigins,
+} from "../utils/env.ts";
 import { canUserAccessWorkspace } from "../workspaces.ts";
+
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+function buildTrustedOrigins(request: Request): Set<string> {
+  const origins = new Set<string>();
+  const addOrigin = (raw: string | undefined | null) => {
+    if (!raw) {
+      return;
+    }
+    try {
+      origins.add(new URL(raw).origin.toLowerCase());
+    } catch {
+      // ignore malformed
+    }
+  };
+
+  addOrigin(resolveAppUrl());
+  addOrigin(readEnv(process.env, "BETTER_AUTH_URL"));
+  for (const deploymentOrigin of resolveDeploymentOrigins()) {
+    addOrigin(deploymentOrigin);
+  }
+  addOrigin(request.url);
+
+  const forwardedHost = request.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+  const forwardedProto =
+    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+  if (forwardedHost) {
+    addOrigin(`${forwardedProto}://${forwardedHost}`);
+  }
+
+  return origins;
+}
+
+function isSameOriginMutationAllowed(request: Request): boolean {
+  if (!MUTATING_METHODS.has(request.method.toUpperCase())) {
+    return true;
+  }
+
+  const originHeader = request.headers.get("origin")?.trim();
+  if (originHeader) {
+    try {
+      const normalizedOrigin = new URL(originHeader).origin.toLowerCase();
+      return buildTrustedOrigins(request).has(normalizedOrigin);
+    } catch {
+      return false;
+    }
+  }
+
+  const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none") {
+    return false;
+  }
+
+  return true;
+}
 
 async function checkRouteWorkspaceAccess(
   userId: string,
@@ -68,6 +131,20 @@ async function checkRouteWorkspaceAccess(
 }
 
 export async function requireVerifiedSenderSession(request: Request) {
+  if (!isSameOriginMutationAllowed(request)) {
+    logSecurityEvent("warn", {
+      category: "csrf_origin_mismatch",
+      ipAddress: getClientIpAddress(request.headers),
+      message: "Blocked a cross-origin mutating session request.",
+      path: getRequestPathname(request),
+    });
+
+    return NextResponse.json(
+      { error: "Origem da requisição não permitida." },
+      { status: 403 },
+    );
+  }
+
   const session = await getAuthSessionFromHeaders(request.headers);
 
   if (!session) {
