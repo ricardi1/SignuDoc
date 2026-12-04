@@ -3338,11 +3338,37 @@ async function submitSigningOnce(
       }
     }
 
+    const rawGeo = parsedInput.geolocation ?? null;
+    const resolvedGeoStatus =
+      parsedInput.locationStatus ??
+      rawGeo?.status ??
+      (parsedInput.locationConsent === false ? "opted_out" : null);
+    const resolvedGeoLat =
+      resolvedGeoStatus === "captured" || resolvedGeoStatus === "granted"
+        ? (rawGeo?.lat ?? rawGeo?.latitude ?? null)
+        : null;
+    const resolvedGeoLng =
+      resolvedGeoStatus === "captured" || resolvedGeoStatus === "granted"
+        ? (rawGeo?.lng ?? rawGeo?.longitude ?? null)
+        : null;
+    const resolvedGeoAccuracy =
+      resolvedGeoStatus === "captured" || resolvedGeoStatus === "granted"
+        ? (rawGeo?.accuracy ?? null)
+        : null;
+    const normalizedGeo = resolvedGeoStatus
+      ? {
+          accuracy: resolvedGeoAccuracy,
+          lat: resolvedGeoLat,
+          lng: resolvedGeoLng,
+          status: resolvedGeoStatus,
+        }
+      : null;
+
     const signedAuditEvent = buildSignedAuditEvent({
       authMethods: signerChecks.passed,
       embedded,
       envelopeId: context.envelope.id,
-      geolocation: parsedInput.geolocation ?? null,
+      geolocation: normalizedGeo,
       inPerson: inPersonEvidence,
       part11: part11Signature,
       providerSignature: providerSignature?.evidence ?? null,
@@ -3482,16 +3508,10 @@ async function submitSigningOnce(
             currentSignerId,
             context.envelope.id,
             presentedTokenHash,
-            parsedInput.geolocation?.status === "granted"
-              ? (parsedInput.geolocation.lat ?? null)
-              : null,
-            parsedInput.geolocation?.status === "granted"
-              ? (parsedInput.geolocation.lng ?? null)
-              : null,
-            parsedInput.geolocation?.status === "granted"
-              ? (parsedInput.geolocation.accuracy ?? null)
-              : null,
-            parsedInput.geolocation?.status ?? null,
+            resolvedGeoLat,
+            resolvedGeoLng,
+            resolvedGeoAccuracy,
+            resolvedGeoStatus,
             requestMeta.ipAddress ?? null,
             parsedInput.signatureMode ?? null,
             parsedInput.signatureFont ?? null,
@@ -3682,7 +3702,14 @@ async function submitSigningOnce(
       submittedAt,
     ).map((signer) =>
       signer.id === currentSignerId
-        ? { ...signer, signedIp: requestMeta.ipAddress ?? null }
+        ? {
+            ...signer,
+            geoAccuracy: resolvedGeoAccuracy,
+            geoLat: resolvedGeoLat,
+            geoLng: resolvedGeoLng,
+            geoStatus: resolvedGeoStatus,
+            signedIp: requestMeta.ipAddress ?? null,
+          }
         : signer,
     );
     const sourcePdfHead = await storageService.headObject(
@@ -3885,16 +3912,10 @@ async function submitSigningOnce(
             currentSignerId,
             context.envelope.id,
             presentedTokenHash,
-            parsedInput.geolocation?.status === "granted"
-              ? (parsedInput.geolocation.lat ?? null)
-              : null,
-            parsedInput.geolocation?.status === "granted"
-              ? (parsedInput.geolocation.lng ?? null)
-              : null,
-            parsedInput.geolocation?.status === "granted"
-              ? (parsedInput.geolocation.accuracy ?? null)
-              : null,
-            parsedInput.geolocation?.status ?? null,
+            resolvedGeoLat,
+            resolvedGeoLng,
+            resolvedGeoAccuracy,
+            resolvedGeoStatus,
             requestMeta.ipAddress ?? null,
             parsedInput.signatureMode ?? null,
             parsedInput.signatureFont ?? null,

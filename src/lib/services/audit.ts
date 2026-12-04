@@ -40,16 +40,29 @@ export function describeSignerCorrectedEvent(
 ): string {
   const previousName = readMetadataString(metadata, "previousName");
   const previousEmail = readMetadataString(metadata, "previousEmail");
+  const previousPhone = readMetadataString(metadata, "previousPhone");
   const name = readMetadataString(metadata, "signerName");
   const email = readMetadataString(metadata, "signerEmail");
+  const phone = readMetadataString(metadata, "signerPhone");
   const sameName =
     previousName !== null && name !== null && previousName === name;
   const sameEmail =
     previousEmail !== null &&
     email !== null &&
     previousEmail.toLowerCase() === email.toLowerCase();
+  const phoneChanged =
+    (previousPhone ?? null) !== (phone ?? null) &&
+    (previousPhone !== null || phone !== null);
 
-  if (sameName && previousEmail && email) {
+  if (sameName && sameEmail && phoneChanged) {
+    return `WhatsApp do signatário atualizado de ${previousPhone ?? "não informado"} para ${phone ?? "removido"}`;
+  }
+
+  if (sameName && previousEmail && email && !sameEmail && phoneChanged) {
+    return `Contato do signatário atualizado: e-mail de ${previousEmail} para ${email} e WhatsApp de ${previousPhone ?? "não informado"} para ${phone ?? "removido"}`;
+  }
+
+  if (sameName && previousEmail && email && !sameEmail) {
     return `E-mail do signatário corrigido de ${previousEmail} para ${email}`;
   }
 

@@ -163,17 +163,22 @@ export type SigningPayload = z.infer<typeof signingPayloadSchema>;
 export type SigningDisclosure = z.infer<typeof signingDisclosureSchema>;
 
 export const geolocationStatusSchema = z.enum([
+  "captured",
   "granted",
   "denied",
+  "timeout",
   "unavailable",
+  "opted_out",
   "skipped",
 ]);
 
 export const geolocationSubmissionSchema = z.object({
   accuracy: z.number().finite().nonnegative().nullable().optional(),
   lat: z.number().finite().min(-90).max(90).nullable().optional(),
+  latitude: z.number().finite().min(-90).max(90).nullable().optional(),
   lng: z.number().finite().min(-180).max(180).nullable().optional(),
-  status: geolocationStatusSchema,
+  longitude: z.number().finite().min(-180).max(180).nullable().optional(),
+  status: geolocationStatusSchema.optional(),
 });
 
 export type GeolocationStatus = z.infer<typeof geolocationStatusSchema>;
@@ -206,7 +211,9 @@ export const signerConsentRequestSchema = z.object({
 /** An approver's approval. There is nothing else to send. */
 export const approvalSubmissionSchema = z.object({
   clientTimezoneOffsetMinutes: z.number().int().min(-840).max(840),
-  geolocation: geolocationSubmissionSchema.optional(),
+  geolocation: geolocationSubmissionSchema.nullable().optional(),
+  locationConsent: z.boolean().optional(),
+  locationStatus: geolocationStatusSchema.optional(),
 });
 
 export type SigningVerificationState = {

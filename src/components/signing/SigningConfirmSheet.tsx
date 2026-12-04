@@ -30,12 +30,14 @@ type SigningConfirmSheetProps = {
   initialsPreviewUrl?: string | null;
   isApprover: boolean;
   isConsentChecked: boolean;
+  isLocationConsentChecked?: boolean;
   isMeaningConfirmed: boolean;
   isSubmitting: boolean;
   onChangeSignature?: () => void;
   onClose: () => void;
   onConfirm: () => void;
   onConsentCheckedChange: (checked: boolean) => void;
+  onLocationConsentCheckedChange?: (checked: boolean) => void;
   onMeaningConfirmedChange: (checked: boolean) => void;
   onReauthEmailChange: (value: string) => void;
   onReauthPasswordChange: (value: string) => void;
@@ -62,12 +64,14 @@ export function SigningConfirmSheet({
   initialsPreviewUrl,
   isApprover,
   isConsentChecked,
+  isLocationConsentChecked = true,
   isMeaningConfirmed,
   isSubmitting,
   onChangeSignature,
   onClose,
   onConfirm,
   onConsentCheckedChange,
+  onLocationConsentCheckedChange,
   onMeaningConfirmedChange,
   onReauthEmailChange,
   onReauthPasswordChange,
@@ -349,6 +353,27 @@ export function SigningConfirmSheet({
               </div>
             ) : null}
 
+            {onLocationConsentCheckedChange ? (
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-(--border) bg-slate-50/60 p-3 text-xs leading-5 text-(--secondary)">
+                <Checkbox
+                  aria-label="Autorizo registrar minha localização aproximada no certificado de assinatura (opcional)"
+                  checked={isLocationConsentChecked}
+                  className="mt-0.5"
+                  disabled={isSubmitting}
+                  onCheckedChange={(checked) =>
+                    onLocationConsentCheckedChange(checked === true)
+                  }
+                />
+                <span>
+                  Autorizo registrar minha localização aproximada no certificado
+                  de assinatura{" "}
+                  <span className="font-semibold text-(--tertiary)">
+                    (opcional)
+                  </span>
+                </span>
+              </label>
+            ) : null}
+
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-(--border) bg-white p-3 text-xs leading-5 text-(--fg)">
               <Checkbox
                 aria-label="Concordo em assinar eletronicamente este documento"
@@ -455,7 +480,11 @@ export function SigningConfirmSheet({
             {isSubmitting ? (
               <>
                 <Loader2Icon className="size-4 animate-spin" />
-                <span>Processando...</span>
+                <span>
+                  {isApprover
+                    ? "Confirmando aprovação..."
+                    : "Finalizando assinatura..."}
+                </span>
               </>
             ) : (
               <span>{confirmLabel}</span>

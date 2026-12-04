@@ -19,6 +19,7 @@ import {
   replaceDraftSignerAttachments,
 } from "./signer-attachments.ts";
 import { sendWhatsAppSigningInvitation } from "./whatsapp.ts";
+import { getUserWorkspacePermissions } from "./workspace-rbac.ts";
 import {
   getEffectiveWorkspaceSettingsForEnvelope,
   resolveEnvelopeWorkspaceId,
@@ -4001,6 +4002,7 @@ export async function correctSentEnvelopeSigner(
       title: string;
       updatedAt: number;
       userId: string;
+      workspaceId: string | null;
     }>(
       tx,
       `
@@ -4011,15 +4013,40 @@ export async function correctSentEnvelopeSigner(
           status,
           title,
           updated_at AS "updatedAt",
-          user_id AS "userId"
+          user_id AS "userId",
+          workspace_id AS "workspaceId"
         FROM envelopes
-        WHERE id = $1 AND user_id = $2
+        WHERE id = $1
         FOR NO KEY UPDATE
       `,
-      [envelopeId, userId],
+      [envelopeId],
     );
 
     if (!envelope) {
+      throw new EnvelopeMutationError("Envelope não encontrado.", 404);
+    }
+
+    const isOwner = envelope.userId === userId;
+    if (envelope.workspaceId) {
+      const permissions = await getUserWorkspacePermissions(
+        userId,
+        envelope.workspaceId,
+        tx,
+      );
+      if (!isOwner && !permissions.has("envelopes.view_all")) {
+        throw new EnvelopeMutationError("Envelope não encontrado.", 404);
+      }
+      if (
+        !isOwner &&
+        !permissions.has("envelopes.remind") &&
+        !permissions.has("envelopes.create")
+      ) {
+        throw new EnvelopeMutationError(
+          "Você não tem permissão para editar contatos de signatários neste workspace.",
+          403,
+        );
+      }
+    } else if (!isOwner) {
       throw new EnvelopeMutationError("Envelope não encontrado.", 404);
     }
 
@@ -4052,7 +4079,9 @@ export async function correctSentEnvelopeSigner(
       emailCodeSentAt: number | null;
       lastNotifiedAt: number | null;
       name: string;
+      phone: string | null;
       role: string;
+      signedAt: number | null;
       signOrder: number;
       signingTokenExpiresAt: number | null;
       signingTokenHash: string | null;
@@ -4070,7 +4099,9 @@ export async function correctSentEnvelopeSigner(
           email_code_sent_at AS "emailCodeSentAt",
           last_notified_at AS "lastNotifiedAt",
           name,
+          phone,
           role,
+          signed_at AS "signedAt",
           sign_order AS "signOrder",
           signing_token_expires_at AS "signingTokenExpiresAt",
           signing_token_hash AS "signingTokenHash",
@@ -4083,11 +4114,16 @@ export async function correctSentEnvelopeSigner(
       [signerId, envelopeId],
     );
 
-    if (!signer || (signer.role !== "signer" && signer.role !== "approver")) {
+    if (
+      !signer ||
+      (signer.role !== "signer" &&
+        signer.role !== "approver" &&
+        signer.role !== "witness")
+    ) {
       throw new EnvelopeMutationError("Envelope não encontrado.", 404);
     }
 
-    if (signer.status === "signed") {
+    if (signer.status === "signed" || signer.signedAt !== null) {
       throw new EnvelopeMutationError(
         "Esta pessoa já assinou e não pode ser corrigida.",
         409,
@@ -4103,48 +4139,60 @@ export async function correctSentEnvelopeSigner(
 
     const nextName = parsedInput.name ?? signer.name;
     const nextEmail = parsedInput.email ?? signer.email;
+    const nextPhone =
+      parsedInput.phone === undefined ? signer.phone : parsedInput.phone;
+    const emailChanged = nextEmail.toLowerCase() !== signer.email.toLowerCase();
+    const nameChanged = nextName !== signer.name;
+    const phoneChanged = (nextPhone ?? null) !== (signer.phone ?? null);
+    const wantResend =
+      parsedInput.resendInvite === true ||
+      (parsedInput.resendInvite === undefined &&
+        (emailChanged || nameChanged) &&
+        signer.status === "notified");
 
-    if (
-      nextName === signer.name &&
-      nextEmail.toLowerCase() === signer.email.toLowerCase()
-    ) {
+    if (!nameChanged && !emailChanged && !phoneChanged && !wantResend) {
       return correctSentSignerResponseSchema.parse({
         email: signer.email,
         envelopeId,
         invitationSent: false,
         name: signer.name,
+        phone: signer.phone,
         signerId,
+        whatsappSent: false,
       });
     }
 
-    const duplicate = await queryOne<{ id: string; role: string }>(
-      tx,
-      `
-        SELECT id, role
-        FROM signers
-        WHERE envelope_id = $1
-          AND lower(email) = $2
-          AND id <> $3
-      `,
-      [envelopeId, nextEmail.toLowerCase(), signerId],
-    );
-
-    if (duplicate) {
-      throw new EnvelopeMutationError(
-        duplicate.role === "cc"
-          ? duplicateCopyRecipientEmailMessage
-          : duplicateSignerEmailMessage,
-        400,
+    if (emailChanged) {
+      const duplicate = await queryOne<{ id: string; role: string }>(
+        tx,
+        `
+          SELECT id, role
+          FROM signers
+          WHERE envelope_id = $1
+            AND lower(email) = $2
+            AND id <> $3
+        `,
+        [envelopeId, nextEmail.toLowerCase(), signerId],
       );
+
+      if (duplicate) {
+        throw new EnvelopeMutationError(
+          duplicate.role === "cc"
+            ? duplicateCopyRecipientEmailMessage
+            : duplicateSignerEmailMessage,
+          400,
+        );
+      }
     }
 
     let issuedLink: IssuedSigningLink | null = null;
-    let tokenHash: string | null = null;
-    let tokenExpiresAt: number | null = null;
+    let tokenHash: string | null = signer.signingTokenHash;
+    let tokenExpiresAt: number | null = signer.signingTokenExpiresAt;
     let lastNotifiedAt = signer.lastNotifiedAt;
-    const invitationNeeded = signer.status === "notified";
+    const shouldRotateLink =
+      wantResend || (emailChanged && signer.status === "notified");
 
-    if (invitationNeeded) {
+    if (shouldRotateLink) {
       const remainingSeconds =
         typeof envelope.expiresAt === "number" &&
         envelope.expiresAt > nowUnixTimestamp
@@ -4162,7 +4210,9 @@ export async function correctSentEnvelopeSigner(
         typeof envelope.expiresAt === "number"
           ? envelope.expiresAt
           : issuedLink.exp;
-      lastNotifiedAt = nowUnixTimestamp;
+      if (wantResend) {
+        lastNotifiedAt = nowUnixTimestamp;
+      }
     }
 
     const updatedSigner = await tx.query(
@@ -4171,25 +4221,29 @@ export async function correctSentEnvelopeSigner(
         SET
           name = $1,
           email = $2,
-          signing_token_hash = $3,
-          signing_token_expires_at = $4,
-          last_notified_at = $5,
-          consented_at = NULL,
-          email_code_hash = NULL,
-          email_code_expires_at = NULL,
-          email_code_attempts = 0,
-          email_code_sent_at = NULL,
-          updated_at = $6
-        WHERE id = $7
-          AND envelope_id = $8
+          phone = $3,
+          signing_token_hash = $4,
+          signing_token_expires_at = $5,
+          last_notified_at = $6,
+          consented_at = CASE WHEN $7 THEN NULL ELSE consented_at END,
+          email_code_hash = CASE WHEN $7 THEN NULL ELSE email_code_hash END,
+          email_code_expires_at = CASE WHEN $7 THEN NULL ELSE email_code_expires_at END,
+          email_code_attempts = CASE WHEN $7 THEN 0 ELSE email_code_attempts END,
+          email_code_sent_at = CASE WHEN $7 THEN NULL ELSE email_code_sent_at END,
+          updated_at = $8
+        WHERE id = $9
+          AND envelope_id = $10
           AND status IN ('pending', 'notified')
+          AND signed_at IS NULL
       `,
       [
         nextName,
         nextEmail,
+        nextPhone,
         tokenHash,
         tokenExpiresAt,
         lastNotifiedAt,
+        emailChanged || nameChanged,
         nowUnixTimestamp,
         signerId,
         envelopeId,
@@ -4212,67 +4266,61 @@ export async function correctSentEnvelopeSigner(
       [nowUnixTimestamp, envelopeId],
     );
 
-    if (invitationNeeded && issuedLink) {
-      const mailer =
-        emailService ??
-        createEmailService(
-          emailAddresses === null
-            ? {}
-            : { resolveAddresses: () => Promise.resolve(emailAddresses) },
-        );
-      const invitationMessageId = (
-        await mailer.send(
-          buildSigningInvitationEmail({
-            branding,
+    let invitationSent = false;
+    let whatsappSent = false;
+    let invitationMessageId: string | null = null;
+
+    if (wantResend && issuedLink) {
+      try {
+        const mailer =
+          emailService ??
+          createEmailService(
+            emailAddresses === null
+              ? {}
+              : { resolveAddresses: () => Promise.resolve(emailAddresses) },
+          );
+        invitationMessageId =
+          (
+            await mailer.send(
+              buildSigningInvitationEmail({
+                branding,
+                envelopeTitle: envelope.title,
+                expiresAt: envelope.expiresAt,
+                role: signer.role === "approver" ? "approver" : "signer",
+                senderName: context.senderName,
+                signerEmail: nextEmail,
+                signerName: nextName,
+                signingUrl: issuedLink.url,
+              }),
+            )
+          ).messageId ?? null;
+        invitationSent = true;
+      } catch (emailErr) {
+        if (!nextPhone || !isEmailNotConnectedError(emailErr)) {
+          throw emailErr;
+        }
+      }
+
+      if (nextPhone) {
+        try {
+          const waResult = await sendWhatsAppSigningInvitation({
             envelopeTitle: envelope.title,
-            expiresAt: envelope.expiresAt,
-            role: signer.role === "approver" ? "approver" : "signer",
+            isApprover: signer.role === "approver",
+            isWitness: signer.role === "witness",
+            phone: nextPhone,
             senderName: context.senderName,
-            signerEmail: nextEmail,
             signerName: nextName,
             signingUrl: issuedLink.url,
-          }),
-        )
-      ).messageId;
-
-      await recordAuditEvent(
-        {
-          actorEmail: context.senderEmail,
-          actorType: "sender",
-          createdAt: nowUnixTimestamp,
-          envelopeId,
-          event: "signer_corrected",
-          ipAddress: context.ipAddress ?? null,
-          metadata: {
-            previousEmail: signer.email,
-            previousName: signer.name,
-            signerEmail: nextEmail,
-            signerId,
-            signerName: nextName,
-            signerOrder: signer.signOrder,
-          },
-          userAgent: context.userAgent ?? null,
-        },
-        tx,
-      );
-      await recordEmailSent(
-        {
-          envelopeId,
-          messageId: invitationMessageId,
-          recipient: nextEmail,
-          signerId,
-          template: "signing_invitation",
-        },
-        tx,
-      );
-
-      return correctSentSignerResponseSchema.parse({
-        email: nextEmail,
-        envelopeId,
-        invitationSent: true,
-        name: nextName,
-        signerId,
-      });
+            workspaceId: effective.workspaceId,
+          });
+          whatsappSent = waResult.ok;
+        } catch (waErr) {
+          console.error(
+            `[WhatsApp] Falha ao reenviar convite para ${nextEmail} (${nextPhone}):`,
+            waErr,
+          );
+        }
+      }
     }
 
     await recordAuditEvent(
@@ -4286,22 +4334,41 @@ export async function correctSentEnvelopeSigner(
         metadata: {
           previousEmail: signer.email,
           previousName: signer.name,
+          previousPhone: signer.phone,
+          resendInvite: wantResend,
           signerEmail: nextEmail,
           signerId,
           signerName: nextName,
           signerOrder: signer.signOrder,
+          signerPhone: nextPhone,
+          updatedBy: context.senderEmail,
         },
         userAgent: context.userAgent ?? null,
       },
       tx,
     );
 
+    if (invitationSent && invitationMessageId) {
+      await recordEmailSent(
+        {
+          envelopeId,
+          messageId: invitationMessageId,
+          recipient: nextEmail,
+          signerId,
+          template: "signing_invitation",
+        },
+        tx,
+      );
+    }
+
     return correctSentSignerResponseSchema.parse({
       email: nextEmail,
       envelopeId,
-      invitationSent: false,
+      invitationSent: invitationSent || whatsappSent,
       name: nextName,
+      phone: nextPhone,
       signerId,
+      whatsappSent,
     });
   }, database);
 }

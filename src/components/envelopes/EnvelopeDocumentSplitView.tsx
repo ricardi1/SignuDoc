@@ -12,15 +12,18 @@ import {
   FileTextIcon,
   HistoryIcon,
   Loader2Icon,
+  MapPinIcon,
   PencilIcon,
   PenToolIcon,
+  PhoneIcon,
+  SendIcon,
   UsersIcon,
   WebhookIcon,
   XCircleIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { PdfContinuousViewer } from "@/components/signing/PdfContinuousViewer";
 import { ShellButton } from "@/components/shared/form-shell";
@@ -44,6 +47,7 @@ import { cn } from "@/lib/cn";
 import type { EnvelopeDetailData } from "@/lib/envelopes";
 import { formatBrazilDateTimeFromUnix } from "@/lib/format-date";
 import type { WorkspacePermission } from "@/lib/permissions";
+import { formatBrazilPhone } from "@/lib/phone";
 import { formatSignatureMethodLabel } from "@/lib/signature-fonts";
 import { formatSignerRoleLabel } from "@/lib/signing-format";
 
@@ -59,6 +63,10 @@ export type EnvelopeWebhookLogItem = {
 export type EnvelopeSignerEvidenceItem = {
   channel: "in_person" | "remote";
   createdAt: number;
+  geoAccuracy?: number | null;
+  geoLat?: number | null;
+  geoLng?: number | null;
+  geoStatus?: string | null;
   hostLabel: string | null;
   id: string;
   ipAddress: string | null;
@@ -187,8 +195,112 @@ export function EnvelopeDocumentSplitView({
     isCompleted ? "signed" : "original",
   );
   const [sideTab, setSideTab] = useState<SideTab>("signers");
+  const [signers, setSigners] = useState(() => record.signers);
+  const [editingSignerId, setEditingSignerId] = useState<string | null>(null);
+  const [editEmail, setEditEmail] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editContactError, setEditContactError] = useState<string | null>(null);
+  const [savingContactMode, setSavingContactMode] = useState<
+    "save" | "save_and_resend" | null
+  >(null);
   const [copyingSignerId, setCopyingSignerId] = useState<string | null>(null);
   const [copiedSignerId, setCopiedSignerId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSigners(record.signers);
+  }, [record.signers]);
+
+  function openEditContact(signer: EnvelopeDetailData["signers"][number]) {
+    setEditingSignerId(signer.id);
+    setEditEmail(signer.email);
+    setEditPhone(signer.phone ? formatBrazilPhone(signer.phone) : "");
+    setEditContactError(null);
+  }
+
+  function closeEditContact() {
+    if (savingContactMode) {
+      return;
+    }
+    setEditingSignerId(null);
+    setEditContactError(null);
+  }
+
+  async function handleSaveSignerContact(
+    signerId: string,
+    resendInvite: boolean,
+  ) {
+    if (savingContactMode) {
+      return;
+    }
+
+    const trimmedEmail = editEmail.trim();
+    const trimmedPhone = editPhone.trim();
+
+    if (!trimmedEmail) {
+      setEditContactError("Informe um endereço de e-mail válido.");
+      return;
+    }
+
+    setSavingContactMode(resendInvite ? "save_and_resend" : "save");
+    setEditContactError(null);
+    setFeedback(null);
+
+    try {
+      const response = await fetch(
+        `/api/envelopes/${encodedId}/signers/${encodeURIComponent(signerId)}`,
+        {
+          body: JSON.stringify({
+            email: trimmedEmail,
+            phone: trimmedPhone ? trimmedPhone : null,
+            resendInvite,
+          }),
+          headers: { "content-type": "application/json" },
+          method: "PATCH",
+        },
+      );
+      const payload = (await response.json().catch(() => null)) as {
+        email?: string;
+        error?: string;
+        invitationSent?: boolean;
+        name?: string;
+        phone?: string | null;
+        whatsappSent?: boolean;
+      } | null;
+
+      if (!response.ok || !payload?.email) {
+        setEditContactError(
+          payload?.error ?? "Não foi possível atualizar o contato do signatário.",
+        );
+        return;
+      }
+
+      setSigners((current) =>
+        current.map((s) =>
+          s.id === signerId
+            ? {
+                ...s,
+                email: payload.email ?? s.email,
+                phone: payload.phone ?? null,
+              }
+            : s,
+        ),
+      );
+      setEditingSignerId(null);
+      setFeedback({
+        message: resendInvite
+          ? payload.whatsappSent
+            ? "Contato atualizado e convite reenviado por e-mail e WhatsApp."
+            : "Contato atualizado e convite reenviado."
+          : "Contato do signatário atualizado com sucesso.",
+        tone: "success",
+      });
+      router.refresh();
+    } catch {
+      setEditContactError("Erro de comunicação ao atualizar o contato.");
+    } finally {
+      setSavingContactMode(null);
+    }
+  }
   const [startingInPersonId, setStartingInPersonId] = useState<string | null>(
     null,
   );
@@ -695,18 +807,24 @@ export function EnvelopeDocumentSplitView({
           <div className="flex-1 overflow-y-auto p-4">
             {sideTab === "signers" ? (
               <div className="space-y-3">
-                {record.signers.length === 0 ? (
+                {signers.length === 0 ? (
                   <p className="text-sm text-(--secondary)">
                     Nenhum signatário cadastrado neste envelope.
                   </p>
                 ) : (
-                  record.signers.map((signer) => {
+                  signers.map((signer) => {
                     const isPending =
                       isOpen &&
                       (signer.status === "pending" ||
                         signer.status === "waiting");
                     const isSigned = signer.status === "signed";
                     const isDeclined = signer.status === "declined";
+                    const isEditingThis = editingSignerId === signer.id;
+                    const canEditContact =
+                      isPending && (resolvedCanRemind || resolvedCanEdit);
+                    const formattedPhone = signer.phone
+                      ? formatBrazilPhone(signer.phone)
+                      : null;
 
                     return (
                       <div
@@ -720,6 +838,21 @@ export function EnvelopeDocumentSplitView({
                             </p>
                             <p className="truncate text-xs text-(--secondary)">
                               {signer.email}
+                            </p>
+                            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-(--secondary)">
+                              <PhoneIcon
+                                aria-hidden="true"
+                                className="size-3 shrink-0 text-(--tertiary)"
+                              />
+                              {formattedPhone ? (
+                                <span className="font-medium text-(--fg)">
+                                  {formattedPhone}
+                                </span>
+                              ) : (
+                                <span className="italic text-(--tertiary)">
+                                  WhatsApp não informado
+                                </span>
+                              )}
                             </p>
                             <p className="mt-0.5 text-[0.7rem] font-semibold text-(--tertiary)">
                               {formatSignerRoleLabel(signer.role ?? "signer")}
@@ -756,8 +889,114 @@ export function EnvelopeDocumentSplitView({
                           </p>
                         ) : null}
 
-                        {isPending && (resolvedCanRemind || resolvedCanInPerson) ? (
+                        {isEditingThis ? (
+                          <div className="space-y-2.5 rounded-xl border border-(--border) bg-(--surface-subtle) p-3">
+                            <div className="space-y-1">
+                              <label
+                                className="block text-[0.72rem] font-semibold text-(--secondary)"
+                                htmlFor={`edit-signer-email-${signer.id}`}
+                              >
+                                E-mail
+                              </label>
+                              <input
+                                className="field-input h-9 w-full text-xs"
+                                disabled={savingContactMode !== null}
+                                id={`edit-signer-email-${signer.id}`}
+                                onChange={(event) =>
+                                  setEditEmail(event.target.value)
+                                }
+                                placeholder="email@exemplo.com"
+                                type="email"
+                                value={editEmail}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label
+                                className="block text-[0.72rem] font-semibold text-(--secondary)"
+                                htmlFor={`edit-signer-phone-${signer.id}`}
+                              >
+                                WhatsApp
+                              </label>
+                              <input
+                                className="field-input h-9 w-full text-xs"
+                                disabled={savingContactMode !== null}
+                                id={`edit-signer-phone-${signer.id}`}
+                                inputMode="tel"
+                                maxLength={16}
+                                onChange={(event) =>
+                                  setEditPhone(
+                                    formatBrazilPhone(event.target.value),
+                                  )
+                                }
+                                placeholder="(75) 99999-9999"
+                                type="tel"
+                                value={editPhone}
+                              />
+                            </div>
+
+                            {editContactError ? (
+                              <p
+                                className="text-xs font-medium text-rose-700"
+                                role="alert"
+                              >
+                                {editContactError}
+                              </p>
+                            ) : null}
+
+                            <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                              <button
+                                className="inline-flex h-8 items-center rounded-lg border border-(--border) bg-white px-2.5 text-xs font-medium text-(--secondary) transition hover:bg-(--surface) disabled:opacity-50"
+                                disabled={savingContactMode !== null}
+                                onClick={closeEditContact}
+                                type="button"
+                              >
+                                Cancelar
+                              </button>
+                              <button
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-(--border) bg-white px-2.5 text-xs font-semibold text-(--fg) transition hover:bg-(--surface) disabled:opacity-50"
+                                disabled={savingContactMode !== null}
+                                onClick={() =>
+                                  void handleSaveSignerContact(signer.id, false)
+                                }
+                                type="button"
+                              >
+                                {savingContactMode === "save" ? (
+                                  <Loader2Icon className="size-3.5 animate-spin" />
+                                ) : null}
+                                Salvar
+                              </button>
+                              <button
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-(--accent) px-2.5 text-xs font-semibold text-white transition hover:opacity-95 disabled:opacity-50"
+                                disabled={savingContactMode !== null}
+                                onClick={() =>
+                                  void handleSaveSignerContact(signer.id, true)
+                                }
+                                type="button"
+                              >
+                                {savingContactMode === "save_and_resend" ? (
+                                  <Loader2Icon className="size-3.5 animate-spin" />
+                                ) : (
+                                  <SendIcon className="size-3" />
+                                )}
+                                Salvar e reenviar convite
+                              </button>
+                            </div>
+                          </div>
+                        ) : isPending &&
+                          (resolvedCanRemind ||
+                            resolvedCanInPerson ||
+                            canEditContact) ? (
                           <div className="flex flex-wrap gap-1.5 pt-1">
+                            {canEditContact ? (
+                              <button
+                                className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-(--border) bg-white px-2.5 text-xs font-medium text-(--fg) transition hover:bg-(--surface)"
+                                onClick={() => openEditContact(signer)}
+                                type="button"
+                              >
+                                <PencilIcon className="h-3.5 w-3.5" />
+                                Editar contato
+                              </button>
+                            ) : null}
                             {resolvedCanRemind ? (
                               <>
                                 <button
@@ -856,6 +1095,30 @@ export function EnvelopeDocumentSplitView({
                           {ev.ipAddress ? (
                             <p className="font-mono text-[0.72rem] text-(--fg)">
                               IP: {ev.ipAddress}
+                            </p>
+                          ) : null}
+                          {ev.geoStatus ? (
+                            <p className="flex items-center gap-1 text-[0.72rem] text-(--secondary)">
+                              <MapPinIcon
+                                aria-hidden="true"
+                                className="size-3 shrink-0 text-(--tertiary)"
+                              />
+                              <span>
+                                Localização:{" "}
+                                {(ev.geoStatus === "captured" ||
+                                  ev.geoStatus === "granted") &&
+                                typeof ev.geoLat === "number" &&
+                                typeof ev.geoLng === "number"
+                                  ? `${ev.geoLat.toFixed(4)}, ${ev.geoLng.toFixed(4)}${
+                                      typeof ev.geoAccuracy === "number"
+                                        ? ` (±${Math.round(ev.geoAccuracy)}m)`
+                                        : ""
+                                    }`
+                                  : ev.geoStatus === "opted_out" ||
+                                      ev.geoStatus === "skipped"
+                                    ? "Não compartilhada pelo signatário"
+                                    : "Não disponível"}
+                              </span>
                             </p>
                           ) : null}
                           {methodLabel ? (

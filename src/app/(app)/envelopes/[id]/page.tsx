@@ -142,6 +142,10 @@ export default async function EnvelopeDetailPage({
       const rawEvidences = await queryMany<{
         channel: string | null;
         createdAt: number;
+        geoAccuracy: string | number | null;
+        geoLat: string | number | null;
+        geoLng: string | number | null;
+        geoStatus: string | null;
         hostEmail: string | null;
         hostName: string | null;
         ipAddress: string | null;
@@ -164,6 +168,10 @@ export default async function EnvelopeDetailPage({
             ae.metadata->>'channel' AS channel,
             ae.metadata->>'signatureMode' AS "signatureMode",
             ae.metadata->>'signatureFont' AS "signatureFont",
+            ae.metadata->'geolocation'->>'status' AS "geoStatus",
+            ae.metadata->'geolocation'->>'lat' AS "geoLat",
+            ae.metadata->'geolocation'->>'lng' AS "geoLng",
+            ae.metadata->'geolocation'->>'accuracy' AS "geoAccuracy",
             ae.metadata->'inPerson'->>'hostName' AS "hostName",
             ae.metadata->'inPerson'->>'hostEmail' AS "hostEmail"
           FROM audit_events ae
@@ -177,6 +185,15 @@ export default async function EnvelopeDetailPage({
       signerEvidences = rawEvidences.map((row, idx) => ({
         channel: row.channel === "in_person" ? "in_person" : "remote",
         createdAt: Number(row.createdAt),
+        geoAccuracy:
+          row.geoAccuracy !== null && row.geoAccuracy !== ""
+            ? Number(row.geoAccuracy)
+            : null,
+        geoLat:
+          row.geoLat !== null && row.geoLat !== "" ? Number(row.geoLat) : null,
+        geoLng:
+          row.geoLng !== null && row.geoLng !== "" ? Number(row.geoLng) : null,
+        geoStatus: row.geoStatus ?? null,
         hostLabel: row.hostName
           ? row.hostEmail && row.hostEmail !== row.hostName
             ? `${row.hostName} (${row.hostEmail})`

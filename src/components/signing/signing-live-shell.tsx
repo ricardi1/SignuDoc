@@ -552,6 +552,8 @@ export function SigningLiveShell({
   const [isConsentChecked, setIsConsentChecked] = useState(
     record.consentedAt !== null,
   );
+  const [isLocationConsentChecked, setIsLocationConsentChecked] =
+    useState(true);
   const [declineError, setDeclineError] = useState<string | null>(null);
   const [declineReason, setDeclineReason] = useState("");
   const [isDeclineDialogOpen, setIsDeclineDialogOpen] = useState(false);
@@ -896,15 +898,123 @@ export function SigningLiveShell({
         setConsentedAt(consentPayload.consentedAt);
       }
 
-      const geolocationPayload = record.requestGeolocation
-        ? (geolocation ?? { status: "skipped" as const })
-        : undefined;
+      // Captura opcional de geolocalização SOMENTE no clique de Finalizar assinatura.
+      // Nunca bloqueia nem interrompe a assinatura se o navegador negar, expirar ou não suportar.
+      type CapturedLocationResult = {
+        geolocation: {
+          accuracy: number | null;
+          lat: number;
+          latitude: number;
+          lng: number;
+          longitude: number;
+          status: "captured";
+        } | null;
+        locationConsent: boolean;
+        locationStatus:
+          | "captured"
+          | "denied"
+          | "opted_out"
+          | "timeout"
+          | "unavailable";
+      };
+
+      const captureOptionalGeolocation = async (): Promise<CapturedLocationResult> => {
+        if (!isLocationConsentChecked) {
+          return {
+            geolocation: null,
+            locationConsent: false,
+            locationStatus: "opted_out",
+          };
+        }
+
+        // Se o signatário já capturou anteriormente nesta sessão, reaproveita sem re-perguntar
+        if (
+          geolocation?.status === "granted" &&
+          typeof geolocation.lat === "number" &&
+          typeof geolocation.lng === "number"
+        ) {
+          return {
+            geolocation: {
+              accuracy: geolocation.accuracy ?? null,
+              lat: geolocation.lat,
+              latitude: geolocation.lat,
+              lng: geolocation.lng,
+              longitude: geolocation.lng,
+              status: "captured",
+            },
+            locationConsent: true,
+            locationStatus: "captured",
+          };
+        }
+
+        if (
+          typeof navigator === "undefined" ||
+          !("geolocation" in navigator)
+        ) {
+          return {
+            geolocation: null,
+            locationConsent: true,
+            locationStatus: "unavailable",
+          };
+        }
+
+        return new Promise<CapturedLocationResult>((resolve) => {
+          try {
+            navigator.geolocation.getCurrentPosition(
+              (position) => {
+                resolve({
+                  geolocation: {
+                    accuracy: Number.isFinite(position.coords.accuracy)
+                      ? position.coords.accuracy
+                      : null,
+                    lat: position.coords.latitude,
+                    latitude: position.coords.latitude,
+                    lng: position.coords.longitude,
+                    longitude: position.coords.longitude,
+                    status: "captured",
+                  },
+                  locationConsent: true,
+                  locationStatus: "captured",
+                });
+              },
+              (err) => {
+                const status =
+                  err.code === err.PERMISSION_DENIED
+                    ? "denied"
+                    : err.code === err.TIMEOUT
+                      ? "timeout"
+                      : "unavailable";
+                resolve({
+                  geolocation: null,
+                  locationConsent: true,
+                  locationStatus: status,
+                });
+              },
+              {
+                enableHighAccuracy: false,
+                maximumAge: 60_000,
+                timeout: 6_000,
+              },
+            );
+          } catch {
+            resolve({
+              geolocation: null,
+              locationConsent: true,
+              locationStatus: "unavailable",
+            });
+          }
+        });
+      };
+
+      const capturedLocation = await captureOptionalGeolocation();
 
       let submissionBody: Record<string, unknown>;
       if (isApprover) {
         submissionBody = {
           clientTimezoneOffsetMinutes: new Date().getTimezoneOffset(),
-          ...(geolocationPayload ? { geolocation: geolocationPayload } : {}),
+          geolocation: capturedLocation.geolocation,
+          locationConsent: capturedLocation.locationConsent,
+          locationStatus: capturedLocation.locationStatus,
         };
       } else {
         const basePayload = buildSigningSubmissionPayload(
@@ -974,6 +1084,9 @@ export function SigningLiveShell({
         submissionBody = {
           ...basePayload,
           fields: mergedFields,
+          geolocation: capturedLocation.geolocation,
+          locationConsent: capturedLocation.locationConsent,
+          locationStatus: capturedLocation.locationStatus,
           signatureFont:
             signaturePadValue.mode === "typed"
               ? signaturePadValue.signatureFont
@@ -983,7 +1096,6 @@ export function SigningLiveShell({
             signaturePadValue.mode === "typed"
               ? signaturePadValue.signatureText.trim() || record.signer.name
               : null,
-          ...(geolocationPayload ? { geolocation: geolocationPayload } : {}),
           ...(part11
             ? {
                 reauthentication: {
@@ -1720,6 +1832,7 @@ export function SigningLiveShell({
         initialsPreviewUrl={initialsPreviewUrl}
         isApprover={isApprover}
         isConsentChecked={consentedAt !== null || isConsentChecked}
+        isLocationConsentChecked={isLocationConsentChecked}
         isMeaningConfirmed={isMeaningConfirmed}
         isSubmitting={isSubmitting}
         onChangeSignature={() => {
@@ -1744,6 +1857,7 @@ export function SigningLiveShell({
           void handleFinishSigning();
         }}
         onConsentCheckedChange={setIsConsentChecked}
+        onLocationConsentCheckedChange={setIsLocationConsentChecked}
         onMeaningConfirmedChange={setIsMeaningConfirmed}
         onReauthEmailChange={setReauthEmail}
         onReauthPasswordChange={setReauthPassword}

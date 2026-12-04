@@ -2287,6 +2287,46 @@ function describeSignerEvidence(
     details.push(`IP: ${resolvedIp}`);
   }
 
+  const geoFromAudit =
+    signed?.metadata?.geolocation &&
+    typeof signed.metadata.geolocation === "object"
+      ? (signed.metadata.geolocation as {
+          accuracy?: number | null;
+          lat?: number | null;
+          latitude?: number | null;
+          lng?: number | null;
+          longitude?: number | null;
+          status?: string | null;
+        })
+      : null;
+  const geoStatus = geoFromAudit?.status ?? signer.geoStatus ?? null;
+  const geoLat =
+    geoFromAudit?.lat ?? geoFromAudit?.latitude ?? signer.geoLat ?? null;
+  const geoLng =
+    geoFromAudit?.lng ?? geoFromAudit?.longitude ?? signer.geoLng ?? null;
+  const geoAccuracy = geoFromAudit?.accuracy ?? signer.geoAccuracy ?? null;
+
+  if (
+    !redacted &&
+    (geoStatus === "captured" || geoStatus === "granted") &&
+    typeof geoLat === "number" &&
+    typeof geoLng === "number"
+  ) {
+    const accuracyLabel =
+      typeof geoAccuracy === "number"
+        ? ` (±${Math.round(geoAccuracy)}m)`
+        : "";
+    details.push(
+      `Localização: ${geoLat.toFixed(4)}, ${geoLng.toFixed(4)}${accuracyLabel}`,
+    );
+  } else if (!redacted && geoStatus) {
+    const locationLabel =
+      geoStatus === "opted_out" || geoStatus === "skipped"
+        ? "Não compartilhada pelo signatário"
+        : "Não disponível";
+    details.push(`Localização: ${locationLabel}`);
+  }
+
   if (!redacted && signed?.userAgent) {
     const ua = signed.userAgent.trim();
     const browser = /Edg\//i.test(ua)
@@ -2310,45 +2350,6 @@ function describeSignerEvidence(
               ? "Linux"
               : "Dispositivo";
     details.push(`Dispositivo / Navegador: ${browser} em ${os}`);
-  }
-
-  const geoFromAudit =
-    signed?.metadata?.geolocation &&
-    typeof signed.metadata.geolocation === "object"
-      ? (signed.metadata.geolocation as {
-          accuracy?: number | null;
-          lat?: number | null;
-          lng?: number | null;
-          status?: string | null;
-        })
-      : null;
-  const geoStatus = geoFromAudit?.status ?? signer.geoStatus ?? null;
-  const geoLat = geoFromAudit?.lat ?? signer.geoLat ?? null;
-  const geoLng = geoFromAudit?.lng ?? signer.geoLng ?? null;
-  const geoAccuracy = geoFromAudit?.accuracy ?? signer.geoAccuracy ?? null;
-
-  if (
-    !redacted &&
-    geoStatus === "granted" &&
-    typeof geoLat === "number" &&
-    typeof geoLng === "number"
-  ) {
-    const accuracyLabel =
-      typeof geoAccuracy === "number"
-        ? ` (precisão aproximada de ±${Math.round(geoAccuracy)} m)`
-        : "";
-    details.push(
-      `Geolocalização (GPS): ${geoLat.toFixed(6)}, ${geoLng.toFixed(6)}${accuracyLabel}`,
-    );
-  } else if (!redacted && geoStatus) {
-    const statusLabels: Record<string, string> = {
-      denied: "permissão negada pelo signatário",
-      skipped: "optou por continuar sem localização",
-      unavailable: "indisponível no dispositivo",
-    };
-    if (statusLabels[geoStatus]) {
-      details.push(`Geolocalização (GPS): ${statusLabels[geoStatus]}`);
-    }
   }
 
   return details;

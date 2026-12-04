@@ -226,7 +226,15 @@ export const signerRecordSchema = draftSignerSchema.extend({
   geoLng: z.number().nullable().optional(),
   geoAccuracy: z.number().nullable().optional(),
   geoStatus: z
-    .enum(["granted", "denied", "unavailable", "skipped"])
+    .enum([
+      "captured",
+      "granted",
+      "denied",
+      "timeout",
+      "unavailable",
+      "opted_out",
+      "skipped",
+    ])
     .nullable()
     .optional(),
   signedInPerson: z.boolean().optional(),
@@ -241,16 +249,23 @@ export const declineEnvelopeSchema = z.object({
 });
 
 export const missingCorrectedSignerFieldsMessage =
-  "Informe um nome, um endereço de e-mail ou ambos.";
+  "Informe um nome, um endereço de e-mail ou um número de WhatsApp.";
 
-/** Name and/or email for a signer who has not signed or declined. */
+/** Name, email and/or WhatsApp for a signer who has not signed or declined. */
 export const correctSentSignerSchema = z
   .object({
     email: emailSchema.optional(),
     name: nameSchema.optional(),
+    phone: optionalPhoneSchema,
+    resendInvite: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
-    if (value.email === undefined && value.name === undefined) {
+    if (
+      value.email === undefined &&
+      value.name === undefined &&
+      value.phone === undefined &&
+      value.resendInvite !== true
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: missingCorrectedSignerFieldsMessage,
@@ -263,7 +278,9 @@ export const correctSentSignerResponseSchema = z.object({
   envelopeId: idSchema,
   invitationSent: z.boolean(),
   name: nameSchema,
+  phone: z.string().nullable().optional(),
   signerId: idSchema,
+  whatsappSent: z.boolean().optional(),
 });
 
 export type CopyRecipient = z.infer<typeof copyRecipientSchema>;
