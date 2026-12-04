@@ -90,16 +90,14 @@ jobs:
           COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
         run: |
           if [ -z "$COOLIFY_DEPLOY_WEBHOOK_URL" ]; then
-            echo "COOLIFY_DEPLOY_WEBHOOK_URL secret not set — skipping Coolify deploy."
+            echo "COOLIFY_DEPLOY_WEBHOOK_URL não configurado — deploy no Coolify ignorado."
             exit 0
           fi
-          if [ -n "$COOLIFY_API_TOKEN" ]; then
-            curl --fail --silent --show-error --max-time 30 \
-              -X POST \
-              -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
-              "$COOLIFY_DEPLOY_WEBHOOK_URL"
-          else
-            curl --fail --silent --show-error --max-time 30 \
-              -X POST \
-              "$COOLIFY_DEPLOY_WEBHOOK_URL"
+          if [ -z "$COOLIFY_API_TOKEN" ]; then
+            echo "Erro: COOLIFY_API_TOKEN não está configurado. Defina o secret para autenticar o deploy no Coolify." >&2
+            exit 1
           fi
+          curl -fsS --max-time 30 -X POST \
+            -H "Authorization: Bearer $COOLIFY_API_TOKEN" \
+            "$COOLIFY_DEPLOY_WEBHOOK_URL"
+          echo "Deploy no Coolify disparado com sucesso."
