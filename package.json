@@ -41,7 +41,7 @@
     "harfbuzzjs": "1.6.4",
     "lucide-react": "^0.577.0",
     "next": "16.4.6",
-    "node-forge": "1.4.3",
+    "node-forge": "^1.4.4",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "5.5.207",
     "pg": "^8.23.1",
@@ -73,7 +73,8 @@
   "overrides": {
     "@vercel/cli-config": {
       "zod": "$zod"
-    "node-forge": "^1.4.4"
-    }
+    },
+    "cross-spawn": ">=7.0.7",
+    "node-forge": "$node-forge"
   }
 }
