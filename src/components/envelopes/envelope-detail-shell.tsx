@@ -1101,6 +1101,35 @@ export function EnvelopeDetailShell({
             })}
           </ol>
 
+          {record.filledFields && record.filledFields.length > 0 ? (
+            <div className="mt-6">
+              <h3 className="text-[0.9375rem] font-extrabold text-(--fg)">
+                Dados preenchidos nos campos
+              </h3>
+              <ul className="mt-3 space-y-2">
+                {record.filledFields.map((field) => (
+                  <li
+                    className="well flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    key={field.id}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-(--secondary)">
+                        {field.label} · {field.signerName} (pág. {field.page})
+                      </p>
+                      <p className="mt-0.5 text-sm font-bold text-(--fg)">
+                        {field.type === "checkbox" || field.type === "radio"
+                          ? field.checked
+                            ? "Sim (marcado)"
+                            : "Não marcado"
+                          : field.value || "—"}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
           {record.attachments && record.attachments.length > 0 ? (
             <div className="mt-6">
               <h3 className="text-[0.9375rem] font-extrabold text-(--fg)">

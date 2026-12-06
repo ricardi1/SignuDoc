@@ -304,6 +304,52 @@ export async function GET(request: Request) {
           });
         }
       }
+
+      // 3) Uploaded signer attachments in organized `anexos/` subfolder
+      try {
+        const envAttachments = await queryMany<{
+          blobUrl: string | null;
+          label: string;
+          mimeType: string | null;
+        }>(
+          database,
+          `
+            SELECT
+              blob_url AS "blobUrl",
+              label,
+              mime_type AS "mimeType"
+            FROM public.signer_attachments
+            WHERE envelope_id = $1
+              AND blob_url IS NOT NULL
+            ORDER BY created_at ASC
+          `,
+          [env.id],
+        );
+
+        for (const att of envAttachments) {
+          if (!att.blobUrl) continue;
+          const attObj = await storageService.getObject(att.blobUrl);
+          const ext =
+            att.mimeType === "application/pdf"
+              ? ".pdf"
+              : att.mimeType === "image/png"
+                ? ".png"
+                : ".jpg";
+          const attBase = sanitizeFileSegment(`${fileBase}-${att.label}`);
+          zipEntries.push({
+            data: attObj.body,
+            name: uniqueName("anexos", attBase, ext),
+          });
+        }
+      } catch (attError) {
+        logRouteError(attError, {
+          category: "zip_export",
+          message: "Failed to include signer attachments in ZIP export.",
+          metadata: { envelopeId: env.id, workspaceId: activeWorkspace.id },
+          path: getRequestPathname(request),
+          userId: session.user.id,
+        });
+      }
     }
 
     const csvContent = `\uFEFF${csvHeader.map(escapeCsvCell).join(",")}\r\n${csvRows.join("\r\n")}`;

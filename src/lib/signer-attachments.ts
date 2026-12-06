@@ -210,27 +210,56 @@ export async function replaceDraftSignerAttachments(
   }
 }
 
+/**
+ * Validação estrita por assinatura binária real (magic bytes).
+ * Aceita exclusivamente:
+ * - PDF:  25 50 44 46 (%PDF)
+ * - JPEG: FF D8 FF
+ * - PNG:  89 50 4E 47 0D 0A 1A 0A
+ * Rejeita SVG, HTML, scripts e arquivos renomeados.
+ */
+export function detectAttachmentMimeFromMagicBytes(
+  body: Uint8Array,
+): "application/pdf" | "image/jpeg" | "image/png" | null {
+  if (body.length >= 4) {
+    // %PDF
+    if (
+      body[0] === 0x25 &&
+      body[1] === 0x50 &&
+      body[2] === 0x44 &&
+      body[3] === 0x46
+    ) {
+      return "application/pdf";
+    }
+    // JPEG (FF D8 FF)
+    if (body[0] === 0xff && body[1] === 0xd8 && body[2] === 0xff) {
+      return "image/jpeg";
+    }
+  }
+
+  if (body.length >= 8) {
+    // PNG (89 50 4E 47 0D 0A 1A 0A)
+    if (
+      body[0] === 0x89 &&
+      body[1] === 0x50 &&
+      body[2] === 0x4e &&
+      body[3] === 0x47 &&
+      body[4] === 0x0d &&
+      body[5] === 0x0a &&
+      body[6] === 0x1a &&
+      body[7] === 0x0a
+    ) {
+      return "image/png";
+    }
+  }
+
+  return null;
+}
+
 function extensionForMimeType(mimeType: string): string {
   if (mimeType === "application/pdf") return "pdf";
   if (mimeType === "image/png") return "png";
   return "jpg";
-}
-
-function inferAllowedMimeType(fileName: string, rawMimeType: string): string | null {
-  const normalized = rawMimeType.trim().toLowerCase();
-
-  if (ALLOWED_ATTACHMENT_MIME_TYPES.has(normalized)) {
-    return normalized;
-  }
-
-  const lowerName = fileName.trim().toLowerCase();
-  if (lowerName.endsWith(".pdf")) return "application/pdf";
-  if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) {
-    return "image/jpeg";
-  }
-  if (lowerName.endsWith(".png")) return "image/png";
-
-  return null;
 }
 
 export async function saveUploadedSignerAttachment(
@@ -291,15 +320,18 @@ export async function saveUploadedSignerAttachment(
     );
   }
 
-  const resolvedMime = inferAllowedMimeType(input.fileName, input.mimeType);
+  const resolvedMime = detectAttachmentMimeFromMagicBytes(input.body);
   if (!resolvedMime) {
     throw new SignerAttachmentError(
-      "Formato não suportado. Envie um arquivo PDF, JPG ou PNG.",
+      "Arquivo inválido ou não suportado. Envie apenas PDF, JPG ou PNG autênticos.",
       400,
     );
   }
 
-  const safeFileName = input.fileName.trim().slice(0, 200) || "anexo";
+  const safeFileName = input.fileName
+    .replace(/[/\\]/g, "_")
+    .trim()
+    .slice(0, 200) || "anexo";
   const sha256Hash = sha256Hex(input.body);
   const ext = extensionForMimeType(resolvedMime);
   const storageKey = `envelopes/${input.envelopeId}/attachments/${input.signerId}/${input.attachmentId}-${randomUUID()}.${ext}`;

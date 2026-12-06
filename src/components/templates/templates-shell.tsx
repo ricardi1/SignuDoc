@@ -1,7 +1,8 @@
 "use client";
 
+import { Copy, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { DocumentThumbnail } from "@/components/shared/document-thumbnail";
 import { ShellButton } from "@/components/shared/form-shell";
@@ -18,18 +19,21 @@ import { PublicLinkDialog } from "@/components/templates/public-link-dialog";
 import type { TemplateListItem } from "@/lib/templates";
 
 type TemplatesShellProps = {
+  canManageTemplates?: boolean;
   initialState?: "error";
   templates?: readonly TemplateListItem[];
 };
 
 const pageDescription =
-  "Documentos que você envia com frequência, com campos e ordem de assinatura já configurados.";
+  "Documentos que você envia com frequência neste departamento, com campos, anexos e ordem de assinatura já configurados.";
 
 export function TemplatesShell({
+  canManageTemplates = true,
   initialState,
   templates = [],
 }: TemplatesShellProps) {
   const router = useRouter();
+  const [search, setSearch] = useState("");
   const [pendingDelete, setPendingDelete] = useState<TemplateListItem | null>(
     null,
   );
@@ -37,6 +41,44 @@ export function TemplatesShell({
     useState<TemplateListItem | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const filteredTemplates = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return templates;
+    return templates.filter((t) => {
+      const hay = `${t.name} ${t.roleNames.join(" ")}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [search, templates]);
+
+  async function handleDuplicate(template: TemplateListItem) {
+    if (duplicatingId) return;
+    setDuplicatingId(template.id);
+    setToastMessage(null);
+    try {
+      const response = await fetch(
+        `/api/templates/${encodeURIComponent(template.id)}/duplicate`,
+        { method: "POST" },
+      );
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        setToastMessage(
+          data.error ?? "Não foi possível duplicar este modelo.",
+        );
+        return;
+      }
+      setToastMessage(`Modelo "${template.name}" duplicado com sucesso.`);
+      router.refresh();
+    } catch {
+      setToastMessage("Não foi possível duplicar este modelo.");
+    } finally {
+      setDuplicatingId(null);
+    }
+  }
 
   async function handleConfirmDelete() {
     if (!pendingDelete || isDeleting) {
@@ -88,6 +130,42 @@ export function TemplatesShell({
     <div className="space-y-5">
       <PageHeader description={pageDescription} title="Modelos" />
 
+      {toastMessage ? (
+        <div
+          className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm font-medium text-indigo-800"
+          role="status"
+        >
+          {toastMessage}
+        </div>
+      ) : null}
+
+      {templates.length > 0 ? (
+        <div className="relative max-w-md">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400"
+          />
+          <input
+            aria-label="Buscar modelos por nome ou papel"
+            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por nome do modelo ou papel..."
+            type="text"
+            value={search}
+          />
+          {search ? (
+            <button
+              aria-label="Limpar busca"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              onClick={() => setSearch("")}
+              type="button"
+            >
+              <X className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {templates.length === 0 ? (
         <section
           className="panel px-6 py-14 sm:py-16"
@@ -118,7 +196,7 @@ export function TemplatesShell({
           data-animate-delay="1"
         >
           <ul className="space-y-3">
-            {templates.map((template) => (
+            {filteredTemplates.map((template) => (
               <li
                 className="well flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
                 key={template.id}
@@ -146,31 +224,46 @@ export function TemplatesShell({
                   </ul>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  <button
-                    aria-label={`Excluir o modelo ${template.name}`}
-                    className="btn-quiet btn-quiet-danger min-h-11 px-4"
-                    onClick={() => {
-                      setDeleteError(null);
-                      setPendingDelete(template);
-                    }}
-                    type="button"
-                  >
-                    Excluir
-                  </button>
-                  <button
-                    className="btn-quiet min-h-11 px-4"
-                    onClick={() => setPublicLinkTemplate(template)}
-                    type="button"
-                  >
-                    Link Público
-                  </button>
-                  <ShellButton
-                    className="min-h-11"
-                    href={`/templates/${template.id}/send-many`}
-                    variant="secondary"
-                  >
-                    Envio em massa
-                  </ShellButton>
+                  {canManageTemplates ? (
+                    <>
+                      <button
+                        aria-label={`Excluir o modelo ${template.name}`}
+                        className="btn-quiet btn-quiet-danger min-h-11 px-4"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setPendingDelete(template);
+                        }}
+                        type="button"
+                      >
+                        Excluir
+                      </button>
+                      <button
+                        className="btn-quiet min-h-11 px-3.5"
+                        disabled={duplicatingId === template.id}
+                        onClick={() => void handleDuplicate(template)}
+                        type="button"
+                      >
+                        <Copy aria-hidden="true" className="size-3.5" />
+                        {duplicatingId === template.id
+                          ? "Duplicando..."
+                          : "Duplicar"}
+                      </button>
+                      <button
+                        className="btn-quiet min-h-11 px-4"
+                        onClick={() => setPublicLinkTemplate(template)}
+                        type="button"
+                      >
+                        Link Público
+                      </button>
+                      <ShellButton
+                        className="min-h-11"
+                        href={`/templates/${template.id}/send-many`}
+                        variant="secondary"
+                      >
+                        Envio em massa
+                      </ShellButton>
+                    </>
+                  ) : null}
                   <ShellButton
                     className="min-h-11"
                     href={`/templates/${template.id}/use`}

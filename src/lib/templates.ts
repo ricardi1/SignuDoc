@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { formatBrazilDateTimeFromUnix } from "./format-date.ts";
-import { canUserAccessWorkspace } from "./workspaces.ts";
+import { canUserAccessWorkspace, canUserManageWorkspace } from "./workspaces.ts";
 
 import {
   type DbExecutor,
@@ -812,4 +812,105 @@ export async function deleteTemplate(
     templateId,
     userId,
   ]);
+}
+
+export async function duplicateTemplateForUser(
+  userId: string,
+  templateId: string,
+  {
+    database = getDb(),
+    storageService = createStorageService(),
+  }: TemplateOptions = {},
+): Promise<SavedTemplate> {
+  const row = await queryOne<
+    TemplateRow & {
+      sourcePdfSizeBytes: number;
+    }
+  >(
+    database,
+    `
+      SELECT
+        ${TEMPLATE_COLUMNS},
+        source_pdf_size_bytes AS "sourcePdfSizeBytes"
+      FROM templates
+      WHERE id = $1
+      LIMIT 1
+    `,
+    [templateId],
+  );
+
+  if (!row) {
+    throw new TemplateError("Modelo não encontrado.", 404);
+  }
+
+  if (row.workspaceId) {
+    const canManage = await canUserManageWorkspace(
+      userId,
+      row.workspaceId,
+      database,
+    );
+    if (!canManage) {
+      throw new TemplateError(
+        "Apenas gestores ou administradores podem duplicar modelos deste departamento.",
+        403,
+      );
+    }
+  }
+
+  await assertRoomForTemplate(userId, database);
+
+  const originalObject = await storageService.getObject(row.sourcePdfKey);
+  const newId = randomUUID();
+  const newKey = buildTemplatePdfKey({ templateId: newId, userId });
+  const copyName = `${row.name.slice(0, 148)} (Cópia)`;
+  const now = Math.floor(Date.now() / 1000);
+
+  await storageService.putObject({
+    body: originalObject.body,
+    contentType: "application/pdf",
+    key: newKey,
+  });
+
+  try {
+    await database.query(
+      `
+        INSERT INTO templates (
+          id,
+          user_id,
+          workspace_id,
+          name,
+          source_pdf_key,
+          source_pdf_filename,
+          source_pdf_size_bytes,
+          page_count,
+          roles,
+          fields,
+          created_at,
+          updated_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $11)
+      `,
+      [
+        newId,
+        userId,
+        row.workspaceId,
+        copyName,
+        newKey,
+        row.sourcePdfFilename,
+        Number(row.sourcePdfSizeBytes) || originalObject.body.byteLength,
+        row.pageCount,
+        JSON.stringify(row.roles),
+        JSON.stringify(row.fields),
+        now,
+      ],
+    );
+  } catch (error) {
+    await storageService.deleteObject(newKey).catch(() => undefined);
+    throw error;
+  }
+
+  return {
+    id: newId,
+    name: copyName,
+  };
 }

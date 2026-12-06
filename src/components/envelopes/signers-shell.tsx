@@ -820,8 +820,46 @@ function SignerCard({
                 }
                 type="button"
               >
-                + Solicitar anexo
+                + Outro documento
               </button>
+            </div>
+
+            {/* Chips rápidos de 1 clique para solicitar anexos comuns */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                "RG ou CNH",
+                "Comprovante de Residência",
+                "Carteira de Trabalho",
+              ].map((presetLabel) => {
+                const alreadyAdded = signer.attachments.some(
+                  (a) =>
+                    a.label.trim().toLowerCase() === presetLabel.toLowerCase(),
+                );
+                return (
+                  <button
+                    className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40"
+                    disabled={
+                      disabled ||
+                      alreadyAdded ||
+                      signer.attachments.length >= 10
+                    }
+                    key={presetLabel}
+                    onClick={() =>
+                      onAttachmentsChange([
+                        ...signer.attachments,
+                        {
+                          label: presetLabel,
+                          localId: `att-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+                          required: true,
+                        },
+                      ])
+                    }
+                    type="button"
+                  >
+                    + {presetLabel}
+                  </button>
+                );
+              })}
             </div>
 
             {signer.attachments.length > 0 ? (

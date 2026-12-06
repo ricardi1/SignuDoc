@@ -546,6 +546,16 @@ export type EnvelopeDetailAttachmentView = {
 export type EnvelopeDetailData = {
   /** Attachments requested from / uploaded by signers. */
   attachments?: readonly EnvelopeDetailAttachmentView[];
+  /** Submitted TXT / CHK / date / name field values filled by participants. */
+  filledFields?: ReadonlyArray<{
+    checked: boolean | null;
+    id: string;
+    label: string;
+    page: number;
+    signerName: string;
+    type: string;
+    value: string | null;
+  }>;
   /** People who get a copy of the finished document without signing. */
   copyRecipients: readonly CopyRecipientRecord[];
   createdAtLabel: string;
@@ -2660,6 +2670,40 @@ export async function getEnvelopeDetailDataForUser(
 
   const signerNameById = new Map(signers.map((s) => [s.id, s.name]));
 
+  const filledFields = fields
+    .filter(
+      (field) =>
+        (field.type === "text" ||
+          field.type === "checkbox" ||
+          field.type === "name" ||
+          field.type === "date" ||
+          field.type === "dropdown" ||
+          field.type === "radio") &&
+        typeof field.submittedAt === "number" &&
+        (field.type === "checkbox" ||
+          field.type === "radio" ||
+          (typeof field.value === "string" && field.value.trim().length > 0)),
+    )
+    .map((field) => ({
+      checked: field.checked ?? null,
+      id: field.id,
+      label:
+        field.label?.trim() ||
+        (field.type === "checkbox"
+          ? "Confirmação"
+          : field.type === "text"
+            ? "Texto"
+            : field.type === "date"
+              ? "Data"
+              : field.type === "name"
+                ? "Nome"
+                : "Campo"),
+      page: field.page,
+      signerName: signerNameById.get(field.signerId) ?? "Signatário",
+      type: field.type,
+      value: field.value ?? null,
+    }));
+
   return {
     attachments: envelopeAttachments.map((att) => ({
       fileName: att.fileName,
@@ -2689,6 +2733,7 @@ export async function getEnvelopeDetailDataForUser(
         : null,
     delivery: envelope.delivery ?? "email",
     envelopeId,
+    filledFields,
     folder: organization.folder,
     reminderIntervalDays:
       envelope.status === "sent" && envelope.delivery !== "embedded"
