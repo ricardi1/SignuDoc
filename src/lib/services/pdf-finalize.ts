@@ -134,6 +134,23 @@ export class PdfFinalizeError extends Error {
   }
 }
 
+const RAW_EMAIL_PATTERN =
+  /<?\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b>?/g;
+
+function redactEmailsInText(text: string, replacement: string): string {
+  return text.replace(RAW_EMAIL_PATTERN, replacement);
+}
+
+function resolveRedactedActorPlaceholder(event: AuditEventRecord): string {
+  if (event.actorType === "system") {
+    return "system";
+  }
+  if (event.actorType === "sender") {
+    return "sender";
+  }
+  return "<signer>";
+}
+
 function redactAuditEventMetadataForRecipients(
   metadata: AuditEventRecord["metadata"],
 ): AuditEventRecord["metadata"] {
@@ -148,6 +165,10 @@ function redactAuditEventMetadataForRecipients(
   delete nextMetadata.recipient;
   // A correction's previous address is the same kind of third-party email.
   delete nextMetadata.previousEmail;
+  // Defensive strip for any other email-bearing metadata keys.
+  delete nextMetadata.email;
+  delete nextMetadata.to;
+  delete nextMetadata.senderEmail;
 
   return Object.keys(nextMetadata).length > 0 ? nextMetadata : null;
 }
@@ -157,8 +178,7 @@ function redactAuditEventForRecipients(
 ): AuditEventRecord {
   return auditEventRecordSchema.parse({
     ...event,
-    actorEmail:
-      event.actorType === "signer" ? null : (event.actorEmail ?? null),
+    actorEmail: null,
     ipAddress: null,
     metadata: redactAuditEventMetadataForRecipients(event.metadata ?? null),
     userAgent: null,
@@ -1868,7 +1888,10 @@ function buildAuditLines(input: {
           : "";
     const taxIdLabel = signer.taxId ? ` | ${formatTaxIdLabel(signer.taxId)}` : "";
     const signerLabel = input.redactForRecipients
-      ? `${step}. ${signer.name}${taxIdLabel}${roleLabel} | ${actionLabel}`
+      ? redactEmailsInText(
+          `${step}. ${signer.name}${taxIdLabel}${roleLabel} | ${actionLabel}`,
+          "<signer>",
+        )
       : `${step}. ${signer.name} <${signer.email}>${taxIdLabel}${roleLabel} | ${actionLabel}`;
 
     pushParagraph(signerLabel, input.fonts.regular, bodyFontSize);
@@ -1878,7 +1901,10 @@ function buildAuditLines(input: {
       input.auditEvents,
       Boolean(input.redactForRecipients),
     )) {
-      pushParagraph(`   ${detail}`, input.fonts.regular, bodyFontSize);
+      const safeDetail = input.redactForRecipients
+        ? redactEmailsInText(detail, "<signer>")
+        : detail;
+      pushParagraph(`   ${safeDetail}`, input.fonts.regular, bodyFontSize);
     }
   }
 
@@ -1895,15 +1921,20 @@ function buildAuditLines(input: {
 
     for (const approver of decided) {
       const who = input.redactForRecipients
-        ? approver.name
+        ? redactEmailsInText(approver.name, "<signer>")
         : `${approver.name} <${approver.email}>`;
 
-      pushParagraph(
+      const approvalLine =
         approver.status === "signed"
           ? `Aprovado por ${who} em ${formatAuditTimestamp(approver.signedAt)}`
           : `Rejeitado por ${who} em ${formatAuditTimestamp(approver.declinedAt)}${
               approver.declineReason ? `: ${approver.declineReason}` : ""
-            }`,
+            }`;
+
+      pushParagraph(
+        input.redactForRecipients
+          ? redactEmailsInText(approvalLine, "<signer>")
+          : approvalLine,
         input.fonts.regular,
         bodyFontSize,
       );
@@ -1949,7 +1980,7 @@ function buildAuditLines(input: {
     for (const recipient of input.copyRecipients) {
       pushParagraph(
         input.redactForRecipients
-          ? recipient.name
+          ? redactEmailsInText(recipient.name, "<signer>")
           : `${recipient.name} <${recipient.email}>`,
         input.fonts.regular,
         bodyFontSize,
@@ -1963,7 +1994,11 @@ function buildAuditLines(input: {
   });
 
   for (const event of auditEvents) {
-    const actorLabel = describeAuditActor(event);
+    const rawActorLabel = describeAuditActor(event);
+    const placeholder = resolveRedactedActorPlaceholder(event);
+    const actorLabel = input.redactForRecipients
+      ? redactEmailsInText(rawActorLabel, placeholder)
+      : rawActorLabel;
     const eventLabel =
       event.event === "signer_corrected" ? "Signatário corrigido" : event.event;
 
@@ -1974,7 +2009,10 @@ function buildAuditLines(input: {
     );
 
     for (const detail of describeEventEvidence(event)) {
-      pushParagraph(`   ${detail}`, input.fonts.regular, bodyFontSize);
+      const safeDetail = input.redactForRecipients
+        ? redactEmailsInText(detail, placeholder)
+        : detail;
+      pushParagraph(`   ${safeDetail}`, input.fonts.regular, bodyFontSize);
     }
   }
 
