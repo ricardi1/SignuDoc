@@ -49,6 +49,16 @@ export function BatchesArchiveBar() {
 
   useEffect(() => {
     void loadBatches();
+    const handleContextChanged = () => {
+      void loadBatches();
+    };
+    window.addEventListener("signudoc:context-changed", handleContextChanged);
+    return () => {
+      window.removeEventListener(
+        "signudoc:context-changed",
+        handleContextChanged,
+      );
+    };
   }, [loadBatches]);
 
   const updateParam = (key: string, value: string) => {

@@ -3,7 +3,6 @@
 import {
   Anchor,
   Bell,
-  Building2,
   KeyRound,
   Palette,
   ServerCog,
@@ -15,7 +14,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AnchorRulesPanel } from "@/components/settings/AnchorRulesPanel";
-import { CompaniesPanel } from "@/components/settings/CompaniesPanel";
 import { IntegrationsPanel } from "@/components/settings/integrations-panel";
 import { OrganizationSettings, type DirtyOrganizationSection } from "@/components/settings/organization-settings";
 import { TeamPermissionsPanel } from "@/components/settings/TeamPermissionsPanel";
@@ -24,7 +22,6 @@ import {
   WorkspaceSettingsPanel,
   type WorkspaceSettingsSection,
 } from "@/components/settings/workspace-settings-panel";
-import { WorkspacesPanel } from "@/components/settings/workspaces-panel";
 import { ShellButton } from "@/components/shared/form-shell";
 import {
   Dialog,
@@ -149,15 +146,6 @@ export function SettingsTabs({
           label: "Webhooks",
         },
       );
-    }
-
-    if (isAdmin) {
-      list.push({
-        group: "platform",
-        icon: Building2,
-        id: "empresas",
-        label: "Empresas (Workspaces)",
-      });
     }
 
     if (isAdmin && initialOrganizationSettings) {
@@ -333,9 +321,9 @@ export function SettingsTabs({
             Configurações — {workspaceName}
           </h1>
           <p className="text-sm leading-6 text-(--secondary)">
-            Você está conectado como membro do workspace{" "}
+            Você está conectado como membro do departamento{" "}
             <strong>{workspaceName}</strong>. Apenas administradores do
-            workspace podem alterar configurações da empresa.
+            departamento podem alterar estas configurações.
           </p>
           <div>
             <Link className="btn-primary inline-flex" href="/account">
@@ -379,9 +367,7 @@ export function SettingsTabs({
             <p className="mt-0.5 text-sm text-(--secondary)">
               {activeSection === "sistema"
                 ? "Configurações globais de infraestrutura e padrões fallback da plataforma."
-                : activeSection === "empresas"
-                  ? "Gerencie as empresas (workspaces) independentes cadastradas na plataforma."
-                  : "Alterações nesta área afetam apenas o workspace selecionado."}
+                : "Alterações nesta área afetam apenas o departamento selecionado."}
             </p>
           </div>
         </div>
@@ -512,16 +498,13 @@ export function SettingsTabs({
             </div>
           ) : null}
 
-          {/* EMPRESA: Equipe & Permissões (Membros + Perfis & Alçadas + Workspaces) */}
+          {/* DEPARTAMENTO: Equipe & Permissões (Usuários e Perfis) */}
           {activeSection === "membros" && canManageMembers ? (
             <div className="space-y-6">
               <TeamPermissionsPanel
                 workspaceId={workspaceId}
                 workspaceName={workspaceName}
               />
-              {canManageWorkspaces ? (
-                <WorkspacesPanel isGlobalAdmin={isAdmin} />
-              ) : null}
             </div>
           ) : null}
 
@@ -555,14 +538,6 @@ export function SettingsTabs({
                 workspaceName={workspaceName}
               />
             </div>
-          ) : null}
-
-          {/* PLATAFORMA: Empresas / Workspaces (exclusivo user.role === 'admin') */}
-          {activeSection === "empresas" && isAdmin ? (
-            <CompaniesPanel
-              activeWorkspaceId={workspaceId}
-              defaultBrandColor={workspaceBrandColor}
-            />
           ) : null}
 
           {/* PLATAFORMA: Padrões Globais (exclusivo user.role === 'admin') */}

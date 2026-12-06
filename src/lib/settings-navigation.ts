@@ -13,7 +13,7 @@ export type SettingsGroupId = "developers" | "platform" | "workspace";
 export const GROUP_LABELS: Record<SettingsGroupId, string> = {
   developers: "Desenvolvedores",
   platform: "Plataforma",
-  workspace: "Empresa",
+  workspace: "Departamento",
 };
 
 const ACCOUNT_ALIASES = new Set(["account", "conta", "minha-conta", "perfil"]);

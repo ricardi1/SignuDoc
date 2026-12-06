@@ -13,6 +13,7 @@ import {
 import {
   isAccountSettingsAlias,
   isGlobalSettingsAlias,
+  normalizeSettingsSection,
 } from "@/lib/settings-navigation";
 import { getUpdateStatus } from "@/lib/software-update";
 import { resolveActiveWorkspaceFromCookies } from "@/lib/workspace-context";
@@ -51,6 +52,11 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   // Redireciona rotas legadas de conta pessoal (?tab=conta, ?tab=account) para /account
   if (isAccountSettingsAlias(rawSection)) {
     redirect("/account");
+  }
+
+  // Redireciona rotas legadas de empresas/departamentos para a área dedicada /empresas
+  if (normalizeSettingsSection(rawSection) === "empresas") {
+    redirect("/empresas");
   }
 
   const [isAdmin, canManageWorkspaces, workspaceContext, globalSettings] =

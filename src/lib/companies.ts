@@ -26,12 +26,51 @@ export type CompanyRecord = {
   updatedAt: number;
 };
 
+export type CompanyWithStats = CompanyRecord & {
+  activeDepartmentCount: number;
+  departmentCount: number;
+  envelopeCount: number;
+};
+
+export type CompanyDepartmentRecord = {
+  active: boolean;
+  companyId: string;
+  createdAt: number;
+  envelopeCount: number;
+  id: string;
+  name: string;
+  slug: string;
+};
+
+export class CompanyMutationError extends Error {
+  readonly statusCode: number;
+
+  constructor(message: string, statusCode = 400) {
+    super(message);
+    this.name = "CompanyMutationError";
+    this.statusCode = statusCode;
+  }
+}
+
+export function slugifyPortugueseName(name: string, fallback = "item"): string {
+  const base = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 52);
+  return base.length >= 2 ? base : fallback;
+}
+
 export function normalizeCnpjDigits(
   raw: string | null | undefined,
 ): string | null {
   if (!raw) return null;
-  const digits = raw.replace(/\D/g, "");
-  return digits.length === 14 ? digits : raw.trim() || null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const digits = trimmed.replace(/\D/g, "");
+  return digits.length > 0 ? digits : null;
 }
 
 /**
@@ -50,40 +89,99 @@ export function formatCnpjDisplay(
   return trimmed;
 }
 
+const optionalCnpjSchema = z
+  .string()
+  .trim()
+  .max(24)
+  .nullable()
+  .optional()
+  .refine((val) => {
+    if (!val) return true;
+    const digits = val.replace(/\D/g, "");
+    return digits.length === 0 || digits.length === 14;
+  }, "Informe um CNPJ válido com 14 dígitos.");
+
+const optionalLogoUrlSchema = z
+  .string()
+  .trim()
+  .max(400_000, "O arquivo de logotipo é muito grande (máximo ~280 KB em data URL).")
+  .nullable()
+  .optional()
+  .refine((val) => {
+    if (!val) return true;
+    return (
+      val.startsWith("https://") ||
+      val.startsWith("http://") ||
+      val.startsWith("/") ||
+      /^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,/i.test(val)
+    );
+  }, "Informe uma URL válida (https://...) ou envie uma imagem PNG, JPG, WebP ou SVG.");
+
 const companySlugSchema = z
   .string()
   .trim()
   .toLowerCase()
-  .min(2, "O slug da empresa deve ter pelo menos 2 caracteres.")
-  .max(64, "O slug da empresa pode ter no máximo 64 caracteres.")
+  .min(2, "O identificador deve ter pelo menos 2 caracteres.")
+  .max(64, "O identificador pode ter no máximo 64 caracteres.")
   .regex(
     /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-    "O slug deve conter apenas letras minúsculas, números e hífens.",
+    "Use apenas letras minúsculas, números e hífens.",
   );
 
 export const createCompanySchema = z.object({
   active: z.boolean().optional().default(true),
-  cnpj: z.string().trim().max(24).nullable().optional(),
+  cnpj: optionalCnpjSchema,
   externalCode: z.string().trim().max(40).nullable().optional(),
-  logoUrl: z.string().trim().max(500).nullable().optional(),
+  initialDepartments: z
+    .array(z.string().trim().min(2).max(80))
+    .max(20)
+    .optional(),
+  logoUrl: optionalLogoUrlSchema,
   name: z
     .string()
     .trim()
-    .min(2, "Informe o nome da empresa.")
+    .min(2, "Informe o nome da empresa (mínimo 2 caracteres).")
     .max(120, "O nome da empresa pode ter no máximo 120 caracteres."),
   senderName: z.string().trim().max(120).nullable().optional(),
-  slug: companySlugSchema,
+  slug: companySlugSchema.optional().or(z.literal("")),
 });
 
 export const updateCompanySchema = z.object({
   active: z.boolean().optional(),
-  cnpj: z.string().trim().max(24).nullable().optional(),
+  cnpj: optionalCnpjSchema,
   externalCode: z.string().trim().max(40).nullable().optional(),
-  logoUrl: z.string().trim().max(500).nullable().optional(),
-  name: z.string().trim().min(2).max(120).optional(),
+  logoUrl: optionalLogoUrlSchema,
+  name: z
+    .string()
+    .trim()
+    .min(2, "Informe o nome da empresa (mínimo 2 caracteres).")
+    .max(120, "O nome da empresa pode ter no máximo 120 caracteres.")
+    .optional(),
   senderName: z.string().trim().max(120).nullable().optional(),
   slug: companySlugSchema.optional(),
 });
+
+export const createDepartmentSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Informe o nome do departamento (mínimo 2 caracteres).")
+    .max(80, "O nome do departamento pode ter no máximo 80 caracteres."),
+});
+
+export const updateDepartmentSchema = z
+  .object({
+    active: z.boolean().optional(),
+    name: z
+      .string()
+      .trim()
+      .min(2, "Informe o nome do departamento (mínimo 2 caracteres).")
+      .max(80, "O nome do departamento pode ter no máximo 80 caracteres.")
+      .optional(),
+  })
+  .refine((v) => v.active !== undefined || v.name !== undefined, {
+    message: "Informe o novo nome ou o novo status do departamento.",
+  });
 
 type CompanyRow = {
   active: boolean;
@@ -96,6 +194,12 @@ type CompanyRow = {
   senderName: string | null;
   slug: string;
   updatedAt: number | string;
+};
+
+type CompanyStatsRow = CompanyRow & {
+  activeDepartmentCount: number | string;
+  departmentCount: number | string;
+  envelopeCount: number | string;
 };
 
 function mapCompanyRow(row: CompanyRow): CompanyRecord {
@@ -111,6 +215,60 @@ function mapCompanyRow(row: CompanyRow): CompanyRecord {
     slug: row.slug,
     updatedAt: Number(row.updatedAt),
   };
+}
+
+function mapCompanyStatsRow(row: CompanyStatsRow): CompanyWithStats {
+  return {
+    ...mapCompanyRow(row),
+    activeDepartmentCount: Number(row.activeDepartmentCount) || 0,
+    departmentCount: Number(row.departmentCount) || 0,
+    envelopeCount: Number(row.envelopeCount) || 0,
+  };
+}
+
+async function generateUniqueCompanySlug(
+  name: string,
+  preferredSlug: string | undefined,
+  database: DbExecutor,
+): Promise<string> {
+  const base = preferredSlug?.trim()
+    ? preferredSlug.trim().toLowerCase()
+    : slugifyPortugueseName(name, "empresa");
+
+  let candidate = base;
+  for (let suffix = 2; suffix <= 100; suffix += 1) {
+    const taken = await queryOne<{ id: string }>(
+      database,
+      `SELECT id FROM public.companies WHERE slug = $1 LIMIT 1`,
+      [candidate],
+    );
+    if (!taken) {
+      return candidate;
+    }
+    candidate = `${base.slice(0, 56)}-${suffix}`;
+  }
+  return `${base.slice(0, 48)}-${randomUUID().slice(0, 8)}`;
+}
+
+async function generateUniqueDepartmentSlug(
+  companyId: string,
+  name: string,
+  database: DbExecutor,
+): Promise<string> {
+  const base = slugifyPortugueseName(name, "departamento");
+  let candidate = base;
+  for (let suffix = 2; suffix <= 100; suffix += 1) {
+    const taken = await queryOne<{ id: string }>(
+      database,
+      `SELECT id FROM public.workspaces WHERE company_id = $1 AND slug = $2 LIMIT 1`,
+      [companyId, candidate],
+    );
+    if (!taken) {
+      return candidate;
+    }
+    candidate = `${base.slice(0, 56)}-${suffix}`;
+  }
+  return `${base.slice(0, 48)}-${randomUUID().slice(0, 8)}`;
 }
 
 export async function ensureDefaultCompany(
@@ -157,7 +315,10 @@ export async function ensureDefaultCompany(
   );
 
   if (!created) {
-    throw new Error("Não foi possível inicializar a empresa padrão.");
+    throw new CompanyMutationError(
+      "Não foi possível inicializar a empresa padrão.",
+      500,
+    );
   }
   return mapCompanyRow(created);
 }
@@ -287,29 +448,80 @@ export async function isCompanyAdmin(
   }
 }
 
+export async function isAnyCompanyAdmin(
+  userId: string,
+  database: DbExecutor = getDb(),
+): Promise<boolean> {
+  if (await isAdminUser(userId, database)) {
+    return true;
+  }
+  try {
+    const row = await queryOne<{ companyId: string }>(
+      database,
+      `
+        SELECT company_id AS "companyId"
+        FROM public.company_members
+        WHERE user_id = $1 AND role = 'company_admin'
+        LIMIT 1
+      `,
+      [userId],
+    );
+    return Boolean(row);
+  } catch (error) {
+    if (isMissingSchemaError(error)) {
+      return false;
+    }
+    throw error;
+  }
+}
+
 export async function listCompaniesForUser(
   userId: string,
   database: DbExecutor = getDb(),
 ): Promise<CompanyRecord[]> {
+  const withStats = await listCompaniesWithStatsForUser(userId, database);
+  return withStats;
+}
+
+export async function listCompaniesWithStatsForUser(
+  userId: string,
+  database: DbExecutor = getDb(),
+): Promise<CompanyWithStats[]> {
   try {
     const globalAdmin = await isAdminUser(userId, database);
     const rows = globalAdmin
-      ? await queryMany<CompanyRow>(
+      ? await queryMany<CompanyStatsRow>(
           database,
           `
             SELECT
-              id, slug, name, cnpj,
-              external_code AS "externalCode",
-              logo_url AS "logoUrl",
-              sender_name AS "senderName",
-              active,
-              created_at AS "createdAt",
-              updated_at AS "updatedAt"
-            FROM public.companies
-            ORDER BY (slug = 'default') DESC, name ASC
+              c.id, c.slug, c.name, c.cnpj,
+              c.external_code AS "externalCode",
+              c.logo_url AS "logoUrl",
+              c.sender_name AS "senderName",
+              c.active,
+              c.created_at AS "createdAt",
+              c.updated_at AS "updatedAt",
+              (
+                SELECT COUNT(*)::int
+                FROM public.workspaces w
+                WHERE w.company_id = c.id AND COALESCE(w.active, true) = true
+              ) AS "activeDepartmentCount",
+              (
+                SELECT COUNT(*)::int
+                FROM public.workspaces w
+                WHERE w.company_id = c.id
+              ) AS "departmentCount",
+              (
+                SELECT COUNT(*)::int
+                FROM public.envelopes e
+                JOIN public.workspaces w ON w.id = e.workspace_id
+                WHERE w.company_id = c.id
+              ) AS "envelopeCount"
+            FROM public.companies c
+            ORDER BY (c.slug = 'default') DESC, lower(c.name) ASC
           `,
         )
-      : await queryMany<CompanyRow>(
+      : await queryMany<CompanyStatsRow>(
           database,
           `
             SELECT DISTINCT
@@ -319,7 +531,23 @@ export async function listCompaniesForUser(
               c.sender_name AS "senderName",
               c.active,
               c.created_at AS "createdAt",
-              c.updated_at AS "updatedAt"
+              c.updated_at AS "updatedAt",
+              (
+                SELECT COUNT(*)::int
+                FROM public.workspaces w2
+                WHERE w2.company_id = c.id AND COALESCE(w2.active, true) = true
+              ) AS "activeDepartmentCount",
+              (
+                SELECT COUNT(*)::int
+                FROM public.workspaces w2
+                WHERE w2.company_id = c.id
+              ) AS "departmentCount",
+              (
+                SELECT COUNT(*)::int
+                FROM public.envelopes e
+                JOIN public.workspaces w2 ON w2.id = e.workspace_id
+                WHERE w2.company_id = c.id
+              ) AS "envelopeCount"
             FROM public.companies c
             LEFT JOIN public.company_members cm
               ON cm.company_id = c.id AND cm.user_id = $1
@@ -328,11 +556,12 @@ export async function listCompaniesForUser(
             LEFT JOIN public.workspace_members wm
               ON wm.workspace_id = w.id AND wm.user_id = $1
             WHERE cm.user_id IS NOT NULL OR wm.user_id IS NOT NULL
-            ORDER BY c.name ASC
+            ORDER BY lower(c.name) ASC
           `,
           [userId],
         );
-    return rows.map(mapCompanyRow);
+
+    return rows.map(mapCompanyStatsRow);
   } catch (error) {
     if (isMissingSchemaError(error)) {
       return [];
@@ -341,12 +570,236 @@ export async function listCompaniesForUser(
   }
 }
 
+export async function listCompanyDepartments(
+  companyId: string,
+  database: DbExecutor = getDb(),
+): Promise<CompanyDepartmentRecord[]> {
+  const rows = await queryMany<{
+    active: boolean;
+    companyId: string;
+    createdAt: number | string;
+    envelopeCount: number | string;
+    id: string;
+    name: string;
+    slug: string;
+  }>(
+    database,
+    `
+      SELECT
+        w.id,
+        w.company_id AS "companyId",
+        w.name,
+        w.slug,
+        COALESCE(w.active, true) AS active,
+        w.created_at AS "createdAt",
+        (
+          SELECT COUNT(*)::int
+          FROM public.envelopes e
+          WHERE e.workspace_id = w.id
+        ) AS "envelopeCount"
+      FROM public.workspaces w
+      WHERE w.company_id = $1
+      ORDER BY COALESCE(w.active, true) DESC, lower(w.name) ASC
+    `,
+    [companyId],
+  );
+
+  return rows.map((row) => ({
+    active: Boolean(row.active),
+    companyId: row.companyId,
+    createdAt: Number(row.createdAt),
+    envelopeCount: Number(row.envelopeCount) || 0,
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+  }));
+}
+
+export async function createCompanyDepartment(
+  companyId: string,
+  name: string,
+  database: DbExecutor = getDb(),
+): Promise<CompanyDepartmentRecord> {
+  const cleanName = name.trim();
+  const duplicate = await queryOne<{ id: string }>(
+    database,
+    `
+      SELECT id
+      FROM public.workspaces
+      WHERE company_id = $1 AND lower(trim(name)) = lower($2)
+      LIMIT 1
+    `,
+    [companyId, cleanName],
+  );
+
+  if (duplicate) {
+    throw new CompanyMutationError(
+      `Já existe um departamento chamado "${cleanName}" nesta empresa.`,
+      409,
+    );
+  }
+
+  const slug = await generateUniqueDepartmentSlug(companyId, cleanName, database);
+  const id = `ws_${randomUUID()}`;
+  const now = Math.floor(Date.now() / 1000);
+
+  const created = await queryOne<{
+    active: boolean;
+    companyId: string;
+    createdAt: number | string;
+    id: string;
+    name: string;
+    slug: string;
+  }>(
+    database,
+    `
+      INSERT INTO public.workspaces (id, company_id, name, slug, active, created_at)
+      VALUES ($1, $2, $3, $4, true, $5)
+      RETURNING
+        id,
+        company_id AS "companyId",
+        name,
+        slug,
+        COALESCE(active, true) AS active,
+        created_at AS "createdAt"
+    `,
+    [id, companyId, cleanName, slug, now],
+  );
+
+  if (!created) {
+    throw new CompanyMutationError(
+      "Não foi possível criar o departamento.",
+      500,
+    );
+  }
+
+  return {
+    active: Boolean(created.active),
+    companyId: created.companyId,
+    createdAt: Number(created.createdAt),
+    envelopeCount: 0,
+    id: created.id,
+    name: created.name,
+    slug: created.slug,
+  };
+}
+
+export async function updateCompanyDepartment(
+  companyId: string,
+  departmentId: string,
+  input: z.infer<typeof updateDepartmentSchema>,
+  database: DbExecutor = getDb(),
+): Promise<CompanyDepartmentRecord | null> {
+  const existing = await queryOne<{
+    active: boolean;
+    companyId: string;
+    createdAt: number | string;
+    id: string;
+    name: string;
+    slug: string;
+  }>(
+    database,
+    `
+      SELECT
+        id,
+        company_id AS "companyId",
+        name,
+        slug,
+        COALESCE(active, true) AS active,
+        created_at AS "createdAt"
+      FROM public.workspaces
+      WHERE id = $1 AND company_id = $2
+      LIMIT 1
+    `,
+    [departmentId, companyId],
+  );
+
+  if (!existing) {
+    return null;
+  }
+
+  const nextName = input.name?.trim() ?? existing.name;
+  const nextActive =
+    input.active !== undefined ? input.active : Boolean(existing.active);
+
+  if (nextName.toLowerCase() !== existing.name.trim().toLowerCase()) {
+    const duplicate = await queryOne<{ id: string }>(
+      database,
+      `
+        SELECT id
+        FROM public.workspaces
+        WHERE company_id = $1
+          AND lower(trim(name)) = lower($2)
+          AND id <> $3
+        LIMIT 1
+      `,
+      [companyId, nextName, departmentId],
+    );
+    if (duplicate) {
+      throw new CompanyMutationError(
+        `Já existe um departamento chamado "${nextName}" nesta empresa.`,
+        409,
+      );
+    }
+  }
+
+  const updated = await queryOne<{
+    active: boolean;
+    companyId: string;
+    createdAt: number | string;
+    envelopeCount: number | string;
+    id: string;
+    name: string;
+    slug: string;
+  }>(
+    database,
+    `
+      UPDATE public.workspaces
+      SET name = $1, active = $2
+      WHERE id = $3 AND company_id = $4
+      RETURNING
+        id,
+        company_id AS "companyId",
+        name,
+        slug,
+        COALESCE(active, true) AS active,
+        created_at AS "createdAt",
+        (
+          SELECT COUNT(*)::int
+          FROM public.envelopes e
+          WHERE e.workspace_id = public.workspaces.id
+        ) AS "envelopeCount"
+    `,
+    [nextName, nextActive, departmentId, companyId],
+  );
+
+  if (!updated) {
+    return null;
+  }
+
+  return {
+    active: Boolean(updated.active),
+    companyId: updated.companyId,
+    createdAt: Number(updated.createdAt),
+    envelopeCount: Number(updated.envelopeCount) || 0,
+    id: updated.id,
+    name: updated.name,
+    slug: updated.slug,
+  };
+}
+
 export async function createCompany(
   input: z.infer<typeof createCompanySchema>,
   database: DbExecutor = getDb(),
-): Promise<CompanyRecord> {
+): Promise<CompanyWithStats> {
   const now = Math.floor(Date.now() / 1000);
   const id = `cmp_${randomUUID()}`;
+  const slug = await generateUniqueCompanySlug(
+    input.name,
+    input.slug || undefined,
+    database,
+  );
+
   const created = await queryOne<CompanyRow>(
     database,
     `
@@ -365,8 +818,8 @@ export async function createCompany(
     `,
     [
       id,
-      input.slug,
-      input.name,
+      slug,
+      input.name.trim(),
       normalizeCnpjDigits(input.cnpj),
       input.externalCode?.trim() || null,
       input.logoUrl?.trim() || null,
@@ -376,9 +829,33 @@ export async function createCompany(
     ],
   );
   if (!created) {
-    throw new Error("Não foi possível criar a empresa.");
+    throw new CompanyMutationError("Não foi possível criar a empresa.", 500);
   }
-  return mapCompanyRow(created);
+
+  const initialNames = Array.from(
+    new Set(
+      (input.initialDepartments ?? [])
+        .map((n) => n.trim())
+        .filter((n) => n.length >= 2),
+    ),
+  );
+
+  let createdDepartments = 0;
+  for (const deptName of initialNames) {
+    try {
+      await createCompanyDepartment(created.id, deptName, database);
+      createdDepartments += 1;
+    } catch {
+      // Ignore duplicate names in initial seed list
+    }
+  }
+
+  return {
+    ...mapCompanyRow(created),
+    activeDepartmentCount: createdDepartments,
+    departmentCount: createdDepartments,
+    envelopeCount: 0,
+  };
 }
 
 export async function updateCompany(
@@ -415,7 +892,7 @@ export async function updateCompany(
     `,
     [
       input.slug ?? existing.slug,
-      input.name ?? existing.name,
+      input.name?.trim() ?? existing.name,
       input.cnpj !== undefined ? normalizeCnpjDigits(input.cnpj) : existing.cnpj,
       input.externalCode !== undefined
         ? input.externalCode?.trim() || null

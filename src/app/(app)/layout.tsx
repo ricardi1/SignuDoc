@@ -7,6 +7,7 @@ import { BrandingProvider } from "@/components/layout/branding-provider";
 import { isAdminUser } from "@/lib/auth/admin";
 import { getAuthSession } from "@/lib/auth/server";
 import { buildBranding } from "@/lib/branding";
+import { isAnyCompanyAdmin } from "@/lib/companies";
 import { emailNeedsAttention } from "@/lib/email-status";
 import { getInstallMetadata } from "@/lib/install";
 import { getSettings } from "@/lib/settings";
@@ -29,12 +30,14 @@ export default async function AuthenticatedAppLayout({
     redirect("/login");
   }
 
-  const [settings, isAdmin, workspaceContext, avatarUrl] = await Promise.all([
-    getSettings(),
-    isAdminUser(session.user.id),
-    resolveActiveWorkspaceFromCookies(session.user.id),
-    getUserAvatarUrl(session.user.id),
-  ]);
+  const [settings, isAdmin, canManageCompanies, workspaceContext, avatarUrl] =
+    await Promise.all([
+      getSettings(),
+      isAdminUser(session.user.id),
+      isAnyCompanyAdmin(session.user.id),
+      resolveActiveWorkspaceFromCookies(session.user.id),
+      getUserAvatarUrl(session.user.id),
+    ]);
 
   // The install requires two-step sign-in and this person has not set it
   // up: nothing else until they have.
@@ -46,6 +49,7 @@ export default async function AuthenticatedAppLayout({
     <BrandingProvider branding={buildBranding(settings)}>
       <AppShell
         activeWorkspace={workspaceContext.activeWorkspace}
+        canManageCompanies={isAdmin || canManageCompanies}
         defaultBrandColor={settings.brandColor}
         isAdmin={isAdmin}
         // Only the administrator can do anything about email, so only the

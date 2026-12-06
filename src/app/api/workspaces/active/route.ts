@@ -8,14 +8,20 @@ import { resolveActiveWorkspaceFromRequest } from "@/lib/workspace-context";
 import {
   ACTIVE_WORKSPACE_COOKIE,
   canUserAccessWorkspace,
+  listAccessibleWorkspacesForUser,
   resolveActiveWorkspaceForUser,
 } from "@/lib/workspaces";
 
 const NO_STORE = { "cache-control": "private, no-store" };
 
-const selectWorkspaceSchema = z.object({
-  workspaceId: z.string().trim().min(1, "Informe o departamento."),
-});
+const selectWorkspaceSchema = z
+  .object({
+    companyId: z.string().trim().min(1).optional(),
+    workspaceId: z.string().trim().min(1).optional(),
+  })
+  .refine((v) => Boolean(v.workspaceId || v.companyId), {
+    message: "Informe a empresa ou o departamento.",
+  });
 
 export async function GET(request: Request) {
   const sessionResult = await requireVerifiedSenderSession(request);
@@ -60,9 +66,35 @@ export async function POST(request: Request) {
   }
 
   const database = getDb();
+  let targetWorkspaceId = parsed.data.workspaceId ?? null;
+
+  if (!targetWorkspaceId && parsed.data.companyId) {
+    const accessible = await listAccessibleWorkspacesForUser(
+      sessionResult.user.id,
+      database,
+    );
+    const firstInCompany = accessible.workspaces.find(
+      (w) => w.companyId === parsed.data.companyId,
+    );
+    if (!firstInCompany) {
+      return NextResponse.json(
+        { error: "Você não tem acesso a nenhum departamento ativo desta empresa." },
+        { headers: NO_STORE, status: 403 },
+      );
+    }
+    targetWorkspaceId = firstInCompany.id;
+  }
+
+  if (!targetWorkspaceId) {
+    return NextResponse.json(
+      { error: "Departamento inválido." },
+      { headers: NO_STORE, status: 400 },
+    );
+  }
+
   const allowed = await canUserAccessWorkspace(
     sessionResult.user.id,
-    parsed.data.workspaceId,
+    targetWorkspaceId,
     database,
   );
 
@@ -75,7 +107,7 @@ export async function POST(request: Request) {
 
   const context = await resolveActiveWorkspaceForUser(
     sessionResult.user.id,
-    parsed.data.workspaceId,
+    targetWorkspaceId,
     database,
   );
 

@@ -2,16 +2,29 @@ import { UploadShell } from "@/components/envelopes/upload-shell";
 import { getAuthSession } from "@/lib/auth/server";
 import { supportsDirectUploads } from "@/lib/services/storage";
 import { buildPendingUploadPrefix } from "@/lib/services/storage-keys";
+import { resolveActiveWorkspaceFromCookies } from "@/lib/workspace-context";
 
 export default async function NewEnvelopePage() {
-  // On Vercel Blob the browser sends the PDF straight to storage, into this
-  // user's pending folder. With local storage it goes through the app.
-  const session = supportsDirectUploads() ? await getAuthSession() : null;
+  const session = await getAuthSession();
+  const workspaceContext = session
+    ? await resolveActiveWorkspaceFromCookies(session.user.id)
+    : null;
+
+  const activeCompanyName =
+    workspaceContext?.activeWorkspace.companyName?.trim() ||
+    "Empresa Principal";
+  const activeDepartmentName = workspaceContext?.activeWorkspace.name ?? null;
+  const activeContextLabel = activeDepartmentName
+    ? `${activeCompanyName} › ${activeDepartmentName}`
+    : null;
 
   return (
     <UploadShell
+      activeContextLabel={activeContextLabel}
       directUploadPrefix={
-        session ? buildPendingUploadPrefix(session.user.id) : null
+        supportsDirectUploads() && session
+          ? buildPendingUploadPrefix(session.user.id)
+          : null
       }
     />
   );

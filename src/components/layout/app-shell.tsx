@@ -6,10 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { Brand } from "@/components/layout/brand";
-import {
-  primaryNavItems,
-  type ShellNavItem,
-} from "@/components/layout/nav-items";
+import type { ShellNavItem } from "@/components/layout/nav-items";
 import { WorkspaceSwitcher } from "@/components/layout/workspace-switcher";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import {
@@ -26,6 +23,7 @@ import type { WorkspaceSummary } from "@/lib/workspaces";
 
 type AppShellProps = {
   activeWorkspace?: WorkspaceSummary;
+  canManageCompanies?: boolean;
   children: ReactNode;
   defaultBrandColor?: string | null;
   isAdmin?: boolean;
@@ -41,14 +39,18 @@ type AppShellProps = {
 
 type ShellSection =
   | "account"
+  | "companies"
   | "documents"
   | "new-envelope"
+  | "reports"
   | "settings"
   | "templates"
+  | "users"
   | "workspace";
 
 export function AppShell({
   activeWorkspace,
+  canManageCompanies = false,
   children,
   defaultBrandColor,
   isAdmin = false,
@@ -60,11 +62,23 @@ export function AppShell({
   const router = useRouter();
   const [isSigningOut, setIsSigningOut] = useState(false);
   const currentSection = resolveSection(pathname);
+  const navItems: ShellNavItem[] = [
+    { href: "/dashboard", label: "Documentos" },
+    { href: "/templates", label: "Modelos" },
+    { href: "/reports", label: "Relatórios" },
+    ...(canManageCompanies || isAdmin
+      ? [{ href: "/empresas", label: "Empresas" }]
+      : []),
+    ...(canManageCompanies || isAdmin || activeWorkspace?.memberRole === "admin"
+      ? [{ href: "/settings?section=membros", label: "Usuários" }]
+      : []),
+    { href: "/settings", label: "Configurações" },
+  ];
   const roleBadgeLabel = isAdmin
     ? "Super Admin"
     : activeWorkspace?.memberRole === "admin"
-      ? "Admin do Workspace"
-      : "Membro";
+      ? "Admin do Departamento"
+      : "Operador";
 
   async function handleSignOut() {
     if (isSigningOut) {
@@ -95,16 +109,17 @@ export function AppShell({
             {activeWorkspace ? (
               <WorkspaceSwitcher
                 activeWorkspace={activeWorkspace}
+                canManageCompanies={canManageCompanies || isAdmin}
                 defaultBrandColor={defaultBrandColor}
                 isAdmin={isAdmin}
                 workspaces={workspaces}
               />
             ) : null}
             <nav
-              aria-label="Área de trabalho"
+              aria-label="Navegação principal"
               className="hidden items-center gap-1 md:flex"
             >
-              {primaryNavItems.map((item) => (
+              {navItems.map((item) => (
                 <AppNavLink
                   currentSection={currentSection}
                   item={item}
@@ -188,10 +203,10 @@ export function AppShell({
           </DropdownMenu>
 
           <nav
-            aria-label="Área de trabalho"
+            aria-label="Navegação principal"
             className="-mx-1 flex w-full items-center gap-1 overflow-x-auto px-1 pb-1 md:hidden"
           >
-            {primaryNavItems.map((item) => (
+            {navItems.map((item) => (
               <AppNavLink
                 currentSection={currentSection}
                 item={item}
@@ -257,6 +272,18 @@ function AppNavLink({
 function resolveSection(pathname: string): ShellSection {
   if (pathname === "/account" || pathname.startsWith("/account/")) {
     return "account";
+  }
+
+  if (pathname === "/empresas" || pathname.startsWith("/empresas/")) {
+    return "companies";
+  }
+
+  if (pathname === "/reports" || pathname.startsWith("/reports/")) {
+    return "reports";
+  }
+
+  if (pathname === "/settings?section=membros") {
+    return "users";
   }
 
   if (pathname === "/settings" || pathname.startsWith("/settings/")) {

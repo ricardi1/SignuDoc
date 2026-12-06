@@ -3,6 +3,7 @@
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  Building2,
   FileTextIcon,
   PlusIcon,
   UploadIcon,
@@ -84,6 +85,7 @@ function isClientVisiblePdf(file: File): boolean {
 }
 
 function UploadShellLayout({
+  activeContextLabel,
   canContinue,
   errorMessage,
   isBusy,
@@ -102,6 +104,7 @@ function UploadShellLayout({
   titleError,
   titleHelper,
 }: {
+  activeContextLabel?: string | null;
   canContinue: boolean;
   errorMessage: string | null;
   isBusy: boolean;
@@ -143,6 +146,15 @@ function UploadShellLayout({
         description="Etapa 1 de 4 - Enviar documento"
         title="Novo envelope"
       />
+
+      {activeContextLabel ? (
+        <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50/80 px-3.5 py-1.5 text-xs font-semibold text-indigo-800">
+          <Building2 aria-hidden="true" className="size-3.5 shrink-0 text-indigo-600" />
+          <span>
+            Criando em: <strong className="font-bold">{activeContextLabel}</strong>
+          </span>
+        </div>
+      ) : null}
 
       <StepIndicator current={1} steps={envelopeSteps} />
 
@@ -407,6 +419,8 @@ async function createDraftFromForm(input: { file: File; title: string }) {
 }
 
 type UploadShellProps = {
+  /** Current Empresa › Departamento context where the envelope will be created. */
+  activeContextLabel?: string | null;
   /**
    * Where this user's browser may upload directly, ending in a slash, or
    * null when uploads go through the app.
@@ -414,7 +428,10 @@ type UploadShellProps = {
   directUploadPrefix?: string | null;
 };
 
-export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
+export function UploadShell({
+  activeContextLabel = null,
+  directUploadPrefix = null,
+}: UploadShellProps) {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<SelectedPdfItem[]>([]);
@@ -789,6 +806,7 @@ export function UploadShell({ directUploadPrefix = null }: UploadShellProps) {
         type="file"
       />
       <UploadShellLayout
+        activeContextLabel={activeContextLabel}
         canContinue={canContinue}
         errorMessage={errorMessage}
         isBusy={isCreatingDraft}

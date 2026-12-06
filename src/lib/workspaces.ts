@@ -366,6 +366,8 @@ export async function listAccessibleWorkspacesForUser(
         LEFT JOIN public.companies c ON c.id = w.company_id
         LEFT JOIN workspace_members wm
           ON wm.workspace_id = w.id AND wm.user_id = $1
+        WHERE COALESCE(w.active, true) = true
+          AND (c.id IS NULL OR COALESCE(c.active, true) = true)
         ORDER BY (c.slug = 'default') DESC, lower(COALESCE(c.name, '')) ASC, (w.slug = $2) DESC, lower(w.name) ASC, w.created_at ASC
       `,
       [userId, DEFAULT_WORKSPACE_SLUG],
@@ -402,7 +404,9 @@ export async function listAccessibleWorkspacesForUser(
         ON cm.company_id = w.company_id AND cm.user_id = $1
       LEFT JOIN workspace_members wm
         ON wm.workspace_id = w.id AND wm.user_id = $1
-      WHERE cm.user_id IS NOT NULL OR wm.user_id IS NOT NULL
+      WHERE (cm.user_id IS NOT NULL OR wm.user_id IS NOT NULL)
+        AND COALESCE(w.active, true) = true
+        AND (c.id IS NULL OR COALESCE(c.active, true) = true)
       ORDER BY (c.slug = 'default') DESC, lower(COALESCE(c.name, '')) ASC, (w.slug = $2) DESC, lower(w.name) ASC, w.created_at ASC
     `,
     [userId, DEFAULT_WORKSPACE_SLUG],

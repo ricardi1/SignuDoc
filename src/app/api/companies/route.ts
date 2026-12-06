@@ -3,9 +3,10 @@ import { NextResponse } from "next/server";
 import { isAdminUser } from "@/lib/auth/admin";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import {
+  CompanyMutationError,
   createCompany,
   createCompanySchema,
-  listCompaniesForUser,
+  listCompaniesWithStatsForUser,
 } from "@/lib/companies";
 import { logRouteError } from "@/lib/security/logging";
 import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const companies = await listCompaniesForUser(sessionResult.user.id);
+    const companies = await listCompaniesWithStatsForUser(sessionResult.user.id);
     return NextResponse.json({ companies }, { headers: NO_STORE, status: 200 });
   } catch (error) {
     logRouteError(error, {
@@ -71,10 +72,16 @@ export async function POST(request: Request) {
     const company = await createCompany(parsed.data);
     return NextResponse.json({ company }, { headers: NO_STORE, status: 201 });
   } catch (error) {
+    if (error instanceof CompanyMutationError) {
+      return NextResponse.json(
+        { error: error.message },
+        { headers: NO_STORE, status: error.statusCode },
+      );
+    }
     const pgCode = (error as { code?: string })?.code;
     if (pgCode === "23505") {
       return NextResponse.json(
-        { error: `Já existe uma empresa cadastrada com o slug '${parsed.data.slug}'.` },
+        { error: "Já existe uma empresa cadastrada com esse nome." },
         { headers: NO_STORE, status: 409 },
       );
     }

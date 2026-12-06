@@ -525,14 +525,14 @@ export function IntegrationsPanel({
                   : "Integrações (API e Webhooks)"}
             </h2>
             <span className="rounded-full bg-(--surface-subtle) px-2.5 py-0.5 text-xs font-bold text-(--secondary)">
-              Workspace: {workspaceName}
+              Departamento: {workspaceName}
             </span>
           </div>
           <p className="text-sm leading-6 text-(--secondary)">
             {mode === "api-keys"
-              ? "Gerencie chaves de API isoladas (sk_live_…) para integrar ERPs, CRMs e automações com a API REST (/api/v1) deste workspace."
+              ? "Gerencie chaves de API isoladas (sk_live_…) para integrar ERPs, CRMs e automações com a API REST (/api/v1) deste departamento."
               : mode === "webhooks"
-                ? "Cadastre endpoints HTTPS para receber notificações de eventos deste workspace assinadas com HMAC-SHA256."
+                ? "Cadastre endpoints HTTPS para receber notificações de eventos deste departamento assinadas com HMAC-SHA256."
                 : "Integre ERPs, CRMs e automações (n8n, Make, Zapier) com a API REST pública (/api/v1) e receba notificações assinadas com HMAC-SHA256."}
           </p>
         </div>
@@ -662,7 +662,7 @@ export function IntegrationsPanel({
                               : "bg-(--accent-softer) text-(--accent-ink)"
                           }`}
                         >
-                          {isLegacyGlobal ? "Global (legado)" : "Workspace"}
+                          {isLegacyGlobal ? "Global (legado)" : "Departamento"}
                         </span>
                         <span
                           className={`rounded-full px-2 py-0.5 text-[0.7rem] font-bold ${

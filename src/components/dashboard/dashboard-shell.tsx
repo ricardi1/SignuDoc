@@ -1493,7 +1493,7 @@ function EmptyInstallState() {
         Nenhum envelope ainda
       </h2>
       <p className="mt-2 text-[0.9375rem] leading-6 text-(--secondary)">
-        Ninguém criou um envelope neste workspace ainda.
+        Ninguém criou um envelope neste departamento ainda.
       </p>
     </section>
   );
