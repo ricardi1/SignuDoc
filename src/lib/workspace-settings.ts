@@ -15,6 +15,7 @@ import {
   type Branding,
   type LogoContentType,
 } from "./branding.ts";
+import { getCompanyForWorkspace } from "./companies.ts";
 import { getDb, queryOne, type DbExecutor } from "./db/connection.ts";
 import { standardDisclosureTemplate } from "./electronic-records-disclosure.ts";
 import { logRouteError } from "./security/logging.ts";
@@ -218,15 +219,18 @@ export async function getEffectiveWorkspaceSettings(
   database: DbExecutor = getDb(),
   env: EnvSource = process.env,
 ): Promise<EffectiveWorkspaceSettings> {
-  const [storedGlobal, wsRow] = await Promise.all([
+  const [storedGlobal, wsRow, company] = await Promise.all([
     readStoredSettings(database),
     workspaceId ? readWorkspaceSettingsRow(workspaceId, database) : null,
+    workspaceId ? getCompanyForWorkspace(workspaceId, database) : null,
   ]);
   const globalSettings = resolveSettings(storedGlobal, env);
   const globalBranding = buildBranding(globalSettings);
 
   const organizationName =
     nonEmpty(wsRow?.organization_name) ??
+    nonEmpty(company?.senderName) ??
+    nonEmpty(company?.name) ??
     nonEmpty(globalSettings.organizationName);
   const brandColor = normalizeBrandColor(
     nonEmpty(wsRow?.brand_color) ?? globalSettings.brandColor,
@@ -235,9 +239,10 @@ export async function getEffectiveWorkspaceSettings(
   const logoUrl =
     workspaceId && nonEmpty(wsRow?.logo_hash)
       ? buildWorkspaceBrandLogoPath(workspaceId, wsRow!.logo_hash!)
-      : globalSettings.logoVersion
-        ? buildBrandLogoPath(globalSettings.logoVersion)
-        : null;
+      : nonEmpty(company?.logoUrl) ??
+        (globalSettings.logoVersion
+          ? buildBrandLogoPath(globalSettings.logoVersion)
+          : null);
   const senderAddress =
     nonEmpty(wsRow?.sender_address) ?? nonEmpty(globalSettings.senderAddress);
   const supportAddress =

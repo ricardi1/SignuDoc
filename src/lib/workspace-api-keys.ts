@@ -205,6 +205,7 @@ export async function createWorkspaceApiKey(
       INSERT INTO api_keys (
         id,
         user_id,
+        company_id,
         workspace_id,
         name,
         prefix,
@@ -214,7 +215,20 @@ export async function createWorkspaceApiKey(
         is_active,
         created_by,
         created_at
-      ) VALUES ($1, $2, $3, $4, $5, $5, $6, 'write', true, $2, $7)
+      ) VALUES (
+        $1,
+        $2,
+        (SELECT company_id FROM public.workspaces WHERE id = $3 LIMIT 1),
+        $3,
+        $4,
+        $5,
+        $5,
+        $6,
+        'write',
+        true,
+        $2,
+        $7
+      )
     `,
     [id, actorUserId, workspaceId, parsed.data.name, keyPrefix, keyHash, now],
   );

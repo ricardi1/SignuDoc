@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
+import { formatCnpjDisplay, getCompanyForWorkspace } from "@/lib/companies";
 import { getDb, queryMany } from "@/lib/db/connection";
 import { formatDateTimePtBr, formatEnvelopeStatusPtBr } from "@/lib/dashboard-envelopes";
 import { logRouteError } from "@/lib/security/logging";
@@ -52,6 +53,13 @@ export async function GET(request: Request) {
       request,
       database,
     );
+    const owningCompany = await getCompanyForWorkspace(
+      activeWorkspace.id,
+      database,
+    );
+    const companyName = owningCompany?.name ?? "";
+    const companyCnpj = formatCnpjDisplay(owningCompany?.cnpj) ?? "";
+    const departmentName = activeWorkspace.name;
 
     const conditions: string[] = ["e.workspace_id = $1"];
     const params: unknown[] = [activeWorkspace.id];
@@ -184,6 +192,9 @@ export async function GET(request: Request) {
     const storageService = createStorageService();
     const zipEntries: ZipEntryInput[] = [];
     const csvHeader = [
+      "empresa",
+      "cnpj",
+      "departamento",
       "chapa",
       "cpf",
       "nome",
@@ -235,6 +246,9 @@ export async function GET(request: Request) {
 
       csvRows.push(
         [
+          companyName,
+          companyCnpj,
+          departmentName,
           chapa,
           cpf,
           nome,

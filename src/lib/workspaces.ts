@@ -21,6 +21,11 @@ export type WorkspaceRole = "admin" | "member";
 
 export type WorkspaceSummary = {
   brandColor?: string | null;
+  companyCnpj?: string | null;
+  companyId?: string | null;
+  companyLogoUrl?: string | null;
+  companyName?: string | null;
+  companySlug?: string | null;
   description: string | null;
   id: string;
   logoUrl?: string | null;
@@ -351,11 +356,17 @@ export async function listAccessibleWorkspacesForUser(
           w.name,
           w.slug,
           w.description,
+          w.company_id AS "companyId",
+          c.name AS "companyName",
+          c.slug AS "companySlug",
+          c.cnpj AS "companyCnpj",
+          c.logo_url AS "companyLogoUrl",
           COALESCE(wm.role, 'admin') AS "memberRole"
         FROM workspaces w
+        LEFT JOIN public.companies c ON c.id = w.company_id
         LEFT JOIN workspace_members wm
           ON wm.workspace_id = w.id AND wm.user_id = $1
-        ORDER BY (w.slug = $2) DESC, lower(w.name) ASC, w.created_at ASC
+        ORDER BY (c.slug = 'default') DESC, lower(COALESCE(c.name, '')) ASC, (w.slug = $2) DESC, lower(w.name) ASC, w.created_at ASC
       `,
       [userId, DEFAULT_WORKSPACE_SLUG],
     );
@@ -371,16 +382,28 @@ export async function listAccessibleWorkspacesForUser(
   const rows = await queryMany<WorkspaceSummary>(
     database,
     `
-      SELECT
+      SELECT DISTINCT
         w.id,
         w.name,
         w.slug,
         w.description,
-        wm.role AS "memberRole"
-      FROM workspace_members wm
-      JOIN workspaces w ON w.id = wm.workspace_id
-      WHERE wm.user_id = $1
-      ORDER BY (w.slug = $2) DESC, lower(w.name) ASC, w.created_at ASC
+        w.company_id AS "companyId",
+        c.name AS "companyName",
+        c.slug AS "companySlug",
+        c.cnpj AS "companyCnpj",
+        c.logo_url AS "companyLogoUrl",
+        CASE
+          WHEN cm.role = 'company_admin' THEN 'admin'
+          ELSE COALESCE(wm.role, 'member')
+        END AS "memberRole"
+      FROM workspaces w
+      LEFT JOIN public.companies c ON c.id = w.company_id
+      LEFT JOIN public.company_members cm
+        ON cm.company_id = w.company_id AND cm.user_id = $1
+      LEFT JOIN workspace_members wm
+        ON wm.workspace_id = w.id AND wm.user_id = $1
+      WHERE cm.user_id IS NOT NULL OR wm.user_id IS NOT NULL
+      ORDER BY (c.slug = 'default') DESC, lower(COALESCE(c.name, '')) ASC, (w.slug = $2) DESC, lower(w.name) ASC, w.created_at ASC
     `,
     [userId, DEFAULT_WORKSPACE_SLUG],
   );
@@ -484,7 +507,27 @@ export async function canUserManageWorkspace(
     [workspaceId, userId],
   );
 
-  return membership?.role === "admin";
+  if (membership?.role === "admin") {
+    return true;
+  }
+
+  try {
+    const companyAdmin = await queryOne<{ role: string }>(
+      database,
+      `
+        SELECT cm.role
+        FROM public.workspaces w
+        JOIN public.company_members cm
+          ON cm.company_id = w.company_id AND cm.user_id = $2
+        WHERE w.id = $1
+        LIMIT 1
+      `,
+      [workspaceId, userId],
+    );
+    return companyAdmin?.role === "company_admin";
+  } catch {
+    return false;
+  }
 }
 
 export async function isAnyWorkspaceAdmin(

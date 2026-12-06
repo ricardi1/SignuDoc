@@ -96,6 +96,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
       <SettingsTabs
         canManageActiveWorkspace={canManageActiveWorkspace}
         canManageWorkspaces={canManageWorkspaces}
+        companyId={workspaceContext.activeWorkspace.companyId ?? null}
         initialOrganizationSettings={initialOrganizationSettings}
         initialSection={rawSection}
         initialUpdateStatus={initialUpdateStatus}

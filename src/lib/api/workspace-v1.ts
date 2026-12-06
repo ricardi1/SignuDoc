@@ -30,6 +30,10 @@ import { normalizeTaxId } from "@/lib/tax-id";
 import { MAX_UPLOAD_SIZE_BYTES } from "@/lib/types/domain";
 import { resolveAppUrl } from "@/lib/utils/env";
 import type { AuthenticatedWorkspaceApiKey } from "@/lib/workspace-api-keys";
+import {
+  getCompanyBySlug,
+  getCompanyForWorkspace,
+} from "@/lib/companies";
 import { resolveWorkspaceBySlug } from "@/lib/workspaces";
 
 const NO_STORE = { "cache-control": "private, no-store" };
@@ -103,6 +107,7 @@ export const workspaceV1CreateEnvelopeSchema = z.object({
   batchLabel: z.string().trim().min(1).max(160).nullable().optional(),
   batch_key: z.string().trim().min(1).max(120).nullable().optional(),
   batch_label: z.string().trim().min(1).max(160).nullable().optional(),
+  company: z.string().trim().toLowerCase().min(1).max(64).optional(),
   dispatchMode: z.enum(["immediate", "queued"]).optional(),
   dispatch_mode: z.enum(["immediate", "queued"]).optional(),
   externalRef: z.string().trim().min(1).max(160).nullable().optional(),
@@ -343,13 +348,45 @@ export async function handleWorkspaceV1CreateEnvelope(
 
   const database = getDb();
 
-  // Enforce strict workspace isolation if caller explicitly named a workspace slug.
-  if (input.workspace) {
-    const requestedWs = await resolveWorkspaceBySlug(input.workspace, database);
-    if (!requestedWs) {
+  // Enforce strict Company -> Workspace isolation when caller explicitly passes company/workspace slugs.
+  const owningCompany = await getCompanyForWorkspace(auth.workspaceId, database);
+
+  if (input.company) {
+    const requestedCompany = await getCompanyBySlug(input.company, database);
+    if (!requestedCompany) {
       return NextResponse.json(
-        { error: `Workspace '${input.workspace}' não encontrado.` },
+        { error: `Empresa '${input.company}' não encontrada.` },
         { headers: NO_STORE, status: 404 },
+      );
+    }
+    if (!owningCompany || requestedCompany.id !== owningCompany.id) {
+      return NextResponse.json(
+        {
+          error:
+            "Esta chave de API não tem permissão para criar envelopes nesta empresa.",
+        },
+        { headers: NO_STORE, status: 403 },
+      );
+    }
+  }
+
+  if (input.workspace) {
+    const requestedWs = await queryOne<{ id: string }>(
+      database,
+      owningCompany
+        ? `SELECT id FROM public.workspaces WHERE company_id = $1 AND slug = $2 LIMIT 1`
+        : `SELECT id FROM public.workspaces WHERE slug = $1 LIMIT 1`,
+      owningCompany ? [owningCompany.id, input.workspace] : [input.workspace],
+    );
+    if (!requestedWs) {
+      const anyWs = await resolveWorkspaceBySlug(input.workspace, database);
+      return NextResponse.json(
+        {
+          error: anyWs
+            ? "Esta chave de API não tem permissão para criar envelopes neste workspace."
+            : `Workspace '${input.workspace}' não encontrado.`,
+        },
+        { headers: NO_STORE, status: anyWs ? 403 : 404 },
       );
     }
     if (requestedWs.id !== auth.workspaceId) {

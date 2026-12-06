@@ -11,6 +11,8 @@ import {
 import type { FieldRecord } from "../schemas/field.ts";
 import type { SignerRecord } from "../schemas/signer.ts";
 import { buildSignatureManifestation } from "../signature-meanings.ts";
+import { formatCnpjDisplay } from "../companies.ts";
+import { getDb, queryOne } from "../db/connection.ts";
 import { formatBrazilDateTimeFromUnix } from "../format-date.ts";
 import { formatSignatureMethodLabel } from "../signature-fonts.ts";
 import { formatTaxIdLabel } from "../tax-id.ts";
@@ -1735,6 +1737,41 @@ function drawSignatureManifestation(
   });
 }
 
+export type CertificateCompanyInfo = {
+  cnpj?: string | null;
+  name: string;
+};
+
+async function resolveEnvelopeCompanyInfo(
+  envelopeId: string,
+): Promise<CertificateCompanyInfo | null> {
+  try {
+    const database = getDb();
+    const row = await queryOne<{ cnpj: string | null; name: string }>(
+      database,
+      `
+        SELECT c.name, c.cnpj
+        FROM public.envelopes e
+        JOIN public.workspaces w ON w.id = e.workspace_id
+        JOIN public.companies c ON c.id = w.company_id
+        WHERE e.id = $1
+        LIMIT 1
+      `,
+      [envelopeId],
+    );
+    if (!row?.name?.trim()) {
+      return null;
+    }
+    return {
+      cnpj: row.cnpj?.trim() || null,
+      name: row.name.trim(),
+    };
+  } catch {
+    // Expected in unit tests without DB or pre-migration schemas
+    return null;
+  }
+}
+
 export type CertificateAttachment = {
   fileName: string;
   label: string;
@@ -1747,6 +1784,7 @@ function buildAuditLines(input: {
   attachments?: readonly CertificateAttachment[];
   auditEvents: AuditEventRecord[];
   auditFingerprint?: string | null;
+  company?: CertificateCompanyInfo | null;
   completedAt: number;
   copyRecipients?: readonly CertificateCopyRecipient[];
   envelope: EnvelopeRecord;
@@ -1804,6 +1842,21 @@ function buildAuditLines(input: {
       gapAfter: 8,
     },
   );
+  if (input.company?.name?.trim()) {
+    pushParagraph(
+      `Empresa: ${input.company.name.trim()}`,
+      input.fonts.regular,
+      bodyFontSize,
+    );
+    const formattedCnpj = formatCnpjDisplay(input.company.cnpj);
+    if (formattedCnpj) {
+      pushParagraph(
+        `CNPJ: ${formattedCnpj}`,
+        input.fonts.regular,
+        bodyFontSize,
+      );
+    }
+  }
   pushParagraph(
     `ID do envelope: ${input.envelope.id}`,
     input.fonts.regular,
@@ -2525,6 +2578,7 @@ async function appendAuditTrailPages(input: {
   attachments?: readonly CertificateAttachment[];
   auditEvents: AuditEventRecord[];
   auditFingerprint?: string | null;
+  company?: CertificateCompanyInfo | null;
   completedAt: number;
   copyRecipients?: readonly CertificateCopyRecipient[];
   envelope: EnvelopeRecord;
@@ -2554,6 +2608,7 @@ async function appendAuditTrailPages(input: {
     attachments: input.attachments,
     auditEvents: input.auditEvents,
     auditFingerprint: input.auditFingerprint,
+    company: input.company,
     completedAt: input.completedAt,
     copyRecipients: input.copyRecipients,
     envelope: input.envelope,
@@ -2678,6 +2733,7 @@ export type CertificateCopyRecipient = { email: string; name: string };
 type CertificateInput = {
   attachments?: readonly CertificateAttachment[];
   auditEvents: AuditEventRecord[];
+  company?: CertificateCompanyInfo | null;
   copyRecipients?: readonly CertificateCopyRecipient[];
   envelope: EnvelopeRecord;
   redactForRecipients?: boolean;
@@ -2754,12 +2810,18 @@ export async function renderEnvelopeCertificatePdf(
 ): Promise<Uint8Array> {
   assertTerminalEnvelope(input.envelope, "Certificados");
 
+  const companyInfo =
+    input.company !== undefined
+      ? input.company
+      : await resolveEnvelopeCompanyInfo(input.envelope.id);
+
   const verifyUrl = resolveVerifyUrl();
   const pdfDocument = await PDFDocument.create();
   const faces = await embedTextFaces(
     pdfDocument,
     [
       input.envelope,
+      companyInfo,
       input.signers,
       input.auditEvents,
       input.copyRecipients ?? [],
@@ -2780,6 +2842,7 @@ export async function renderEnvelopeCertificatePdf(
     auditFingerprint: computeAuditFingerprint(
       stripCompletedAuditEvents(input.auditEvents),
     ),
+    company: companyInfo,
     completedAt: terminalTimestamp,
     copyRecipients: input.copyRecipients,
     envelope: input.envelope,

@@ -90,12 +90,29 @@ export function WorkspaceSwitcher({
     }
   }
 
+  const groupedByCompany = workspaces.reduce<
+    Array<{ companyName: string; items: WorkspaceSummary[] }>
+  >((acc, ws) => {
+    const companyName = ws.companyName?.trim() || "Empresa Principal";
+    let group = acc.find((g) => g.companyName === companyName);
+    if (!group) {
+      group = { companyName, items: [] };
+      acc.push(group);
+    }
+    group.items.push(ws);
+    return acc;
+  }, []);
+
+  const activeLabel = activeWorkspace.companyName
+    ? `${activeWorkspace.companyName} · ${activeWorkspace.name}`
+    : activeWorkspace.name;
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
-          aria-label={`Workspace ativo: ${activeWorkspace.name}`}
-          className="inline-flex max-w-[220px] items-center gap-2 rounded-full border border-(--border) bg-(--surface) px-3 py-1.5 text-xs font-bold text-(--fg) shadow-xs transition hover:border-(--border-strong) hover:bg-(--surface-subtle) disabled:opacity-60"
+          aria-label={`Empresa e departamento ativos: ${activeLabel}`}
+          className="inline-flex max-w-[280px] items-center gap-2 rounded-full border border-(--border) bg-(--surface) px-3 py-1.5 text-xs font-bold text-(--fg) shadow-xs transition hover:border-(--border-strong) hover:bg-(--surface-subtle) disabled:opacity-60"
           disabled={isSwitching}
           type="button"
         >
@@ -103,49 +120,57 @@ export function WorkspaceSwitcher({
             defaultBrandColor={defaultBrandColor}
             workspace={activeWorkspace}
           />
-          <span className="truncate">{activeWorkspace.name}</span>
+          <span className="truncate">{activeLabel}</span>
           <ChevronsUpDown className="size-3.5 shrink-0 text-(--tertiary)" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
+      <DropdownMenuContent align="start" className="w-72">
         <DropdownMenuLabel className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-(--tertiary)">
-          Empresa / Workspace ativo
+          Empresa → Departamento
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {workspaces.map((workspace) => {
-          const isActive = workspace.id === activeWorkspace.id;
+        {groupedByCompany.map((group, groupIdx) => (
+          <div key={group.companyName}>
+            {groupIdx > 0 ? <DropdownMenuSeparator /> : null}
+            <DropdownMenuLabel className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-(--tertiary)">
+              {group.companyName}
+            </DropdownMenuLabel>
+            {group.items.map((workspace) => {
+              const isActive = workspace.id === activeWorkspace.id;
 
-          return (
-            <DropdownMenuItem
-              className="flex items-center justify-between gap-2 px-3 py-2"
-              disabled={isSwitching}
-              key={workspace.id}
-              onSelect={() => {
-                void handleSelect(workspace.id);
-              }}
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <WorkspaceBadgeMark
-                  defaultBrandColor={defaultBrandColor}
-                  workspace={workspace}
-                />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-(--fg)">
-                    {workspace.name}
-                  </p>
-                  {workspace.description ? (
-                    <p className="truncate text-xs text-(--tertiary)">
-                      {workspace.description}
-                    </p>
+              return (
+                <DropdownMenuItem
+                  className="flex items-center justify-between gap-2 px-3 py-2"
+                  disabled={isSwitching}
+                  key={workspace.id}
+                  onSelect={() => {
+                    void handleSelect(workspace.id);
+                  }}
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <WorkspaceBadgeMark
+                      defaultBrandColor={defaultBrandColor}
+                      workspace={workspace}
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-(--fg)">
+                        {workspace.name}
+                      </p>
+                      {workspace.description ? (
+                        <p className="truncate text-xs text-(--tertiary)">
+                          {workspace.description}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                  {isActive ? (
+                    <Check className="size-4 shrink-0 text-(--accent)" />
                   ) : null}
-                </div>
-              </div>
-              {isActive ? (
-                <Check className="size-4 shrink-0 text-(--accent)" />
-              ) : null}
-            </DropdownMenuItem>
-          );
-        })}
+                </DropdownMenuItem>
+              );
+            })}
+          </div>
+        ))}
         {isAdmin ? (
           <>
             <DropdownMenuSeparator />

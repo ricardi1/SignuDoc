@@ -1,9 +1,10 @@
 "use client";
 
-import { Anchor, Plus, Trash2 } from "lucide-react";
+import { Anchor, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import type { AnchorFieldType, AnchorRuleRecord } from "@/lib/anchor-rules";
+import type { CompanyRecord } from "@/lib/companies";
 
 const FIELD_TYPE_LABELS: Record<AnchorFieldType, string> = {
   checkbox: "Caixa de seleção (CHK)",
@@ -16,6 +17,8 @@ const FIELD_TYPE_LABELS: Record<AnchorFieldType, string> = {
 };
 
 type AnchorRulesPanelProps = {
+  companyId?: string | null;
+  isGlobalAdmin?: boolean;
   workspaceId: string;
   workspaceName: string;
 };
@@ -47,9 +50,15 @@ const EMPTY_FORM: RuleFormState = {
 };
 
 export function AnchorRulesPanel({
+  companyId,
+  isGlobalAdmin = false,
   workspaceId,
   workspaceName,
 }: AnchorRulesPanelProps) {
+  const [companies, setCompanies] = useState<CompanyRecord[]>([]);
+  const [selectedScope, setSelectedScope] = useState<string>(
+    companyId || (isGlobalAdmin ? "global" : "cmp_default"),
+  );
   const [rules, setRules] = useState<AnchorRuleRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -58,14 +67,28 @@ export function AnchorRulesPanel({
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [form, setForm] = useState<RuleFormState>(EMPTY_FORM);
 
+  useEffect(() => {
+    if (!isGlobalAdmin) return;
+    fetch("/api/companies", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: { companies?: CompanyRecord[] } | null) => {
+        if (json?.companies) {
+          setCompanies(json.companies);
+        }
+      })
+      .catch(() => undefined);
+  }, [isGlobalAdmin]);
+
   const loadRules = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(
-        `/api/workspaces/${encodeURIComponent(workspaceId)}/anchors`,
-        { cache: "no-store" },
-      );
+      const endpoint =
+        selectedScope === "global" || selectedScope.startsWith("cmp_")
+          ? `/api/companies/${encodeURIComponent(selectedScope)}/anchors`
+          : `/api/workspaces/${encodeURIComponent(workspaceId)}/anchors`;
+
+      const res = await fetch(endpoint, { cache: "no-store" });
       const data = (await res.json()) as {
         error?: string;
         rules?: AnchorRuleRecord[];
@@ -81,7 +104,7 @@ export function AnchorRulesPanel({
     } finally {
       setLoading(false);
     }
-  }, [workspaceId]);
+  }, [selectedScope, workspaceId]);
 
   useEffect(() => {
     void loadRules();
@@ -130,9 +153,13 @@ export function AnchorRulesPanel({
     };
 
     try {
+      const base =
+        selectedScope === "global" || selectedScope.startsWith("cmp_")
+          ? `/api/companies/${encodeURIComponent(selectedScope)}/anchors`
+          : `/api/workspaces/${encodeURIComponent(workspaceId)}/anchors`;
       const url = editingRuleId
-        ? `/api/workspaces/${encodeURIComponent(workspaceId)}/anchors/${encodeURIComponent(editingRuleId)}`
-        : `/api/workspaces/${encodeURIComponent(workspaceId)}/anchors`;
+        ? `${base}/${encodeURIComponent(editingRuleId)}`
+        : base;
       const method = editingRuleId ? "PATCH" : "POST";
 
       const res = await fetch(url, {
@@ -146,9 +173,9 @@ export function AnchorRulesPanel({
       }
 
       setNotice(
-        editingRuleId
-          ? `Regra ${payload.prefix} atualizada para o workspace ${workspaceName}.`
-          : `Prefixo ${payload.prefix} cadastrado com sucesso.`,
+        selectedScope === "global"
+          ? `Regra global ${payload.prefix} salva com sucesso.`
+          : `Regra ${payload.prefix} salva para esta empresa.`,
       );
       resetForm();
       await loadRules();
@@ -159,46 +186,76 @@ export function AnchorRulesPanel({
     }
   };
 
-  const handleDelete = async (rule: AnchorRuleRecord) => {
+  const handleRestoreOrDelete = async (rule: AnchorRuleRecord) => {
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(
-        `/api/workspaces/${encodeURIComponent(workspaceId)}/anchors/${encodeURIComponent(rule.id)}`,
-        { method: "DELETE" },
-      );
+      const base =
+        selectedScope === "global" || selectedScope.startsWith("cmp_")
+          ? `/api/companies/${encodeURIComponent(selectedScope)}/anchors`
+          : `/api/workspaces/${encodeURIComponent(workspaceId)}/anchors`;
+      const res = await fetch(`${base}/${encodeURIComponent(rule.id)}`, {
+        method: "DELETE",
+      });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
         throw new Error(data.error ?? "Não foi possível remover a regra.");
       }
-      setNotice(`Customização de ${rule.prefix} removida.`);
+      setNotice(
+        rule.overridesGlobal
+          ? `Prefixo ${rule.prefix} restaurado para o padrão global.`
+          : `Prefixo ${rule.prefix} removido.`,
+      );
       await loadRules();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao remover regra.");
     }
   };
 
+  const isGlobalScope = selectedScope === "global";
+
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-        <div className="flex items-start gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-            <Anchor className="size-5" />
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+              <Anchor className="size-5" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-base font-semibold text-slate-900">
+                Motor de Âncoras (<code>[[PREFIXO_PAPEL]]</code>)
+              </h2>
+              <p className="text-sm text-slate-600">
+                Regras globais são herdadas por todas as empresas. Personalize
+                dimensões, máscara branca ou desative prefixos por empresa sem
+                alterar o padrão global ({workspaceName}).
+              </p>
+            </div>
           </div>
-          <div className="space-y-1">
-            <h2 className="text-base font-semibold text-slate-900">
-              Motor de Âncoras (<code>[[PREFIXO_PAPEL]]</code>)
-            </h2>
-            <p className="text-sm text-slate-600">
-              Configure os prefixos reconhecidos automaticamente nos PDFs do
-              workspace <strong>{workspaceName}</strong>. Exemplo: um signatário
-              com <code>anchorRole=&quot;COLABORADOR&quot;</code> vincula-se a{" "}
-              <code>[[ASS_COLABORADOR]]</code>,{" "}
-              <code>[[RUB_COLABORADOR]]</code>,{" "}
-              <code>[[DAT_COLABORADOR]]</code> e{" "}
-              <code>[[CPF_COLABORADOR]]</code>.
-            </p>
-          </div>
+
+          {isGlobalAdmin ? (
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-semibold text-slate-600">
+                Escopo:
+              </label>
+              <select
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                onChange={(e) => {
+                  resetForm();
+                  setSelectedScope(e.target.value);
+                }}
+                value={selectedScope}
+              >
+                <option value="global">Global (todas as empresas)</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    Empresa: {c.name} ({c.slug})
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
         </div>
 
         {error ? (
@@ -220,7 +277,7 @@ export function AnchorRulesPanel({
                 <th className="px-3 py-2.5">Tipo</th>
                 <th className="px-3 py-2.5">Dimensões (pt)</th>
                 <th className="px-3 py-2.5">Offset (X / Y)</th>
-                <th className="px-3 py-2.5">Opções</th>
+                <th className="px-3 py-2.5">Origem &amp; Status</th>
                 <th className="px-3 py-2.5 text-right">Ações</th>
               </tr>
             </thead>
@@ -248,15 +305,6 @@ export function AnchorRulesPanel({
                   <tr className="hover:bg-slate-50/70" key={rule.id}>
                     <td className="px-3 py-2.5 font-mono text-xs font-semibold text-slate-900">
                       <code>[[{rule.prefix}_PAPEL]]</code>
-                      {rule.isGlobalDefault ? (
-                        <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 font-sans text-[10px] font-medium text-slate-600">
-                          Padrão
-                        </span>
-                      ) : (
-                        <span className="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 font-sans text-[10px] font-medium text-indigo-700">
-                          Workspace
-                        </span>
-                      )}
                     </td>
                     <td className="px-3 py-2.5 text-xs text-slate-700">
                       {FIELD_TYPE_LABELS[rule.fieldType] ?? rule.fieldType}
@@ -269,14 +317,23 @@ export function AnchorRulesPanel({
                     </td>
                     <td className="px-3 py-2.5 text-xs text-slate-600">
                       <div className="flex flex-wrap gap-1">
+                        {rule.isGlobalDefault ? (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                            Global (herdado)
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                            Customizado da empresa
+                          </span>
+                        )}
                         <span
                           className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                             rule.active
                               ? "bg-emerald-50 text-emerald-700"
-                              : "bg-slate-100 text-slate-500"
+                              : "bg-rose-50 text-rose-700"
                           }`}
                         >
-                          {rule.active ? "Ativo" : "Inativo"}
+                          {rule.active ? "Ativo" : "Desativado"}
                         </span>
                         {rule.maskBackground ? (
                           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-700">
@@ -297,16 +354,29 @@ export function AnchorRulesPanel({
                           onClick={() => startEdit(rule)}
                           type="button"
                         >
-                          Editar
+                          {!isGlobalScope && rule.isGlobalDefault
+                            ? "Personalizar"
+                            : "Editar"}
                         </button>
-                        {!rule.isGlobalDefault ? (
+                        {!isGlobalScope && !rule.isGlobalDefault ? (
                           <button
-                            className="inline-flex items-center rounded-md border border-rose-200 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
-                            onClick={() => void handleDelete(rule)}
-                            title="Remover customização do workspace"
+                            className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100"
+                            onClick={() => void handleRestoreOrDelete(rule)}
+                            title={
+                              rule.overridesGlobal
+                                ? "Restaurar padrão global"
+                                : "Remover prefixo exclusivo da empresa"
+                            }
                             type="button"
                           >
-                            <Trash2 className="size-3.5" />
+                            {rule.overridesGlobal ? (
+                              <>
+                                <RotateCcw className="size-3" />
+                                Restaurar global
+                              </>
+                            ) : (
+                              <Trash2 className="size-3.5" />
+                            )}
                           </button>
                         ) : null}
                       </div>
@@ -321,14 +391,16 @@ export function AnchorRulesPanel({
 
       {/* Formulário de criação / edição */}
       <form
-        className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-4"
+        className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
         onSubmit={(e) => void handleSubmit(e)}
       >
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-slate-900">
             {editingRuleId
               ? `Editando prefixo ${form.prefix}`
-              : "Cadastrar novo prefixo customizado"}
+              : isGlobalScope
+                ? "Cadastrar novo prefixo global"
+                : "Cadastrar novo prefixo exclusivo da empresa"}
           </h3>
           {editingRuleId ? (
             <button
@@ -389,8 +461,8 @@ export function AnchorRulesPanel({
             </label>
             <input
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              min="8"
               max="600"
+              min="8"
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, width: e.target.value }))
               }
@@ -407,8 +479,8 @@ export function AnchorRulesPanel({
             </label>
             <input
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              min="8"
               max="600"
+              min="8"
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, height: e.target.value }))
               }

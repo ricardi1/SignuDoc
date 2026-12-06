@@ -59,6 +59,7 @@ type SectionDefinition = {
 type SettingsTabsProps = {
   canManageActiveWorkspace: boolean;
   canManageWorkspaces: boolean;
+  companyId?: string | null;
   initialOrganizationSettings: OrganizationSettingsView | null;
   initialSection: string | null;
   initialUpdateStatus: UpdateStatus | null;
@@ -74,6 +75,7 @@ type SettingsTabsProps = {
 export function SettingsTabs({
   canManageActiveWorkspace,
   canManageWorkspaces,
+  companyId,
   initialOrganizationSettings,
   initialSection,
   initialUpdateStatus,
@@ -526,6 +528,8 @@ export function SettingsTabs({
           {/* DESENVOLVEDORES: Motor de Âncoras */}
           {activeSection === "ancoras" && canManageDevelopers ? (
             <AnchorRulesPanel
+              companyId={companyId}
+              isGlobalAdmin={isAdmin}
               workspaceId={workspaceId}
               workspaceName={workspaceName}
             />
