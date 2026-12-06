@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -577,7 +578,7 @@ export async function handleWorkspaceV1CreateEnvelope(
         [
           {
             originalFilename: fileName,
-            originalSha256: draft.envelope.originalSha256,
+            originalSha256: createHash("sha256").update(pdfBytes).digest("hex"),
             pageCount: Math.max(1, draft.envelope.pageCount),
             pageEnd: Math.max(1, draft.envelope.pageCount),
             pageStart: 1,
