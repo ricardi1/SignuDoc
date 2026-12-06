@@ -4,14 +4,19 @@ export type SettingsSectionId =
   | "canais"
   | "empresas"
   | "identidade"
-  | "membros"
   | "sistema"
+  | "usuarios"
   | "webhooks";
 
-export type SettingsGroupId = "developers" | "platform" | "workspace";
+export type SettingsGroupId =
+  | "developers"
+  | "organization"
+  | "platform"
+  | "workspace";
 
 export const GROUP_LABELS: Record<SettingsGroupId, string> = {
-  developers: "Desenvolvedores",
+  developers: "Automação & Integrações",
+  organization: "Gestão",
   platform: "Plataforma",
   workspace: "Departamento",
 };
@@ -20,14 +25,11 @@ const ACCOUNT_ALIASES = new Set(["account", "conta", "minha-conta", "perfil"]);
 
 const GLOBAL_ALIASES = new Set([
   "assinatura",
-  "departamentos",
-  "empresas",
   "global",
   "padroes-globais",
   "plataforma",
   "seguranca",
   "sistema",
-  "workspaces",
 ]);
 
 const SECTION_ALIASES: Record<string, SettingsSectionId> = {
@@ -40,21 +42,23 @@ const SECTION_ALIASES: Record<string, SettingsSectionId> = {
   departamentos: "empresas",
   email: "canais",
   empresas: "empresas",
-  equipe: "membros",
+  equipe: "usuarios",
   geral: "identidade",
   global: "sistema",
   identidade: "identidade",
   integracoes: "api-keys",
   marca: "identidade",
-  membros: "membros",
+  membros: "usuarios",
   "motor-ancoras": "ancoras",
   notificacoes: "canais",
   organizacao: "identidade",
   "padroes-globais": "sistema",
-  permissoes: "membros",
+  perfis: "usuarios",
+  permissoes: "usuarios",
   plataforma: "sistema",
   seguranca: "sistema",
   sistema: "sistema",
+  usuarios: "usuarios",
   webhooks: "webhooks",
   whatsapp: "canais",
   workspaces: "empresas",

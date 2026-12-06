@@ -62,17 +62,15 @@ export function AppShell({
   const router = useRouter();
   const [isSigningOut, setIsSigningOut] = useState(false);
   const currentSection = resolveSection(pathname);
+  const canAccessSettings =
+    isAdmin || canManageCompanies || activeWorkspace?.memberRole === "admin";
   const navItems: ShellNavItem[] = [
     { href: "/dashboard", label: "Documentos" },
     { href: "/templates", label: "Modelos" },
     { href: "/reports", label: "Relatórios" },
-    ...(canManageCompanies || isAdmin
-      ? [{ href: "/empresas", label: "Empresas" }]
+    ...(canAccessSettings
+      ? [{ href: "/settings", label: "Configurações" }]
       : []),
-    ...(canManageCompanies || isAdmin || activeWorkspace?.memberRole === "admin"
-      ? [{ href: "/settings?section=membros", label: "Usuários" }]
-      : []),
-    { href: "/settings", label: "Configurações" },
   ];
   const roleBadgeLabel = isAdmin
     ? "Super Admin"

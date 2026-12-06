@@ -241,7 +241,7 @@ export function WorkspaceSwitcher({
             <DropdownMenuItem asChild className="px-3 py-2">
               <Link
                 className="flex items-center gap-2 font-semibold text-(--accent-ink)"
-                href="/empresas"
+                href="/settings?section=empresas"
               >
                 <Plus aria-hidden="true" className="size-4 shrink-0" />
                 <span>Gerenciar empresas e departamentos</span>

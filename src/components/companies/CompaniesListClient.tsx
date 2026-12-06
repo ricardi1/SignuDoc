@@ -346,7 +346,7 @@ export function CompaniesListClient({
                   </span>
                   <Link
                     className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
-                    href={`/empresas/${company.id}`}
+                    href={`/settings/empresas/${company.id}`}
                   >
                     Gerenciar
                   </Link>

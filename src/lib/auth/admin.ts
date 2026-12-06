@@ -14,13 +14,13 @@ export async function isAdminUser(
   database: DbExecutor = getDb(),
 ): Promise<boolean> {
   try {
-    const row = await queryOne<{ role: string }>(
+    const row = await queryOne<{ active: boolean | null; role: string }>(
       database,
-      `select role from public."user" where id = $1`,
+      `select role, coalesce(active, true) as active from public."user" where id = $1`,
       [userId],
     );
 
-    return row?.role === "admin";
+    return row?.role === "admin" && row.active !== false;
   } catch (error) {
     if (isMissingSchemaError(error)) {
       return false;

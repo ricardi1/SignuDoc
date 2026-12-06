@@ -36,11 +36,15 @@ function formatCnpjInput(raw: string): string {
 const DEPT_CHIPS = ["RH", "Educacional", "Financeiro", "Jurídico", "Compras"];
 
 type CompanyDetailClientProps = {
+  backHref?: string;
+  canDeactivate?: boolean;
   initialCompany: CompanyRecord;
   initialDepartments: CompanyDepartmentRecord[];
 };
 
 export function CompanyDetailClient({
+  backHref = "/settings?section=empresas",
+  canDeactivate = true,
   initialCompany,
   initialDepartments,
 }: CompanyDetailClientProps) {
@@ -338,7 +342,11 @@ export function CompanyDetailClient({
           aria-label="Navegação estrutural"
           className="flex items-center gap-1.5 text-xs font-medium text-slate-500"
         >
-          <Link className="hover:text-indigo-600" href="/empresas">
+          <Link className="hover:text-indigo-600" href="/settings">
+            Configurações
+          </Link>
+          <ChevronRight className="size-3.5 text-slate-400" />
+          <Link className="hover:text-indigo-600" href={backHref}>
             Empresas
           </Link>
           <ChevronRight className="size-3.5 text-slate-400" />
@@ -567,28 +575,30 @@ export function CompanyDetailClient({
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                Status da empresa
-              </p>
-              <p className="mt-1.5 text-xs text-slate-600">
-                {company.active
-                  ? "Desativar a empresa pausa novos envios mantendo o histórico e os certificados preservados."
-                  : "Esta empresa está inativa. Você pode reativá-la a qualquer momento."}
-              </p>
-              <button
-                className={`mt-3 inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
-                  company.active
-                    ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
-                    : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                }`}
-                onClick={() => setConfirmToggleOpen(true)}
-                type="button"
-              >
-                <Power className="size-3.5" />
-                {company.active ? "Desativar empresa" : "Reativar empresa"}
-              </button>
-            </div>
+            {canDeactivate ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Status da empresa
+                </p>
+                <p className="mt-1.5 text-xs text-slate-600">
+                  {company.active
+                    ? "Desativar a empresa pausa novos envios mantendo o histórico e os certificados preservados."
+                    : "Esta empresa está inativa. Você pode reativá-la a qualquer momento."}
+                </p>
+                <button
+                  className={`mt-3 inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                    company.active
+                      ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                      : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                  }`}
+                  onClick={() => setConfirmToggleOpen(true)}
+                  type="button"
+                >
+                  <Power className="size-3.5" />
+                  {company.active ? "Desativar empresa" : "Reativar empresa"}
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}

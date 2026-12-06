@@ -603,6 +603,21 @@ export async function getAuthSessionFromHeaders(requestHeaders: Headers) {
     return null;
   }
 
+  // Contas desativadas por um administrador não podem manter sessão ativa.
+  try {
+    const activeRow = await getDb().query<{ active: boolean }>(
+      `SELECT COALESCE(active, true) AS active FROM public."user" WHERE id = $1 LIMIT 1`,
+      [session.user.id],
+    );
+    if (activeRow.rows[0]?.active === false) {
+      return null;
+    }
+  } catch (error) {
+    if (!isMissingSchemaError(error)) {
+      throw error;
+    }
+  }
+
   // The session cookie can vouch for a session for a few minutes on its
   // own. Its row decides: one that was ended (signed out everywhere, reset
   // by an administrator) or that is past the install's limits does not

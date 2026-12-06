@@ -4,6 +4,10 @@ import { Suspense } from "react";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { isAdminUser } from "@/lib/auth/admin";
 import { getAuthSession } from "@/lib/auth/server";
+import {
+  isAnyCompanyAdmin,
+  listCompaniesWithStatsForUser,
+} from "@/lib/companies";
 import { toOrganizationSettingsView } from "@/lib/organization-settings";
 import {
   getSettings,
@@ -13,9 +17,9 @@ import {
 import {
   isAccountSettingsAlias,
   isGlobalSettingsAlias,
-  normalizeSettingsSection,
 } from "@/lib/settings-navigation";
 import { getUpdateStatus } from "@/lib/software-update";
+import { listManagedUsersForActor } from "@/lib/users-management";
 import { resolveActiveWorkspaceFromCookies } from "@/lib/workspace-context";
 import { getUserWorkspacePermissions } from "@/lib/workspace-rbac";
 import { getWorkspaceSettingsView } from "@/lib/workspace-settings";
@@ -54,18 +58,21 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
     redirect("/account");
   }
 
-  // Redireciona rotas legadas de empresas/departamentos para a área dedicada /empresas
-  if (normalizeSettingsSection(rawSection) === "empresas") {
-    redirect("/empresas");
-  }
+  const [
+    isAdmin,
+    isCompanyAdmin,
+    canManageWorkspaces,
+    workspaceContext,
+    globalSettings,
+  ] = await Promise.all([
+    isAdminUser(session.user.id),
+    isAnyCompanyAdmin(session.user.id),
+    isAnyWorkspaceAdmin(session.user.id),
+    resolveActiveWorkspaceFromCookies(session.user.id),
+    getSettings(),
+  ]);
 
-  const [isAdmin, canManageWorkspaces, workspaceContext, globalSettings] =
-    await Promise.all([
-      isAdminUser(session.user.id),
-      isAnyWorkspaceAdmin(session.user.id),
-      resolveActiveWorkspaceFromCookies(session.user.id),
-      getSettings(),
-    ]);
+  const canManageCompanies = isAdmin || isCompanyAdmin;
 
   // Proteção server-side: impede que não-super-admins acessem diretamente a seção global
   if (isGlobalSettingsAlias(rawSection) && !isAdmin) {
@@ -81,31 +88,45 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   ]);
   const userPermissions = Array.from(userPermissionSet);
 
-  const [initialOrganizationSettings, initialWorkspaceSettings] =
-    await Promise.all([
-      isAdmin
-        ? readStoredSettings().then((stored) =>
-            toOrganizationSettingsView(resolveSettings(stored)),
-          )
-        : null,
-      canManageActiveWorkspace
-        ? getWorkspaceSettingsView(
-            session.user.id,
-            workspaceContext.activeWorkspace.id,
-          ).catch(() => null)
-        : null,
-    ]);
+  const [
+    initialOrganizationSettings,
+    initialWorkspaceSettings,
+    initialCompanies,
+    initialUsersData,
+  ] = await Promise.all([
+    isAdmin
+      ? readStoredSettings().then((stored) =>
+          toOrganizationSettingsView(resolveSettings(stored)),
+        )
+      : null,
+    canManageActiveWorkspace
+      ? getWorkspaceSettingsView(
+          session.user.id,
+          workspaceContext.activeWorkspace.id,
+        ).catch(() => null)
+      : null,
+    canManageCompanies
+      ? listCompaniesWithStatsForUser(session.user.id).catch(() => [])
+      : [],
+    canManageCompanies
+      ? listManagedUsersForActor(session.user.id).catch(() => null)
+      : null,
+  ]);
   const initialUpdateStatus = isAdmin ? getUpdateStatus(null) : null;
 
   return (
     <Suspense fallback={null}>
       <SettingsTabs
         canManageActiveWorkspace={canManageActiveWorkspace}
+        canManageCompanies={canManageCompanies}
         canManageWorkspaces={canManageWorkspaces}
         companyId={workspaceContext.activeWorkspace.companyId ?? null}
+        currentUserId={session.user.id}
+        initialCompanies={initialCompanies}
         initialOrganizationSettings={initialOrganizationSettings}
         initialSection={rawSection}
         initialUpdateStatus={initialUpdateStatus}
+        initialUsersData={initialUsersData}
         initialWorkspaceSettings={initialWorkspaceSettings}
         isAdmin={isAdmin}
         userPermissions={userPermissions}

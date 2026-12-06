@@ -3,6 +3,7 @@
 import {
   Anchor,
   Bell,
+  Building2,
   KeyRound,
   Palette,
   ServerCog,
@@ -13,10 +14,13 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { CompaniesListClient } from "@/components/companies/CompaniesListClient";
 import { AnchorRulesPanel } from "@/components/settings/AnchorRulesPanel";
 import { IntegrationsPanel } from "@/components/settings/integrations-panel";
-import { OrganizationSettings, type DirtyOrganizationSection } from "@/components/settings/organization-settings";
-import { TeamPermissionsPanel } from "@/components/settings/TeamPermissionsPanel";
+import {
+  OrganizationSettings,
+  type DirtyOrganizationSection,
+} from "@/components/settings/organization-settings";
 import { UpdatesPanel } from "@/components/settings/updates-panel";
 import {
   WorkspaceSettingsPanel,
@@ -31,7 +35,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { UsersManagementClient } from "@/components/users/UsersManagementClient";
 import { cn } from "@/lib/cn";
+import type { CompanyWithStats } from "@/lib/companies";
 import type { OrganizationSettingsView } from "@/lib/organization-settings";
 import type { WorkspacePermission } from "@/lib/permissions";
 import {
@@ -42,6 +48,10 @@ import {
   type SettingsSectionId,
 } from "@/lib/settings-navigation";
 import type { UpdateStatus } from "@/lib/software-update";
+import type {
+  ManagedCompanyOption,
+  ManagedUserRecord,
+} from "@/lib/users-management";
 import type { WorkspaceSettingsView } from "@/lib/workspace-settings";
 
 export type { SettingsSectionId };
@@ -53,13 +63,25 @@ type SectionDefinition = {
   label: string;
 };
 
+type InitialUsersData = {
+  activeGlobalAdminCount: number;
+  currentUserId: string;
+  isGlobalAdmin: boolean;
+  manageableCompanies: ManagedCompanyOption[];
+  users: ManagedUserRecord[];
+};
+
 type SettingsTabsProps = {
   canManageActiveWorkspace: boolean;
+  canManageCompanies?: boolean;
   canManageWorkspaces: boolean;
   companyId?: string | null;
+  currentUserId: string;
+  initialCompanies?: CompanyWithStats[];
   initialOrganizationSettings: OrganizationSettingsView | null;
   initialSection: string | null;
   initialUpdateStatus: UpdateStatus | null;
+  initialUsersData?: InitialUsersData | null;
   initialWorkspaceSettings: WorkspaceSettingsView | null;
   isAdmin: boolean;
   userPermissions?: WorkspacePermission[];
@@ -71,11 +93,14 @@ type SettingsTabsProps = {
 
 export function SettingsTabs({
   canManageActiveWorkspace,
-  canManageWorkspaces,
+  canManageCompanies = false,
   companyId,
+  currentUserId,
+  initialCompanies = [],
   initialOrganizationSettings,
   initialSection,
   initialUpdateStatus,
+  initialUsersData = null,
   initialWorkspaceSettings,
   isAdmin,
   userPermissions = [],
@@ -90,8 +115,6 @@ export function SettingsTabs({
 
   const canManageSettings =
     canManageActiveWorkspace || userPermissions.includes("workspace.settings");
-  const canManageMembers =
-    canManageWorkspaces || userPermissions.includes("workspace.members");
   const canManageDevelopers =
     canManageActiveWorkspace ||
     userPermissions.includes("workspace.developers");
@@ -99,32 +122,25 @@ export function SettingsTabs({
   const sections = useMemo<SectionDefinition[]>(() => {
     const list: SectionDefinition[] = [];
 
-    if (canManageSettings && initialWorkspaceSettings) {
+    // 1. Gestão: Empresas & Usuários e Perfis
+    if (canManageCompanies || isAdmin) {
       list.push(
         {
-          group: "workspace",
-          icon: Palette,
-          id: "identidade",
-          label: "Identidade & Marca",
+          group: "organization",
+          icon: Building2,
+          id: "empresas",
+          label: "Empresas",
         },
         {
-          group: "workspace",
-          icon: Bell,
-          id: "canais",
-          label: "Canais de Envio",
+          group: "organization",
+          icon: Users,
+          id: "usuarios",
+          label: "Usuários e Perfis",
         },
       );
     }
 
-    if (canManageMembers) {
-      list.push({
-        group: "workspace",
-        icon: Users,
-        id: "membros",
-        label: "Equipe & Permissões",
-      });
-    }
-
+    // 2. Automação & Integrações: Motor de Âncoras, Chaves de API, Webhooks
     if (canManageDevelopers) {
       list.push(
         {
@@ -148,6 +164,25 @@ export function SettingsTabs({
       );
     }
 
+    // 3. Departamento: Identidade & Marca, Canais de Envio
+    if (canManageSettings && initialWorkspaceSettings) {
+      list.push(
+        {
+          group: "workspace",
+          icon: Palette,
+          id: "identidade",
+          label: "Identidade & Marca",
+        },
+        {
+          group: "workspace",
+          icon: Bell,
+          id: "canais",
+          label: "Canais de Envio",
+        },
+      );
+    }
+
+    // 4. Plataforma (somente Administrador Geral)
     if (isAdmin && initialOrganizationSettings) {
       list.push({
         group: "platform",
@@ -159,8 +194,8 @@ export function SettingsTabs({
 
     return list;
   }, [
+    canManageCompanies,
     canManageDevelopers,
-    canManageMembers,
     canManageSettings,
     initialOrganizationSettings,
     initialWorkspaceSettings,
@@ -175,8 +210,9 @@ export function SettingsTabs({
     }> = [];
 
     for (const groupId of [
-      "workspace",
+      "organization",
       "developers",
+      "workspace",
       "platform",
     ] as SettingsGroupId[]) {
       const items = sections.filter((section) => section.group === groupId);
@@ -308,11 +344,12 @@ export function SettingsTabs({
     [activeSection, commitSectionChange, dirtySections],
   );
 
-  const activeSectionDef = sections.find((s) => s.id === activeSection) ?? null;
+  const activeSectionDef =
+    sections.find((s) => s.id === activeSection) ?? null;
   const pendingSectionDef =
     sections.find((s) => s.id === pendingSection) ?? null;
 
-  // Caso o usuário seja apenas membro comum (sem permissão em nenhum workspace e não super-admin)
+  // Operador comum sem permissão administrativa
   if (sections.length === 0 || !activeSection) {
     return (
       <div className="mx-auto max-w-2xl space-y-5">
@@ -321,9 +358,9 @@ export function SettingsTabs({
             Configurações — {workspaceName}
           </h1>
           <p className="text-sm leading-6 text-(--secondary)">
-            Você está conectado como membro do departamento{" "}
-            <strong>{workspaceName}</strong>. Apenas administradores do
-            departamento podem alterar estas configurações.
+            Você está conectado como operador do departamento{" "}
+            <strong>{workspaceName}</strong>. Apenas administradores podem
+            alterar configurações do sistema.
           </p>
           <div>
             <Link className="btn-primary inline-flex" href="/account">
@@ -335,9 +372,21 @@ export function SettingsTabs({
     );
   }
 
+  const isWideSection =
+    activeSection === "empresas" || activeSection === "usuarios";
+
+  const headerSubtitle =
+    activeSection === "sistema"
+      ? "Configurações globais de infraestrutura e padrões fallback da plataforma."
+      : activeSection === "empresas"
+        ? "Cadastre e gerencie empresas, logotipos, CNPJs e seus respectivos departamentos."
+        : activeSection === "usuarios"
+          ? "Controle quem acessa o sistema, os perfis e o isolamento por empresa e departamento."
+          : `Alterações nesta área aplicam-se ao contexto atual (${workspaceName}).`;
+
   return (
     <div className="space-y-6">
-      {/* Cabeçalho de Contexto do Workspace */}
+      {/* Cabeçalho do Hub de Configurações */}
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-(--border) pb-5">
         <div className="flex min-w-0 items-center gap-3.5">
           {workspaceLogoUrl ? (
@@ -362,12 +411,10 @@ export function SettingsTabs({
           )}
           <div className="min-w-0">
             <h1 className="truncate text-2xl font-extrabold tracking-[-0.03em] text-(--fg)">
-              Configurações — {workspaceName}
+              Configurações
             </h1>
             <p className="mt-0.5 text-sm text-(--secondary)">
-              {activeSection === "sistema"
-                ? "Configurações globais de infraestrutura e padrões fallback da plataforma."
-                : "Alterações nesta área afetam apenas o departamento selecionado."}
+              {headerSubtitle}
             </p>
           </div>
         </div>
@@ -409,7 +456,7 @@ export function SettingsTabs({
 
       {/* Layout em duas colunas no desktop */}
       <div className="md:grid md:grid-cols-[232px_minmax(0,1fr)] md:items-start md:gap-8">
-        {/* Menu lateral interno fixo à esquerda */}
+        {/* Submenu lateral fixo à esquerda */}
         <aside
           aria-label="Navegação de configurações"
           className="hidden md:sticky md:top-24 md:block"
@@ -463,7 +510,12 @@ export function SettingsTabs({
         </aside>
 
         {/* Área de conteúdo principal à direita */}
-        <div className="min-w-0 max-w-3xl space-y-6">
+        <div
+          className={cn(
+            "min-w-0 space-y-6",
+            isWideSection ? "max-w-5xl" : "max-w-3xl",
+          )}
+        >
           {dirtySections.size > 0 && !dirtySections.has(activeSection) ? (
             <div
               className="notice notice-warning flex flex-wrap items-center justify-between gap-2"
@@ -476,8 +528,63 @@ export function SettingsTabs({
             </div>
           ) : null}
 
-          {/* EMPRESA: Identidade & Marca + Canais de Envio (mantido montado para preservar estado) */}
-          {canManageActiveWorkspace && initialWorkspaceSettings ? (
+          {/* GESTÃO: Empresas */}
+          {activeSection === "empresas" && (canManageCompanies || isAdmin) ? (
+            <CompaniesListClient
+              initialCompanies={initialCompanies}
+              isGlobalAdmin={isAdmin}
+            />
+          ) : null}
+
+          {/* GESTÃO: Usuários e Perfis */}
+          {activeSection === "usuarios" &&
+          (canManageCompanies || isAdmin) &&
+          initialUsersData ? (
+            <UsersManagementClient
+              currentUserId={currentUserId}
+              initialActiveGlobalAdminCount={
+                initialUsersData.activeGlobalAdminCount
+              }
+              initialCompanies={initialUsersData.manageableCompanies}
+              initialUsers={initialUsersData.users}
+              isGlobalAdmin={initialUsersData.isGlobalAdmin}
+            />
+          ) : null}
+
+          {/* AUTOMAÇÃO & INTEGRAÇÕES: Motor de Âncoras */}
+          {activeSection === "ancoras" && canManageDevelopers ? (
+            <AnchorRulesPanel
+              companyId={companyId}
+              isGlobalAdmin={isAdmin}
+              workspaceId={workspaceId}
+              workspaceName={workspaceName}
+            />
+          ) : null}
+
+          {/* AUTOMAÇÃO & INTEGRAÇÕES: Chaves de API */}
+          {activeSection === "api-keys" && canManageDevelopers ? (
+            <div className="space-y-4">
+              <IntegrationsPanel
+                mode="api-keys"
+                onDirtyChange={setApiKeysDirty}
+                workspaceName={workspaceName}
+              />
+            </div>
+          ) : null}
+
+          {/* AUTOMAÇÃO & INTEGRAÇÕES: Webhooks */}
+          {activeSection === "webhooks" && canManageDevelopers ? (
+            <div className="space-y-4">
+              <IntegrationsPanel
+                mode="webhooks"
+                onDirtyChange={setWebhooksDirty}
+                workspaceName={workspaceName}
+              />
+            </div>
+          ) : null}
+
+          {/* DEPARTAMENTO: Identidade & Marca + Canais de Envio */}
+          {canManageSettings && initialWorkspaceSettings ? (
             <div
               className={
                 activeSection === "identidade" || activeSection === "canais"
@@ -498,49 +605,7 @@ export function SettingsTabs({
             </div>
           ) : null}
 
-          {/* DEPARTAMENTO: Equipe & Permissões (Usuários e Perfis) */}
-          {activeSection === "membros" && canManageMembers ? (
-            <div className="space-y-6">
-              <TeamPermissionsPanel
-                workspaceId={workspaceId}
-                workspaceName={workspaceName}
-              />
-            </div>
-          ) : null}
-
-          {/* DESENVOLVEDORES: Motor de Âncoras */}
-          {activeSection === "ancoras" && canManageDevelopers ? (
-            <AnchorRulesPanel
-              companyId={companyId}
-              isGlobalAdmin={isAdmin}
-              workspaceId={workspaceId}
-              workspaceName={workspaceName}
-            />
-          ) : null}
-
-          {/* DESENVOLVEDORES: Chaves de API */}
-          {activeSection === "api-keys" && canManageActiveWorkspace ? (
-            <div className="space-y-4">
-              <IntegrationsPanel
-                mode="api-keys"
-                onDirtyChange={setApiKeysDirty}
-                workspaceName={workspaceName}
-              />
-            </div>
-          ) : null}
-
-          {/* DESENVOLVEDORES: Webhooks */}
-          {activeSection === "webhooks" && canManageActiveWorkspace ? (
-            <div className="space-y-4">
-              <IntegrationsPanel
-                mode="webhooks"
-                onDirtyChange={setWebhooksDirty}
-                workspaceName={workspaceName}
-              />
-            </div>
-          ) : null}
-
-          {/* PLATAFORMA: Padrões Globais (exclusivo user.role === 'admin') */}
+          {/* PLATAFORMA: Padrões Globais (exclusivo Administrador Geral) */}
           {isAdmin && initialOrganizationSettings ? (
             <div
               className={activeSection === "sistema" ? "space-y-6" : "hidden"}
