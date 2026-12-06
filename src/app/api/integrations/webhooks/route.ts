@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 
+import { recordAdminAuditLog } from "@/lib/admin-audit";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { getDb } from "@/lib/db/connection";
+import { getClientIpAddress } from "@/lib/security/request";
 import {
   createWorkspaceWebhook,
   listWorkspaceWebhooks,
@@ -70,6 +72,22 @@ export async function POST(request: Request) {
       sessionResult.user.id,
       activeWorkspace.id,
       body,
+      database,
+    );
+
+    await recordAdminAuditLog(
+      {
+        action: "webhook.created",
+        actorUserId: sessionResult.user.id,
+        category: "companies",
+        companyId: activeWorkspace.companyId ?? null,
+        ipAddress: getClientIpAddress(request.headers),
+        metadata: { events: webhook.events },
+        resourceId: webhook.id,
+        resourceLabel: webhook.name,
+        resourceType: "webhook",
+        workspaceId: activeWorkspace.id,
+      },
       database,
     );
 

@@ -1,9 +1,11 @@
 export type SettingsSectionId =
   | "ancoras"
   | "api-keys"
+  | "auditoria"
   | "canais"
   | "empresas"
   | "identidade"
+  | "monitoramento"
   | "sistema"
   | "usuarios"
   | "webhooks";
@@ -33,10 +35,13 @@ const GLOBAL_ALIASES = new Set([
 ]);
 
 const SECTION_ALIASES: Record<string, SettingsSectionId> = {
+  alertas: "monitoramento",
   ancoras: "ancoras",
   anchors: "ancoras",
   "api-keys": "api-keys",
   assinatura: "sistema",
+  audit: "auditoria",
+  auditoria: "auditoria",
   canais: "canais",
   "chaves-api": "api-keys",
   departamentos: "empresas",
@@ -47,8 +52,10 @@ const SECTION_ALIASES: Record<string, SettingsSectionId> = {
   global: "sistema",
   identidade: "identidade",
   integracoes: "api-keys",
+  lgpd: "auditoria",
   marca: "identidade",
   membros: "usuarios",
+  monitoramento: "monitoramento",
   "motor-ancoras": "ancoras",
   notificacoes: "canais",
   organizacao: "identidade",

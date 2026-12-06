@@ -4,11 +4,16 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db/connection";
 import { drainQueuedEnvelopes } from "@/lib/dispatch-queue";
 import { runEnvelopeSchedule } from "@/lib/envelope-schedule";
+import {
+  recordCronJobHeartbeat,
+  runOperationalHealthChecks,
+} from "@/lib/operational-alerts";
 import { identifyRetentionCaller } from "@/lib/retention-job";
 import { logRouteError } from "@/lib/security/logging";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
 import { readEnv } from "@/lib/utils/env";
+import { drainWorkspaceWebhookRetries } from "@/lib/webhooks";
 
 function sha256Digest(value: string): Buffer {
   return createHash("sha256").update(value).digest();
@@ -68,13 +73,31 @@ async function handle(request: Request) {
       }
     }
 
+    const database = getDb();
     const summary = await drainQueuedEnvelopes();
-    const schedule = await runEnvelopeSchedule({ database: getDb() }).catch(
-      () => null,
+    await recordCronJobHeartbeat(
+      "dispatch_queue",
+      "ok",
+      summary as unknown as Record<string, unknown>,
+      database,
     );
 
+    const schedule = await runEnvelopeSchedule({ database }).catch(() => null);
+    await recordCronJobHeartbeat(
+      "reminders_expiration",
+      schedule ? "ok" : "error",
+      (schedule ?? {}) as unknown as Record<string, unknown>,
+      database,
+    );
+
+    const webhookRetries = await drainWorkspaceWebhookRetries(database);
+    const healthChecks = await runOperationalHealthChecks(database);
+
     return caller === "authorized"
-      ? NextResponse.json({ ...summary, schedule }, { status: 200 })
+      ? NextResponse.json(
+          { ...summary, healthChecks, schedule, webhookRetries },
+          { status: 200 },
+        )
       : new NextResponse(null, { status: 204 });
   } catch (error) {
     logRouteError(error, {

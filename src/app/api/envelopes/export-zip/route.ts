@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordAdminAuditLog } from "@/lib/admin-audit";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { formatCnpjDisplay, getCompanyForWorkspace } from "@/lib/companies";
 import { getDb, queryMany } from "@/lib/db/connection";
@@ -364,6 +365,22 @@ export async function GET(request: Request) {
         ? `lote-${batchKey}`
         : `exportacao-${activeWorkspace.slug}`,
     )}.zip`;
+
+    await recordAdminAuditLog(
+      {
+        action: "batch.zip_exported",
+        actorUserId: session.user.id,
+        category: "documents",
+        companyId: owningCompany?.id ?? null,
+        ipAddress: getClientIpAddress(request.headers),
+        metadata: { envelopeCount: envelopes.length, zipFilename },
+        resourceId: batchKey || activeWorkspace.id,
+        resourceLabel: batchKey || activeWorkspace.name,
+        resourceType: "batch_export",
+        workspaceId: activeWorkspace.id,
+      },
+      database,
+    );
 
     return new NextResponse(Buffer.from(zipBytes), {
       headers: {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordAdminAuditLog } from "@/lib/admin-audit";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { logRouteError } from "@/lib/security/logging";
 import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
@@ -44,6 +45,15 @@ export async function POST(
 
   try {
     await resetManagedUserPassword(sessionResult.user.id, id, body);
+    await recordAdminAuditLog({
+      action: "user.password_reset",
+      actorUserId: sessionResult.user.id,
+      category: "users",
+      ipAddress: getClientIpAddress(request.headers),
+      resourceId: id,
+      resourceLabel: id,
+      resourceType: "user",
+    });
     return NextResponse.json({ ok: true }, { headers: noStore });
   } catch (error) {
     if (error instanceof UserManagementError) {

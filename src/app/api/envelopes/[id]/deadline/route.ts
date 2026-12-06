@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordAdminAuditLog } from "@/lib/admin-audit";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { getDb } from "@/lib/db/connection";
 import { changeEnvelopeDeadline, EnvelopeMutationError } from "@/lib/envelopes";
@@ -75,6 +76,17 @@ export async function POST(
       },
       { database: getDb() },
     );
+
+    await recordAdminAuditLog({
+      action: "envelope.extended",
+      actorUserId: session.user.id,
+      category: "envelopes",
+      ipAddress,
+      metadata: { expiresInDays: parsed.data.expiresInDays },
+      resourceId: id,
+      resourceLabel: id,
+      resourceType: "envelope",
+    });
 
     return NextResponse.json(result, { headers: noStore, status: 200 });
   } catch (error) {

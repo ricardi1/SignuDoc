@@ -2,11 +2,16 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { drainQueuedEnvelopes } from "@/lib/dispatch-queue";
+import {
+  recordCronJobHeartbeat,
+  runOperationalHealthChecks,
+} from "@/lib/operational-alerts";
 import { identifyRetentionCaller } from "@/lib/retention-job";
 import { logRouteError } from "@/lib/security/logging";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
 import { readEnv } from "@/lib/utils/env";
+import { drainWorkspaceWebhookRetries } from "@/lib/webhooks";
 import { drainWebhookDeliveries } from "@/lib/webhooks/deliver";
 
 function sha256Digest(value: string): Buffer {
@@ -78,13 +83,25 @@ async function handle(request: Request) {
       }
     }
 
-    const [webhooks, dispatch] = await Promise.all([
+    const [webhooks, workspaceRetries, dispatch, healthChecks] = await Promise.all([
       drainWebhookDeliveries({ maxBatches: 8 }),
+      drainWorkspaceWebhookRetries(),
       drainQueuedEnvelopes(),
+      runOperationalHealthChecks(),
     ]);
+    await recordCronJobHeartbeat(
+      "dispatch_queue",
+      "ok",
+      dispatch as unknown as Record<string, unknown>,
+    );
 
     return caller === "authorized"
-      ? NextResponse.json({ ...webhooks, dispatch })
+      ? NextResponse.json({
+          ...webhooks,
+          dispatch,
+          healthChecks,
+          workspaceRetries,
+        })
       : new NextResponse(null, { status: 204 });
   } catch (error) {
     logRouteError(error, {

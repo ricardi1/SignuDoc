@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordAdminAuditLog } from "@/lib/admin-audit";
 import { ApiKeyError, revokeApiKey } from "@/lib/api-keys";
 import { requireAdminSession } from "@/lib/auth/admin";
 import { logRouteError } from "@/lib/security/logging";
@@ -37,6 +38,16 @@ export async function DELETE(request: Request, context: ApiKeyRouteContext) {
       },
       id,
     );
+
+    await recordAdminAuditLog({
+      action: "api_key.revoked",
+      actorUserId: session.user.id,
+      category: "companies",
+      ipAddress: getClientIpAddress(request.headers),
+      resourceId: id,
+      resourceLabel: key.name || id,
+      resourceType: "api_key",
+    });
 
     return NextResponse.json({ key }, { headers: noStore });
   } catch (error) {

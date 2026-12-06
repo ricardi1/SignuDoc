@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordAdminAuditLog } from "@/lib/admin-audit";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { logRouteError } from "@/lib/security/logging";
 import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
@@ -76,6 +77,16 @@ export async function PATCH(request: Request, context: UserRouteContext) {
 
   try {
     const user = await updateManagedUser(sessionResult.user.id, id, body);
+    await recordAdminAuditLog({
+      action: user.active === false ? "user.deactivated" : "user.updated",
+      actorUserId: sessionResult.user.id,
+      category: "users",
+      ipAddress: getClientIpAddress(request.headers),
+      metadata: { active: user.active },
+      resourceId: user.id,
+      resourceLabel: user.name || user.email,
+      resourceType: "user",
+    });
     return NextResponse.json({ user }, { headers: noStore });
   } catch (error) {
     if (error instanceof UserManagementError) {

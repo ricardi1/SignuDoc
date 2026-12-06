@@ -1,12 +1,18 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 
+import { recordAdminAuditLog, resolveAuditActorScope } from "./admin-audit.ts";
 import {
   type DbExecutor,
   getDb,
   queryMany,
   queryOne,
 } from "./db/connection.ts";
+import {
+  recordCronJobHeartbeat,
+  triggerOperationalAlert,
+} from "./operational-alerts.ts";
+import { isMissingSchemaError } from "./settings.ts";
 import { resolveAppUrl } from "./utils/env.ts";
 import {
   deliverSignedWebhook,
@@ -18,6 +24,43 @@ import {
 } from "./webhooks/endpoints.ts";
 import { parseWebhookUrl, WebhookUrlError } from "./webhooks/safe-post.ts";
 import { canUserManageWorkspace, WorkspaceError } from "./workspaces.ts";
+
+/**
+ * Backoff exponencial das retentativas de webhook (em segundos):
+ * 1 min -> 5 min -> 15 min -> 1 h -> 4 h -> 12 h
+ */
+export const WORKSPACE_WEBHOOK_BACKOFF_SECONDS = [
+  60,
+  5 * 60,
+  15 * 60,
+  60 * 60,
+  4 * 60 * 60,
+  12 * 60 * 60,
+] as const;
+
+export const WORKSPACE_WEBHOOK_MAX_ATTEMPTS = 6;
+
+export function sanitizeWebhookErrorSummary(
+  raw: string | null | undefined,
+): string | null {
+  if (!raw) return null;
+  const cleaned = raw
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]")
+    .replace(/sk_[A-Za-z0-9_-]+/gi, "sk_[REDACTED]")
+    .replace(/whsec_[A-Za-z0-9_-]+/gi, "whsec_[REDACTED]")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned.length > 400 ? `${cleaned.slice(0, 397)}...` : cleaned;
+}
+
+export function computeNextWebhookRetryAt(
+  attempts: number,
+  nowSeconds: number,
+): number | null {
+  const idx = Math.max(0, attempts - 1);
+  const delay = WORKSPACE_WEBHOOK_BACKOFF_SECONDS[idx];
+  return delay === undefined ? null : nowSeconds + delay;
+}
 
 export const WORKSPACE_WEBHOOK_EVENTS = [
   "envelope.completed",
@@ -172,65 +215,171 @@ function parseEvents(raw: unknown): WorkspaceWebhookEvent[] {
 }
 
 async function deliverSingleWebhook(
-  webhook: { id: string; secret: string; url: string },
+  webhook: {
+    companyId?: string | null;
+    id: string;
+    secret: string;
+    url: string;
+    workspaceId?: string | null;
+  },
   event: OutgoingWebhookEvent,
   envelopeId: string | null,
   payload: Record<string, unknown>,
   database: DbExecutor,
 ): Promise<WorkspaceWebhookDeliveryRecord> {
+  const isTest = event === "webhook.test";
+  const idempotencyKey =
+    !isTest && envelopeId ? `${webhook.id}:${envelopeId}:${event}` : null;
+
+  // Idempotência: evita entregas duplicadas para o mesmo webhook + envelope + evento
+  if (idempotencyKey) {
+    const existing = await queryOne<{
+      createdAt: number | string;
+      id: string;
+      responseBody: string | null;
+      status: string;
+      statusCode: number | null;
+      success: boolean | null;
+    }>(
+      database,
+      `
+        SELECT
+          id,
+          status,
+          status_code AS "statusCode",
+          response_body AS "responseBody",
+          success,
+          created_at AS "createdAt"
+        FROM public.webhook_deliveries
+        WHERE idempotency_key = $1
+        LIMIT 1
+      `,
+      [idempotencyKey],
+    ).catch(() => null);
+
+    if (existing) {
+      return {
+        createdAt: Number(existing.createdAt) || Math.floor(Date.now() / 1000),
+        envelopeId,
+        event,
+        id: existing.id,
+        responseBody: existing.responseBody,
+        statusCode: existing.statusCode,
+        success: Boolean(existing.success),
+        webhookId: webhook.id,
+      };
+    }
+  }
+
   const deliveryId = `whd_${randomUUID()}`;
   const createdAt = Math.floor(Date.now() / 1000);
-  const signingSecret = resolveStoredWebhookSecret(webhook.secret);
-  const { rawBody, responseBody, statusCode, success } =
-    await deliverSignedWebhook({
-      event,
-      payload,
-      secret: signingSecret,
-      url: webhook.url,
-    });
+  const rawBody = JSON.stringify(payload);
+  const maxAttempts = isTest ? 1 : WORKSPACE_WEBHOOK_MAX_ATTEMPTS;
 
+  // 1. Persiste o registro inicialmente em 'delivering'
   await database
     .query(
       `
-        INSERT INTO webhook_deliveries (
+        INSERT INTO public.webhook_deliveries (
           id,
           endpoint_id,
           webhook_id,
+          company_id,
+          workspace_id,
           event_type,
           event,
           envelope_id,
+          target_url,
           payload,
           status,
           attempts,
-          last_status_code,
-          status_code,
-          last_error,
-          response_body,
-          success,
+          max_attempts,
+          idempotency_key,
           created_at,
-          delivered_at,
           updated_at
         ) VALUES (
-          $1, NULL, $2, $3, $3, $4, $5, $6, 1, $7, $7, $8, $9, $10, $11, $12, $11
+          $1, NULL, $2, $3, $4, $5, $5, $6, $7, $8, 'delivering', 0, $9, $10, $11, $11
         )
+        ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
       `,
       [
         deliveryId,
         webhook.id,
+        webhook.companyId ?? null,
+        webhook.workspaceId ?? null,
         event,
         envelopeId,
+        webhook.url,
         rawBody,
-        success ? "delivered" : "failed",
-        statusCode,
-        success ? null : responseBody,
-        responseBody,
-        success,
+        maxAttempts,
+        idempotencyKey,
         createdAt,
-        success ? createdAt : null,
       ],
     )
     .catch((err: unknown) => {
-      console.error("[webhooks] Erro ao gravar webhook_deliveries:", err);
+      console.error("[webhooks] Erro ao criar registro inicial webhook_deliveries:", err);
+    });
+
+  // 2. Primeira tentativa imediata com timeout curto (8s) + X-SignuDoc-Delivery-Id
+  const signingSecret = resolveStoredWebhookSecret(webhook.secret);
+  const { responseBody, statusCode, success } = await deliverSignedWebhook({
+    event,
+    extraHeaders: {
+      "X-SignuDoc-Delivery-Id": deliveryId,
+    },
+    payload: rawBody,
+    secret: signingSecret,
+    timeoutMs: 8_000,
+    url: webhook.url,
+  });
+
+  const finishedAt = Math.floor(Date.now() / 1000);
+  const errorSummary = success
+    ? null
+    : sanitizeWebhookErrorSummary(
+        responseBody || (statusCode ? `HTTP ${statusCode}` : "Erro de rede/timeout"),
+      );
+  const nextStatus = success
+    ? "delivered"
+    : isTest
+      ? "dead_letter"
+      : "retrying";
+  const nextAttemptAt =
+    !success && !isTest ? computeNextWebhookRetryAt(1, finishedAt) : null;
+
+  await database
+    .query(
+      `
+        UPDATE public.webhook_deliveries
+        SET
+          status = $2,
+          attempts = 1,
+          next_attempt_at = $3,
+          last_status_code = $4,
+          last_http_status = $4,
+          status_code = $4,
+          last_error = $5,
+          last_error_summary = $5,
+          response_body = $6,
+          success = $7,
+          delivered_at = $8,
+          updated_at = $9
+        WHERE id = $1
+      `,
+      [
+        deliveryId,
+        nextStatus,
+        nextAttemptAt,
+        statusCode,
+        errorSummary,
+        responseBody ? responseBody.slice(0, 2000) : null,
+        success,
+        success ? finishedAt : null,
+        finishedAt,
+      ],
+    )
+    .catch((err: unknown) => {
+      console.error("[webhooks] Erro ao atualizar webhook_deliveries:", err);
     });
 
   return {
@@ -295,16 +444,25 @@ export async function dispatchWorkspaceWebhooks(
     }
 
     const hooks = await queryMany<{
+      companyId: string | null;
       events: unknown;
       id: string;
       secret: string;
       url: string;
+      workspaceId: string;
     }>(
       database,
       `
-        SELECT id, url, secret, events
-        FROM public.webhooks
-        WHERE workspace_id = $1 AND is_active = true
+        SELECT
+          w.id,
+          w.url,
+          w.secret,
+          w.events,
+          w.workspace_id AS "workspaceId",
+          ws.company_id AS "companyId"
+        FROM public.webhooks w
+        LEFT JOIN public.workspaces ws ON ws.id = w.workspace_id
+        WHERE w.workspace_id = $1 AND w.is_active = true
       `,
       [envelope.workspaceId],
     );
@@ -724,5 +882,617 @@ export async function sendTestWorkspaceWebhook(
     workspace_id: workspaceId,
   };
 
-  return deliverSingleWebhook(webhook, "webhook.test", null, payload, database);
+  return deliverSingleWebhook(
+    { ...webhook, workspaceId },
+    "webhook.test",
+    null,
+    payload,
+    database,
+  );
+}
+
+// ============================================================================
+// Fila de Retentativa de Webhooks (Cron), Dead-Letter e Monitoramento
+// ============================================================================
+
+export type MonitoredWebhookDeliveryRecord = {
+  attempts: number;
+  companyId: string | null;
+  companyName: string | null;
+  createdAt: number;
+  deliveredAt: number | null;
+  envelopeId: string | null;
+  eventType: string;
+  id: string;
+  lastErrorSummary: string | null;
+  lastHttpStatus: number | null;
+  maxAttempts: number;
+  nextAttemptAt: number | null;
+  status: "dead_letter" | "delivered" | "delivering" | "pending" | "retrying";
+  targetUrl: string;
+  updatedAt: number;
+  webhookId: string | null;
+  webhookName: string | null;
+  workspaceId: string | null;
+  workspaceName: string | null;
+};
+
+type DueDeliveryRow = {
+  attempts: number;
+  companyId: string | null;
+  envelopeId: string | null;
+  eventType: string;
+  id: string;
+  maxAttempts: number;
+  payload: string | null;
+  secret: string;
+  targetUrl: string;
+  webhookId: string;
+  webhookName: string;
+  workspaceId: string | null;
+};
+
+async function executeRetryForRow(
+  row: DueDeliveryRow,
+  database: DbExecutor,
+): Promise<"dead_letter" | "delivered" | "retrying"> {
+  const now = Math.floor(Date.now() / 1000);
+  await database.query(
+    `UPDATE public.webhook_deliveries SET status = 'delivering', updated_at = $2 WHERE id = $1`,
+    [row.id, now],
+  );
+
+  const signingSecret = resolveStoredWebhookSecret(row.secret);
+  const rawBody = row.payload || "{}";
+  const { responseBody, statusCode, success } = await deliverSignedWebhook({
+    event: row.eventType,
+    extraHeaders: {
+      "X-SignuDoc-Delivery-Id": row.id,
+    },
+    payload: rawBody,
+    secret: signingSecret,
+    timeoutMs: 8_000,
+    url: row.targetUrl,
+  });
+
+  const finishedAt = Math.floor(Date.now() / 1000);
+  const nextAttempts = (Number(row.attempts) || 0) + 1;
+  const maxAttempts = Math.max(
+    1,
+    Number(row.maxAttempts) || WORKSPACE_WEBHOOK_MAX_ATTEMPTS,
+  );
+  const errorSummary = success
+    ? null
+    : sanitizeWebhookErrorSummary(
+        responseBody || (statusCode ? `HTTP ${statusCode}` : "Erro de rede/timeout"),
+      );
+
+  if (success) {
+    await database.query(
+      `
+        UPDATE public.webhook_deliveries
+        SET
+          status = 'delivered',
+          attempts = $2,
+          next_attempt_at = NULL,
+          last_status_code = $3,
+          last_http_status = $3,
+          status_code = $3,
+          last_error = NULL,
+          last_error_summary = NULL,
+          response_body = $4,
+          success = true,
+          delivered_at = $5,
+          updated_at = $5
+        WHERE id = $1
+      `,
+      [
+        row.id,
+        nextAttempts,
+        statusCode,
+        responseBody ? responseBody.slice(0, 2000) : null,
+        finishedAt,
+      ],
+    );
+    return "delivered";
+  }
+
+  const exhausted = nextAttempts >= maxAttempts;
+  const nextStatus = exhausted ? "dead_letter" : "retrying";
+  const nextAttemptAt = exhausted
+    ? null
+    : computeNextWebhookRetryAt(nextAttempts, finishedAt);
+
+  await database.query(
+    `
+      UPDATE public.webhook_deliveries
+      SET
+        status = $2,
+        attempts = $3,
+        next_attempt_at = $4,
+        last_status_code = $5,
+        last_http_status = $5,
+        status_code = $5,
+        last_error = $6,
+        last_error_summary = $6,
+        response_body = $7,
+        success = false,
+        updated_at = $8
+      WHERE id = $1
+    `,
+    [
+      row.id,
+      nextStatus,
+      nextAttempts,
+      nextAttemptAt,
+      statusCode,
+      errorSummary,
+      responseBody ? responseBody.slice(0, 2000) : null,
+      finishedAt,
+    ],
+  );
+
+  if (exhausted) {
+    await triggerOperationalAlert(
+      {
+        alertType: "webhook_dead_letter",
+        companyId: row.companyId,
+        message: `O webhook "${row.webhookName}" falhou após ${nextAttempts} tentativas para o evento ${row.eventType}. Último erro: ${errorSummary || "Indisponível"}.`,
+        severity: "critical",
+        sourceKey: `webhook:${row.webhookId}`,
+        title: `Webhook em Dead-Letter (${row.webhookName})`,
+        workspaceId: row.workspaceId,
+      },
+      database,
+    );
+  }
+
+  return nextStatus;
+}
+
+/**
+ * Processa entregas pendentes ou agendadas para retentativa no cron (`CRON_SECRET`).
+ */
+export async function drainWorkspaceWebhookRetries(
+  database: DbExecutor = getDb(),
+  limit = 25,
+): Promise<{
+  deadLettered: number;
+  delivered: number;
+  processed: number;
+  retrying: number;
+}> {
+  let delivered = 0;
+  let retrying = 0;
+  let deadLettered = 0;
+
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const dueRows = await queryMany<DueDeliveryRow>(
+      database,
+      `
+        SELECT
+          wd.id,
+          wd.webhook_id AS "webhookId",
+          w.name AS "webhookName",
+          w.secret,
+          COALESCE(wd.target_url, w.url) AS "targetUrl",
+          COALESCE(wd.company_id, ws.company_id) AS "companyId",
+          COALESCE(wd.workspace_id, w.workspace_id) AS "workspaceId",
+          COALESCE(wd.event, wd.event_type) AS "eventType",
+          wd.envelope_id AS "envelopeId",
+          wd.payload,
+          wd.attempts,
+          COALESCE(wd.max_attempts, 6) AS "maxAttempts"
+        FROM public.webhook_deliveries wd
+        JOIN public.webhooks w ON w.id = wd.webhook_id
+        LEFT JOIN public.workspaces ws ON ws.id = w.workspace_id
+        WHERE wd.webhook_id IS NOT NULL
+          AND wd.status IN ('pending', 'retrying')
+          AND (wd.next_attempt_at IS NULL OR wd.next_attempt_at <= $1)
+        ORDER BY COALESCE(wd.next_attempt_at, wd.created_at) ASC
+        LIMIT $2
+      `,
+      [now, limit],
+    );
+
+    for (const row of dueRows) {
+      const outcome = await executeRetryForRow(row, database);
+      if (outcome === "delivered") delivered += 1;
+      else if (outcome === "dead_letter") deadLettered += 1;
+      else retrying += 1;
+    }
+
+    await recordCronJobHeartbeat(
+      "webhook_retries",
+      "ok",
+      {
+        deadLettered,
+        delivered,
+        processed: dueRows.length,
+        retrying,
+      },
+      database,
+    );
+
+    return {
+      deadLettered,
+      delivered,
+      processed: dueRows.length,
+      retrying,
+    };
+  } catch (error) {
+    if (!isMissingSchemaError(error)) {
+      await recordCronJobHeartbeat(
+        "webhook_retries",
+        "error",
+        { error: error instanceof Error ? error.message.slice(0, 160) : "Erro" },
+        database,
+      );
+    }
+    return { deadLettered, delivered, processed: 0, retrying };
+  }
+}
+
+export async function getWorkspaceWebhookMonitoringData(
+  actorUserId: string,
+  filters: {
+    companyId?: string | null;
+    limit?: number;
+    status?: string | null;
+  } = {},
+  database: DbExecutor = getDb(),
+): Promise<{
+  deliveries: MonitoredWebhookDeliveryRecord[];
+  kpis: {
+    deadLetterCount: number;
+    deliveriesLast24h: number;
+    queuedEnvelopesCount: number;
+    retryingCount: number;
+  };
+}> {
+  const scope = await resolveAuditActorScope(actorUserId, database);
+  const now = Math.floor(Date.now() / 1000);
+  const since24h = now - 24 * 3600;
+
+  const baseConds: string[] = ["wd.webhook_id IS NOT NULL"];
+  const baseParams: unknown[] = [];
+
+  if (!scope.isGlobalAdmin) {
+    baseParams.push(scope.allowedCompanyIds);
+    baseConds.push(
+      `COALESCE(wd.company_id, ws.company_id) = ANY($${baseParams.length}::text[])`,
+    );
+  }
+
+  if (filters.companyId && filters.companyId !== "ALL") {
+    baseParams.push(filters.companyId);
+    baseConds.push(
+      `COALESCE(wd.company_id, ws.company_id) = $${baseParams.length}`,
+    );
+  }
+
+  const baseWhere = `WHERE ${baseConds.join(" AND ")}`;
+
+  try {
+    const kpiParams = [...baseParams, since24h];
+    const kpiRow = await queryOne<{
+      deadLetterCount: string | number;
+      deliveriesLast24h: string | number;
+      retryingCount: string | number;
+    }>(
+      database,
+      `
+        SELECT
+          COUNT(*) FILTER (WHERE wd.created_at >= $${kpiParams.length})::int AS "deliveriesLast24h",
+          COUNT(*) FILTER (WHERE wd.status IN ('pending', 'retrying'))::int AS "retryingCount",
+          COUNT(*) FILTER (WHERE wd.status IN ('dead_letter', 'failed'))::int AS "deadLetterCount"
+        FROM public.webhook_deliveries wd
+        LEFT JOIN public.webhooks w ON w.id = wd.webhook_id
+        LEFT JOIN public.workspaces ws ON ws.id = COALESCE(wd.workspace_id, w.workspace_id)
+        ${baseWhere}
+      `,
+      kpiParams,
+    );
+
+    const queueParams: unknown[] = [];
+    const queueConds: string[] = ["e.status = 'queued'"];
+    if (!scope.isGlobalAdmin) {
+      queueParams.push(scope.allowedCompanyIds);
+      queueConds.push(`w.company_id = ANY($${queueParams.length}::text[])`);
+    }
+    if (filters.companyId && filters.companyId !== "ALL") {
+      queueParams.push(filters.companyId);
+      queueConds.push(`w.company_id = $${queueParams.length}`);
+    }
+    const queueRow = await queryOne<{ queuedCount: string | number }>(
+      database,
+      `
+        SELECT COUNT(*)::int AS "queuedCount"
+        FROM public.envelopes e
+        LEFT JOIN public.workspaces w ON w.id = e.workspace_id
+        WHERE ${queueConds.join(" AND ")}
+      `,
+      queueParams,
+    );
+
+    const listConds = [...baseConds];
+    const listParams = [...baseParams];
+    if (filters.status && filters.status !== "ALL") {
+      if (filters.status === "dead_letter") {
+        listConds.push(`wd.status IN ('dead_letter', 'failed')`);
+      } else if (filters.status === "retrying") {
+        listConds.push(`wd.status IN ('pending', 'retrying')`);
+      } else {
+        listParams.push(filters.status);
+        listConds.push(`wd.status = $${listParams.length}`);
+      }
+    }
+
+    const limit = Math.min(100, Math.max(1, filters.limit ?? 50));
+    listParams.push(limit);
+
+    const rows = await queryMany<{
+      attempts: number;
+      companyId: string | null;
+      companyName: string | null;
+      createdAt: number | string;
+      deliveredAt: number | string | null;
+      envelopeId: string | null;
+      eventType: string;
+      id: string;
+      lastErrorSummary: string | null;
+      lastHttpStatus: number | null;
+      maxAttempts: number;
+      nextAttemptAt: number | string | null;
+      status: string;
+      targetUrl: string | null;
+      updatedAt: number | string;
+      webhookId: string | null;
+      webhookName: string | null;
+      workspaceId: string | null;
+      workspaceName: string | null;
+    }>(
+      database,
+      `
+        SELECT
+          wd.id,
+          wd.webhook_id AS "webhookId",
+          w.name AS "webhookName",
+          COALESCE(wd.company_id, ws.company_id) AS "companyId",
+          c.name AS "companyName",
+          COALESCE(wd.workspace_id, w.workspace_id) AS "workspaceId",
+          ws.name AS "workspaceName",
+          wd.envelope_id AS "envelopeId",
+          COALESCE(wd.event, wd.event_type) AS "eventType",
+          COALESCE(wd.target_url, w.url) AS "targetUrl",
+          wd.status,
+          COALESCE(wd.attempts, 1) AS attempts,
+          COALESCE(wd.max_attempts, 6) AS "maxAttempts",
+          wd.next_attempt_at AS "nextAttemptAt",
+          COALESCE(wd.last_http_status, wd.status_code, wd.last_status_code) AS "lastHttpStatus",
+          COALESCE(wd.last_error_summary, left(wd.last_error, 400)) AS "lastErrorSummary",
+          wd.delivered_at AS "deliveredAt",
+          wd.created_at AS "createdAt",
+          wd.updated_at AS "updatedAt"
+        FROM public.webhook_deliveries wd
+        LEFT JOIN public.webhooks w ON w.id = wd.webhook_id
+        LEFT JOIN public.workspaces ws ON ws.id = COALESCE(wd.workspace_id, w.workspace_id)
+        LEFT JOIN public.companies c ON c.id = COALESCE(wd.company_id, ws.company_id)
+        WHERE ${listConds.join(" AND ")}
+        ORDER BY wd.created_at DESC
+        LIMIT $${listParams.length}
+      `,
+      listParams,
+    );
+
+    const deliveries: MonitoredWebhookDeliveryRecord[] = rows.map((r) => {
+      const normalizedStatus =
+        r.status === "failed"
+          ? "dead_letter"
+          : (r.status as MonitoredWebhookDeliveryRecord["status"]);
+      return {
+        attempts: Number(r.attempts) || 0,
+        companyId: r.companyId,
+        companyName: r.companyName,
+        createdAt: Number(r.createdAt) || 0,
+        deliveredAt: r.deliveredAt ? Number(r.deliveredAt) : null,
+        envelopeId: r.envelopeId,
+        eventType: r.eventType,
+        id: r.id,
+        lastErrorSummary: r.lastErrorSummary,
+        lastHttpStatus: r.lastHttpStatus !== null ? Number(r.lastHttpStatus) : null,
+        maxAttempts: Number(r.maxAttempts) || WORKSPACE_WEBHOOK_MAX_ATTEMPTS,
+        nextAttemptAt: r.nextAttemptAt ? Number(r.nextAttemptAt) : null,
+        status: normalizedStatus,
+        targetUrl: r.targetUrl || "",
+        updatedAt: Number(r.updatedAt) || Number(r.createdAt) || 0,
+        webhookId: r.webhookId,
+        webhookName: r.webhookName,
+        workspaceId: r.workspaceId,
+        workspaceName: r.workspaceName,
+      };
+    });
+
+    return {
+      deliveries,
+      kpis: {
+        deadLetterCount: Number(kpiRow?.deadLetterCount) || 0,
+        deliveriesLast24h: Number(kpiRow?.deliveriesLast24h) || 0,
+        queuedEnvelopesCount: Number(queueRow?.queuedCount) || 0,
+        retryingCount: Number(kpiRow?.retryingCount) || 0,
+      },
+    };
+  } catch (error) {
+    if (isMissingSchemaError(error)) {
+      return {
+        deliveries: [],
+        kpis: {
+          deadLetterCount: 0,
+          deliveriesLast24h: 0,
+          queuedEnvelopesCount: 0,
+          retryingCount: 0,
+        },
+      };
+    }
+    throw error;
+  }
+}
+
+export async function resendWorkspaceWebhookDelivery(
+  deliveryId: string,
+  actorUserId: string,
+  ipAddress: string | null = null,
+  database: DbExecutor = getDb(),
+): Promise<{ outcome: "dead_letter" | "delivered" | "retrying" }> {
+  const scope = await resolveAuditActorScope(actorUserId, database);
+  const row = await queryOne<DueDeliveryRow>(
+    database,
+    `
+      SELECT
+        wd.id,
+        wd.webhook_id AS "webhookId",
+        w.name AS "webhookName",
+        w.secret,
+        COALESCE(wd.target_url, w.url) AS "targetUrl",
+        COALESCE(wd.company_id, ws.company_id) AS "companyId",
+        COALESCE(wd.workspace_id, w.workspace_id) AS "workspaceId",
+        COALESCE(wd.event, wd.event_type) AS "eventType",
+        wd.envelope_id AS "envelopeId",
+        wd.payload,
+        0 AS attempts,
+        COALESCE(wd.max_attempts, 6) AS "maxAttempts"
+      FROM public.webhook_deliveries wd
+      JOIN public.webhooks w ON w.id = wd.webhook_id
+      LEFT JOIN public.workspaces ws ON ws.id = w.workspace_id
+      WHERE wd.id = $1 AND wd.webhook_id IS NOT NULL
+      LIMIT 1
+    `,
+    [deliveryId],
+  );
+
+  if (!row) {
+    throw new WorkspaceError("Entrega de webhook não encontrada.", 404);
+  }
+  if (
+    !scope.isGlobalAdmin &&
+    (!row.companyId || !scope.allowedCompanyIds.includes(row.companyId))
+  ) {
+    throw new WorkspaceError(
+      "Você não tem permissão para reenviar esta entrega de webhook.",
+      403,
+    );
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  await database.query(
+    `
+      UPDATE public.webhook_deliveries
+      SET attempts = 0, status = 'pending', next_attempt_at = NULL, updated_at = $2
+      WHERE id = $1
+    `,
+    [deliveryId, now],
+  );
+
+  const outcome = await executeRetryForRow({ ...row, attempts: 0 }, database);
+
+  await recordAdminAuditLog(
+    {
+      action: "webhook.delivery_resent",
+      actorUserId,
+      category: "companies",
+      companyId: row.companyId,
+      ipAddress,
+      metadata: { eventType: row.eventType, outcome },
+      resourceId: deliveryId,
+      resourceLabel: `${row.webhookName} (${row.eventType})`,
+      resourceType: "webhook_delivery",
+      workspaceId: row.workspaceId,
+    },
+    database,
+  );
+
+  return { outcome };
+}
+
+export async function reprocessFailedWorkspaceWebhookDeliveries(
+  actorUserId: string,
+  companyIdFilter: string | null = null,
+  ipAddress: string | null = null,
+  database: DbExecutor = getDb(),
+): Promise<{ delivered: number; processed: number; retrying: number }> {
+  const scope = await resolveAuditActorScope(actorUserId, database);
+  const conds: string[] = [
+    "wd.webhook_id IS NOT NULL",
+    "wd.status IN ('dead_letter', 'failed', 'retrying', 'pending')",
+  ];
+  const params: unknown[] = [];
+
+  if (!scope.isGlobalAdmin) {
+    params.push(scope.allowedCompanyIds);
+    conds.push(
+      `COALESCE(wd.company_id, ws.company_id) = ANY($${params.length}::text[])`,
+    );
+  }
+  if (companyIdFilter && companyIdFilter !== "ALL") {
+    params.push(companyIdFilter);
+    conds.push(`COALESCE(wd.company_id, ws.company_id) = $${params.length}`);
+  }
+
+  const rows = await queryMany<DueDeliveryRow>(
+    database,
+    `
+      SELECT
+        wd.id,
+        wd.webhook_id AS "webhookId",
+        w.name AS "webhookName",
+        w.secret,
+        COALESCE(wd.target_url, w.url) AS "targetUrl",
+        COALESCE(wd.company_id, ws.company_id) AS "companyId",
+        COALESCE(wd.workspace_id, w.workspace_id) AS "workspaceId",
+        COALESCE(wd.event, wd.event_type) AS "eventType",
+        wd.envelope_id AS "envelopeId",
+        wd.payload,
+        0 AS attempts,
+        COALESCE(wd.max_attempts, 6) AS "maxAttempts"
+      FROM public.webhook_deliveries wd
+      JOIN public.webhooks w ON w.id = wd.webhook_id
+      LEFT JOIN public.workspaces ws ON ws.id = w.workspace_id
+      WHERE ${conds.join(" AND ")}
+      ORDER BY wd.created_at DESC
+      LIMIT 30
+    `,
+    params,
+  );
+
+  let delivered = 0;
+  let retrying = 0;
+  const now = Math.floor(Date.now() / 1000);
+
+  for (const row of rows) {
+    await database.query(
+      `UPDATE public.webhook_deliveries SET attempts = 0, status = 'pending', next_attempt_at = NULL, updated_at = $2 WHERE id = $1`,
+      [row.id, now],
+    );
+    const outcome = await executeRetryForRow({ ...row, attempts: 0 }, database);
+    if (outcome === "delivered") delivered += 1;
+    else retrying += 1;
+  }
+
+  await recordAdminAuditLog(
+    {
+      action: "webhook.deliveries_reprocessed",
+      actorUserId,
+      category: "companies",
+      companyId: companyIdFilter && companyIdFilter !== "ALL" ? companyIdFilter : null,
+      ipAddress,
+      metadata: { delivered, processed: rows.length, retrying },
+      resourceId: companyIdFilter || "all",
+      resourceLabel: `${rows.length} entrega(s)`,
+      resourceType: "webhook_delivery_batch",
+    },
+    database,
+  );
+
+  return { delivered, processed: rows.length, retrying };
 }

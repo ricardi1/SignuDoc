@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordAdminAuditLog } from "@/lib/admin-audit";
 import {
   ApiKeyError,
   createApiKey,
@@ -93,6 +94,17 @@ export async function POST(request: Request) {
       },
       { expiresInDays, name, scope },
     );
+
+    await recordAdminAuditLog({
+      action: "api_key.created",
+      actorUserId: session.user.id,
+      category: "companies",
+      ipAddress: getClientIpAddress(request.headers),
+      metadata: { expiresInDays, scope },
+      resourceId: created.summary.id,
+      resourceLabel: name,
+      resourceType: "api_key",
+    });
 
     return NextResponse.json(created, { headers: noStore, status: 201 });
   } catch (error) {

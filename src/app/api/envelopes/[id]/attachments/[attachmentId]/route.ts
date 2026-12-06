@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 
+import { recordAdminAuditLog } from "@/lib/admin-audit";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { getDb } from "@/lib/db/connection";
 import { resolveEnvelopeViewerAccess } from "@/lib/envelope-access";
 import { logRouteError } from "@/lib/security/logging";
-import { getRequestPathname } from "@/lib/security/request";
+import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
 import { getAttachmentForEnvelope } from "@/lib/signer-attachments";
 import {
   buildContentDisposition,
@@ -60,6 +61,21 @@ export async function GET(
     const storageService = createStorageService();
     const object = await storageService.getObject(attachment.blobUrl);
     const responseBody = object.body.slice().buffer as ArrayBuffer;
+
+    await recordAdminAuditLog(
+      {
+        action: "document.attachment_downloaded",
+        actorUserId: session.user.id,
+        category: "documents",
+        ipAddress: getClientIpAddress(request.headers),
+        metadata: { attachmentId, envelopeId: id },
+        resourceId: attachmentId,
+        resourceLabel: attachment.label || attachment.fileName || attachmentId,
+        resourceType: "signer_attachment",
+        workspaceId: access.workspaceId ?? null,
+      },
+      database,
+    );
 
     return new Response(responseBody, {
       headers: {

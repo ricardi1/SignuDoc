@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordAdminAuditLog } from "@/lib/admin-audit";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import {
   CompanyMutationError,
@@ -84,6 +85,17 @@ export async function POST(request: Request, context: Context) {
     }
 
     const department = await createCompanyDepartment(companyId, parsed.data.name);
+    await recordAdminAuditLog({
+      action: "department.created",
+      actorUserId: sessionResult.user.id,
+      category: "companies",
+      companyId,
+      ipAddress: getClientIpAddress(request.headers),
+      resourceId: department.id,
+      resourceLabel: department.name,
+      resourceType: "department",
+      workspaceId: department.id,
+    });
     return NextResponse.json({ department }, { headers: NO_STORE, status: 201 });
   } catch (error) {
     if (error instanceof CompanyMutationError) {

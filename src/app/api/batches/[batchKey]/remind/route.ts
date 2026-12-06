@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordAdminAuditLog } from "@/lib/admin-audit";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { getDb, queryMany } from "@/lib/db/connection";
 import { ReminderMutationError, sendManualEnvelopeNudge } from "@/lib/reminders";
@@ -133,6 +134,21 @@ export async function POST(request: Request, context: Context) {
         });
       }
     }
+
+    await recordAdminAuditLog(
+      {
+        action: "batch.reminders_sent",
+        actorUserId: session.user.id,
+        category: "envelopes",
+        ipAddress,
+        metadata: { failed, reminded, skippedCooldown, totalPending: pendingEnvelopes.length },
+        resourceId: batchKey,
+        resourceLabel: batchKey,
+        resourceType: "batch",
+        workspaceId: activeWorkspace.id,
+      },
+      database,
+    );
 
     return NextResponse.json(
       {

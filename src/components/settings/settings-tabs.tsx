@@ -1,12 +1,14 @@
 "use client";
 
 import {
+  Activity,
   Anchor,
   Bell,
   Building2,
   KeyRound,
   Palette,
   ServerCog,
+  ShieldCheck,
   Users,
   Webhook,
 } from "lucide-react";
@@ -16,7 +18,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { CompaniesListClient } from "@/components/companies/CompaniesListClient";
 import { AnchorRulesPanel } from "@/components/settings/AnchorRulesPanel";
+import { AuditLogsPanel } from "@/components/settings/AuditLogsPanel";
 import { IntegrationsPanel } from "@/components/settings/integrations-panel";
+import { MonitoringAlertsPanel } from "@/components/settings/MonitoringAlertsPanel";
 import {
   OrganizationSettings,
   type DirtyOrganizationSection,
@@ -122,7 +126,7 @@ export function SettingsTabs({
   const sections = useMemo<SectionDefinition[]>(() => {
     const list: SectionDefinition[] = [];
 
-    // 1. Gestão: Empresas & Usuários e Perfis
+    // 1. Gestão: Empresas, Usuários e Perfis, Monitoramento e Alertas, Auditoria (LGPD)
     if (canManageCompanies || isAdmin) {
       list.push(
         {
@@ -136,6 +140,18 @@ export function SettingsTabs({
           icon: Users,
           id: "usuarios",
           label: "Usuários e Perfis",
+        },
+        {
+          group: "organization",
+          icon: Activity,
+          id: "monitoramento",
+          label: "Monitoramento e Alertas",
+        },
+        {
+          group: "organization",
+          icon: ShieldCheck,
+          id: "auditoria",
+          label: "Auditoria (LGPD)",
         },
       );
     }
@@ -373,7 +389,10 @@ export function SettingsTabs({
   }
 
   const isWideSection =
-    activeSection === "empresas" || activeSection === "usuarios";
+    activeSection === "empresas" ||
+    activeSection === "usuarios" ||
+    activeSection === "monitoramento" ||
+    activeSection === "auditoria";
 
   const headerSubtitle =
     activeSection === "sistema"
@@ -382,7 +401,11 @@ export function SettingsTabs({
         ? "Cadastre e gerencie empresas, logotipos, CNPJs e seus respectivos departamentos."
         : activeSection === "usuarios"
           ? "Controle quem acessa o sistema, os perfis e o isolamento por empresa e departamento."
-          : `Alterações nesta área aplicam-se ao contexto atual (${workspaceName}).`;
+          : activeSection === "monitoramento"
+            ? "Acompanhe entregas de webhooks, alertas operacionais e saúde das rotinas automáticas."
+            : activeSection === "auditoria"
+              ? "Consulte e exporte a trilha imutável de auditoria administrativa (LGPD)."
+              : `Alterações nesta área aplicam-se ao contexto atual (${workspaceName}).`;
 
   return (
     <div className="space-y-6">
@@ -549,6 +572,21 @@ export function SettingsTabs({
               initialUsers={initialUsersData.users}
               isGlobalAdmin={initialUsersData.isGlobalAdmin}
             />
+          ) : null}
+
+          {/* GESTÃO: Monitoramento e Alertas */}
+          {activeSection === "monitoramento" &&
+          (canManageCompanies || isAdmin) ? (
+            <MonitoringAlertsPanel
+              companies={initialCompanies}
+              isGlobalAdmin={isAdmin}
+            />
+          ) : null}
+
+          {/* GESTÃO: Auditoria (LGPD) */}
+          {activeSection === "auditoria" &&
+          (canManageCompanies || isAdmin) ? (
+            <AuditLogsPanel companies={initialCompanies} />
           ) : null}
 
           {/* AUTOMAÇÃO & INTEGRAÇÕES: Motor de Âncoras */}

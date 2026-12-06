@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordAdminAuditLog } from "@/lib/admin-audit";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { logRouteError } from "@/lib/security/logging";
 import { getClientIpAddress, getRequestPathname } from "@/lib/security/request";
@@ -76,6 +77,15 @@ export async function POST(request: Request) {
 
   try {
     const user = await createManagedUser(sessionResult.user.id, body);
+    await recordAdminAuditLog({
+      action: "user.created",
+      actorUserId: sessionResult.user.id,
+      category: "users",
+      ipAddress: getClientIpAddress(request.headers),
+      resourceId: user.id,
+      resourceLabel: user.name || user.email,
+      resourceType: "user",
+    });
     return NextResponse.json({ user }, { headers: noStore, status: 201 });
   } catch (error) {
     if (error instanceof UserManagementError) {

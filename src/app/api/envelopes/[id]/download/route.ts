@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 
+import { recordAdminAuditLog } from "@/lib/admin-audit";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { getDb } from "@/lib/db/connection";
 import { createDownloadResponse } from "@/lib/download-response";
@@ -86,6 +87,24 @@ export async function GET(
       {
         database,
       },
+    );
+
+    await recordAdminAuditLog(
+      {
+        action:
+          type === "evidence"
+            ? "document.certificate_downloaded"
+            : "document.pdf_downloaded",
+        actorUserId: session.user.id,
+        category: "documents",
+        ipAddress: getClientIpAddress(request.headers),
+        metadata: { fileType: type },
+        resourceId: id,
+        resourceLabel: download.fileName || id,
+        resourceType: "envelope",
+        workspaceId: access.workspaceId ?? null,
+      },
+      database,
     );
 
     if (access && !access.viewerIsOwner) {

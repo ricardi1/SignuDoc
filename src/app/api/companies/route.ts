@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordAdminAuditLog } from "@/lib/admin-audit";
 import { isAdminUser } from "@/lib/auth/admin";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import {
@@ -70,6 +71,16 @@ export async function POST(request: Request) {
     }
 
     const company = await createCompany(parsed.data);
+    await recordAdminAuditLog({
+      action: "company.created",
+      actorUserId: sessionResult.user.id,
+      category: "companies",
+      companyId: company.id,
+      ipAddress: getClientIpAddress(request.headers),
+      resourceId: company.id,
+      resourceLabel: company.name,
+      resourceType: "company",
+    });
     return NextResponse.json({ company }, { headers: NO_STORE, status: 201 });
   } catch (error) {
     if (error instanceof CompanyMutationError) {

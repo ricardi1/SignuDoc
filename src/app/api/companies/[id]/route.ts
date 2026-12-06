@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordAdminAuditLog } from "@/lib/admin-audit";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import {
   getCompanyById,
@@ -96,6 +97,18 @@ export async function PATCH(request: Request, context: Context) {
         { headers: NO_STORE, status: 404 },
       );
     }
+
+    await recordAdminAuditLog({
+      action: company.active ? "company.updated" : "company.deactivated",
+      actorUserId: sessionResult.user.id,
+      category: "companies",
+      companyId: company.id,
+      ipAddress: getClientIpAddress(request.headers),
+      metadata: { active: company.active },
+      resourceId: company.id,
+      resourceLabel: company.name,
+      resourceType: "company",
+    });
 
     return NextResponse.json({ company }, { headers: NO_STORE, status: 200 });
   } catch (error) {

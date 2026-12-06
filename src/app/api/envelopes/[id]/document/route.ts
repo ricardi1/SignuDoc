@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordAdminAuditLog } from "@/lib/admin-audit";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { getDb } from "@/lib/db/connection";
 import {
@@ -73,6 +74,20 @@ export async function GET(
       access.ownerUserId,
       id,
       { database },
+    );
+
+    await recordAdminAuditLog(
+      {
+        action: "document.pdf_viewed",
+        actorUserId: session.user.id,
+        category: "documents",
+        ipAddress: getClientIpAddress(request.headers),
+        resourceId: id,
+        resourceLabel: document.fileName || id,
+        resourceType: "envelope",
+        workspaceId: access.workspaceId ?? null,
+      },
+      database,
     );
 
     if (access && !access.viewerIsOwner) {
