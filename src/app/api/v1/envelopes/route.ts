@@ -116,7 +116,7 @@ export async function POST(request: Request) {
         const hasBase64Pdf =
           typeof parsedBody === "object" &&
           parsedBody !== null &&
-          "pdf_base64" in parsedBody;
+          ("pdf_base64" in parsedBody || "documents" in parsedBody);
         const hasUploadId =
           typeof parsedBody === "object" &&
           parsedBody !== null &&

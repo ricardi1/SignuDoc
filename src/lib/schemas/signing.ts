@@ -73,6 +73,20 @@ export const signingPayloadSchema = z.object({
   /** Checks, as the signer types, that an answer fits its box. */
   fieldFitUrl: z.string().trim().min(1),
   documentUrl: z.string().trim().min(1),
+  /** Documents belonging to this envelope kit (position 1..N). */
+  documents: z
+    .array(
+      z.object({
+        id: idSchema,
+        originalFilename: z.string(),
+        pageCount: z.number().int().positive(),
+        pageEnd: z.number().int().positive(),
+        pageStart: z.number().int().positive(),
+        position: z.number().int().positive(),
+        title: z.string(),
+      }),
+    )
+    .optional(),
   envelopeId: idSchema,
   envelopeTitle: envelopeTitleSchema,
   pageCount: z.number().int().positive(),

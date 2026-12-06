@@ -1,7 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 
+import { getDb } from "@/lib/db/connection";
 import { drainQueuedEnvelopes } from "@/lib/dispatch-queue";
+import { runEnvelopeSchedule } from "@/lib/envelope-schedule";
 import { identifyRetentionCaller } from "@/lib/retention-job";
 import { logRouteError } from "@/lib/security/logging";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
@@ -67,9 +69,12 @@ async function handle(request: Request) {
     }
 
     const summary = await drainQueuedEnvelopes();
+    const schedule = await runEnvelopeSchedule({ database: getDb() }).catch(
+      () => null,
+    );
 
     return caller === "authorized"
-      ? NextResponse.json(summary, { status: 200 })
+      ? NextResponse.json({ ...summary, schedule }, { status: 200 })
       : new NextResponse(null, { status: 204 });
   } catch (error) {
     logRouteError(error, {

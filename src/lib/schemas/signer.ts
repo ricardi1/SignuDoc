@@ -245,7 +245,11 @@ export const signerRecordSchema = draftSignerSchema.extend({
 });
 
 export const declineEnvelopeSchema = z.object({
-  reason: optionalTrimmedString(1000),
+  reason: z
+    .string({ error: "Informe o motivo da recusa (mínimo de 10 caracteres)." })
+    .trim()
+    .min(10, "Informe o motivo da recusa com pelo menos 10 caracteres.")
+    .max(1000, "O motivo da recusa pode ter no máximo 1000 caracteres."),
 });
 
 export const missingCorrectedSignerFieldsMessage =

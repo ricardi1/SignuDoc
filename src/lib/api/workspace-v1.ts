@@ -33,7 +33,12 @@ import type { AuthenticatedWorkspaceApiKey } from "@/lib/workspace-api-keys";
 import {
   getCompanyBySlug,
   getCompanyForWorkspace,
+  getWorkspaceDeliveryDefaults,
 } from "@/lib/companies";
+import {
+  insertEnvelopeDocuments,
+  mergeKitPdfDocuments,
+} from "@/lib/envelope-documents";
 import { resolveWorkspaceBySlug } from "@/lib/workspaces";
 
 const NO_STORE = { "cache-control": "private, no-store" };
@@ -85,6 +90,13 @@ const anchorRoleSchema = z
   .nullable()
   .optional();
 
+const kitDocumentInputSchema = z.object({
+  file_name: z.string().trim().min(1).max(255).optional(),
+  filename: z.string().trim().min(1).max(255).optional(),
+  pdf_base64: z.string().trim().min(1, "Cada documento do kit exige pdf_base64."),
+  title: z.string().trim().min(1).max(160).optional(),
+});
+
 const signerInputSchema = z.object({
   anchorRole: anchorRoleSchema,
   anchor_fields: z.array(anchorFieldInputSchema).optional(),
@@ -94,7 +106,8 @@ const signerInputSchema = z.object({
   name: z.string().trim().min(1, "Nome do signatário é obrigatório.").max(160),
   order: z.number().int().positive().optional(),
   phone: z.string().trim().max(40).nullable().optional(),
-  role: z.enum(["signer", "approver", "witness"]).optional().default("signer"),
+  role: z.enum(["signer", "approver", "witness", "cc"]).optional().default("signer"),
+  routingOrder: z.number().int().positive().optional(),
   tax_id: z.string().trim().max(32).nullable().optional(),
 });
 
@@ -102,36 +115,46 @@ const envelopeMetadataSchema = z
   .record(z.string().trim().min(1).max(64), z.union([z.string().max(240), z.number(), z.boolean(), z.null()]))
   .optional();
 
-export const workspaceV1CreateEnvelopeSchema = z.object({
-  batchKey: z.string().trim().min(1).max(120).nullable().optional(),
-  batchLabel: z.string().trim().min(1).max(160).nullable().optional(),
-  batch_key: z.string().trim().min(1).max(120).nullable().optional(),
-  batch_label: z.string().trim().min(1).max(160).nullable().optional(),
-  company: z.string().trim().toLowerCase().min(1).max(64).optional(),
-  dispatchMode: z.enum(["immediate", "queued"]).optional(),
-  dispatch_mode: z.enum(["immediate", "queued"]).optional(),
-  externalRef: z.string().trim().min(1).max(160).nullable().optional(),
-  external_id: z.string().trim().min(1).max(160).nullable().optional(),
-  external_ref: z.string().trim().min(1).max(160).nullable().optional(),
-  fields: z.array(rootAnchorFieldInputSchema).optional(),
-  file_name: z.string().trim().min(1).max(255).optional().default("documento.pdf"),
-  folder_id: z.string().trim().min(1).nullable().optional(),
-  metadata: envelopeMetadataSchema,
-  pdf_base64: z.string().trim().min(1, "O campo pdf_base64 é obrigatório."),
-  request_geolocation: z.boolean().optional().default(false),
-  require_whatsapp_otp: z.boolean().optional().default(false),
-  send_immediately: z.boolean().optional().default(true),
-  signers: z
-    .array(signerInputSchema)
-    .min(1, "Informe pelo menos um signatário."),
-  tag_ids: z.array(z.string().trim().min(1)).max(30).optional(),
-  title: z
-    .string()
-    .trim()
-    .min(1, "O campo title é obrigatório.")
-    .max(160, "O título pode ter no máximo 160 caracteres."),
-  workspace: z.string().trim().toLowerCase().min(1).max(64).optional(),
-});
+export const workspaceV1CreateEnvelopeSchema = z
+  .object({
+    batchKey: z.string().trim().min(1).max(120).nullable().optional(),
+    batchLabel: z.string().trim().min(1).max(160).nullable().optional(),
+    batch_key: z.string().trim().min(1).max(120).nullable().optional(),
+    batch_label: z.string().trim().min(1).max(160).nullable().optional(),
+    company: z.string().trim().toLowerCase().min(1).max(64).optional(),
+    dispatchMode: z.enum(["immediate", "queued"]).optional(),
+    dispatch_mode: z.enum(["immediate", "queued"]).optional(),
+    documents: z.array(kitDocumentInputSchema).min(1).max(25).optional(),
+    expirationDays: z.number().int().min(1).max(365).nullable().optional(),
+    expiresAt: z.number().int().positive().nullable().optional(),
+    externalRef: z.string().trim().min(1).max(160).nullable().optional(),
+    external_id: z.string().trim().min(1).max(160).nullable().optional(),
+    external_ref: z.string().trim().min(1).max(160).nullable().optional(),
+    fields: z.array(rootAnchorFieldInputSchema).optional(),
+    file_name: z.string().trim().min(1).max(255).optional().default("documento.pdf"),
+    folder_id: z.string().trim().min(1).nullable().optional(),
+    maxReminders: z.number().int().min(1).max(20).optional(),
+    metadata: envelopeMetadataSchema,
+    pdf_base64: z.string().trim().min(1).optional(),
+    reminderIntervalDays: z.number().int().min(0).max(30).nullable().optional(),
+    request_geolocation: z.boolean().optional().default(false),
+    require_whatsapp_otp: z.boolean().optional().default(false),
+    send_immediately: z.boolean().optional().default(true),
+    signers: z
+      .array(signerInputSchema)
+      .min(1, "Informe pelo menos um signatário."),
+    signingOrderMode: z.enum(["parallel", "sequential"]).optional(),
+    tag_ids: z.array(z.string().trim().min(1)).max(30).optional(),
+    title: z
+      .string()
+      .trim()
+      .min(1, "O campo title é obrigatório.")
+      .max(160, "O título pode ter no máximo 160 caracteres."),
+    workspace: z.string().trim().toLowerCase().min(1).max(64).optional(),
+  })
+  .refine((v) => Boolean(v.pdf_base64) || Boolean(v.documents && v.documents.length > 0), {
+    message: "Informe pdf_base64 ou um array documents[] com pelo menos um PDF.",
+  });
 
 function normalizeBaseUrl(): string {
   return (resolveAppUrl()?.trim() ?? "").replace(/\/+$/, "");
@@ -334,16 +357,46 @@ export async function handleWorkspaceV1CreateEnvelope(
   }
 
   const input = parsed.data;
-  const pdfBytes = decodePdfBase64(input.pdf_base64);
+  let pdfBytes: Uint8Array;
+  let mergedKit: Awaited<ReturnType<typeof mergeKitPdfDocuments>> | null = null;
 
-  if (!pdfBytes) {
-    return NextResponse.json(
-      {
-        error:
-          "O campo pdf_base64 deve conter um arquivo PDF válido (%PDF-) dentro do limite de tamanho.",
-      },
-      { headers: NO_STORE, status: 400 },
-    );
+  if (input.documents && input.documents.length > 0) {
+    const kitInputs = [];
+    for (let i = 0; i < input.documents.length; i += 1) {
+      const doc = input.documents[i]!;
+      const decoded = decodePdfBase64(doc.pdf_base64);
+      if (!decoded) {
+        return NextResponse.json(
+          {
+            error: `O documento #${i + 1} em documents[] não contém um PDF válido (%PDF-).`,
+          },
+          { headers: NO_STORE, status: 400 },
+        );
+      }
+      const rawName = doc.file_name ?? doc.filename ?? `documento-${i + 1}.pdf`;
+      const safeName = rawName.toLowerCase().endsWith(".pdf")
+        ? rawName
+        : `${rawName}.pdf`;
+      kitInputs.push({
+        bytes: decoded,
+        originalFilename: safeName,
+        title: doc.title?.trim() || safeName.replace(/\.pdf$/i, ""),
+      });
+    }
+    mergedKit = await mergeKitPdfDocuments(kitInputs);
+    pdfBytes = mergedKit.mergedBytes;
+  } else {
+    const decodedSingle = decodePdfBase64(input.pdf_base64 ?? "");
+    if (!decodedSingle) {
+      return NextResponse.json(
+        {
+          error:
+            "O campo pdf_base64 deve conter um arquivo PDF válido (%PDF-) dentro do limite de tamanho.",
+        },
+        { headers: NO_STORE, status: 400 },
+      );
+    }
+    pdfBytes = decodedSingle;
   }
 
   const database = getDb();
@@ -501,7 +554,71 @@ export async function handleWorkspaceV1CreateEnvelope(
   const envelopeId = draft.envelope.id;
 
   try {
-    // Persist external_id, batching, idempotency external_ref, metadata, dispatch_mode and security flags.
+    // Persist EnvelopeDocument records for 1-PDF and Multi-PDF kits
+    if (mergedKit) {
+      await insertEnvelopeDocuments(
+        envelopeId,
+        mergedKit.documents.map((doc) => ({
+          id: doc.id,
+          originalFilename: doc.originalFilename,
+          originalSha256: doc.originalSha256,
+          pageCount: doc.pageCount,
+          pageEnd: doc.pageEnd,
+          pageStart: doc.pageStart,
+          position: doc.position,
+          storagePath: draft.envelope.sourcePdfKey,
+          title: doc.title,
+        })),
+        database,
+      );
+    } else {
+      await insertEnvelopeDocuments(
+        envelopeId,
+        [
+          {
+            originalFilename: fileName,
+            originalSha256: draft.envelope.originalSha256,
+            pageCount: Math.max(1, draft.envelope.pageCount),
+            pageEnd: Math.max(1, draft.envelope.pageCount),
+            pageStart: 1,
+            position: 1,
+            storagePath: draft.envelope.sourcePdfKey,
+            title: input.title,
+          },
+        ],
+        database,
+      );
+    }
+
+    // Inherit Department defaults for expiration & automatic reminders when omitted
+    const wsDefaults = await getWorkspaceDeliveryDefaults(
+      auth.workspaceId,
+      database,
+    );
+    const nowUnix = Math.floor(Date.now() / 1000);
+    const resolvedExpiresAt =
+      input.expiresAt !== undefined
+        ? input.expiresAt
+        : input.expirationDays !== undefined
+          ? input.expirationDays !== null
+            ? nowUnix + input.expirationDays * 86_400
+            : null
+          : wsDefaults.defaultExpirationDays !== null
+            ? nowUnix + wsDefaults.defaultExpirationDays * 86_400
+            : null;
+    const resolvedReminderInterval =
+      input.reminderIntervalDays !== undefined
+        ? input.reminderIntervalDays && input.reminderIntervalDays > 0
+          ? input.reminderIntervalDays
+          : null
+        : wsDefaults.defaultReminderIntervalDays > 0
+          ? wsDefaults.defaultReminderIntervalDays
+          : null;
+    const resolvedMaxReminders =
+      input.maxReminders ?? wsDefaults.defaultMaxReminders ?? 3;
+    const resolvedSigningOrderMode = input.signingOrderMode ?? "parallel";
+
+    // Persist external_id, batching, idempotency external_ref, metadata, dispatch_mode, defaults and workflow mode.
     await database.query(
       `
         UPDATE envelopes
@@ -513,8 +630,12 @@ export async function handleWorkspaceV1CreateEnvelope(
           batch_label = $5,
           external_ref = $6,
           metadata = $7::jsonb,
-          dispatch_mode = $8
-        WHERE id = $9
+          dispatch_mode = $8,
+          expires_at = $9,
+          reminder_interval_days = $10,
+          max_reminders = $11,
+          signing_order_mode = $12
+        WHERE id = $13
       `,
       [
         input.external_id ?? null,
@@ -525,6 +646,10 @@ export async function handleWorkspaceV1CreateEnvelope(
         externalRef,
         JSON.stringify(metadataJson),
         dispatchMode,
+        resolvedExpiresAt,
+        resolvedReminderInterval,
+        resolvedMaxReminders,
+        resolvedSigningOrderMode,
         envelopeId,
       ],
     );
@@ -543,20 +668,31 @@ export async function handleWorkspaceV1CreateEnvelope(
       );
     }
 
-    const sortedSigners = [...input.signers].sort(
-      (a, b) => (a.order ?? 999) - (b.order ?? 999),
+    const activeSignersInput = input.signers.filter((s) => s.role !== "cc");
+    const ccRecipientsInput = input.signers.filter((s) => s.role === "cc");
+
+    const sortedSigners = [...activeSignersInput].sort(
+      (a, b) =>
+        (a.routingOrder ?? a.order ?? 999) - (b.routingOrder ?? b.order ?? 999),
     );
 
     const savedSigners = await replaceDraftEnvelopeSigners(
       auth.userId,
       envelopeId,
       {
+        copyRecipients: ccRecipientsInput.map((cc) => ({
+          email: cc.email,
+          name: cc.name,
+        })),
         signers: sortedSigners.map((signer, index) => ({
           email: signer.email,
           name: signer.name,
           phone: signer.phone ? normalizeBrazilPhone(signer.phone) : undefined,
-          role: signer.role,
-          signingStep: signer.order ?? index + 1,
+          role: signer.role === "cc" ? "signer" : signer.role,
+          signingStep:
+            resolvedSigningOrderMode === "sequential"
+              ? (signer.routingOrder ?? signer.order ?? index + 1)
+              : (signer.routingOrder ?? signer.order ?? 1),
           taxId: signer.tax_id ? normalizeTaxId(signer.tax_id) : undefined,
         })),
       },
@@ -888,6 +1024,25 @@ export async function handleWorkspaceV1CreateEnvelope(
         { fields: fieldsToSave },
         database,
       );
+
+      // Map each field to its exact EnvelopeDocument in multi-PDF kits
+      if (mergedKit && mergedKit.documents.length > 0) {
+        const kitDocs = mergedKit.documents;
+        for (const doc of kitDocs) {
+          await database
+            .query(
+              `
+                UPDATE public.fields
+                SET document_id = $1
+                WHERE envelope_id = $2
+                  AND page >= $3
+                  AND page <= $4
+              `,
+              [doc.id, envelopeId, doc.pageStart, doc.pageEnd],
+            )
+            .catch(() => undefined);
+        }
+      }
     }
 
     // Safe fallback warning recorded in audit history when anchorRole was requested but no anchor matched

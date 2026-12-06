@@ -120,6 +120,7 @@ import {
   isEnvelopeExpired,
   nextSignerLinkExpiresAt,
 } from "./envelope-deadline.ts";
+import { listEnvelopeDocuments } from "./envelope-documents.ts";
 import { describeEntryProblem, judgeRadioGroups } from "./field-choices.ts";
 import { consumeRateLimit, refundRateLimit } from "./security/rate-limit.ts";
 import {
@@ -2249,6 +2250,10 @@ export async function recordSignerConsent(
   );
 
   const disclosure = await readSignerDisclosure(context, database);
+  const envelopeDocuments = await listEnvelopeDocuments(
+    context.envelope.id,
+    database,
+  );
   const disclosureVersion = disclosure.version;
 
   if (parsed.disclosureVersion !== disclosureVersion) {
@@ -2432,6 +2437,16 @@ async function resolveSigningContext(
   const now = Math.floor(Date.now() / 1000);
   const signingTokenExpiresAt = signer.signingTokenExpiresAt ?? null;
 
+  if (isEnvelopeExpired(envelopeRow, now) && envelopeRow.expiresAt) {
+    const expiredDateLabel = new Date(
+      envelopeRow.expiresAt * 1000,
+    ).toLocaleDateString("pt-BR");
+    throw new SigningAccessError(
+      "expired",
+      `Este documento expirou em ${expiredDateLabel}.`,
+    );
+  }
+
   if (
     envelopeRow.status !== "sent" ||
     signer.status !== "notified" ||
@@ -2480,6 +2495,10 @@ export async function getSigningPayloadForToken(
   );
   const storageService = createStorageService();
   const disclosure = await readSignerDisclosure(context, database);
+  const envelopeDocuments = await listEnvelopeDocuments(
+    context.envelope.id,
+    database,
+  );
 
   await recordViewedEventOnce(context, requestMeta, database);
 
@@ -2572,6 +2591,15 @@ export async function getSigningPayloadForToken(
     },
     declineUrl: getSigningDeclineUrl(token),
     documentUrl: getSigningDocumentUrl(token),
+    documents: envelopeDocuments.map((doc) => ({
+      id: doc.id,
+      originalFilename: doc.originalFilename,
+      pageCount: doc.pageCount,
+      pageEnd: doc.pageEnd,
+      pageStart: doc.pageStart,
+      position: doc.position,
+      title: doc.title,
+    })),
     envelopeId: context.envelope.id,
     envelopeTitle: context.envelope.title,
     pageCount: context.envelope.pageCount,

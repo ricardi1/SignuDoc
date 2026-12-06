@@ -466,7 +466,17 @@ async function persistReminder(
     }
 
     await tx.query(
+      request.kind === "automatic"
+        ? `
+        UPDATE envelopes
+        SET
+          updated_at = $1,
+          reminders_sent_count = COALESCE(reminders_sent_count, 0) + 1,
+          last_reminder_at = $1
+        WHERE id = $2
+          AND status = 'sent'
       `
+        : `
         UPDATE envelopes
         SET updated_at = $1
         WHERE id = $2

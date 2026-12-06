@@ -36,10 +36,19 @@ export type CompanyDepartmentRecord = {
   active: boolean;
   companyId: string;
   createdAt: number;
+  defaultExpirationDays: number | null;
+  defaultMaxReminders: number;
+  defaultReminderIntervalDays: number;
   envelopeCount: number;
   id: string;
   name: string;
   slug: string;
+};
+
+export type WorkspaceDeliveryDefaults = {
+  defaultExpirationDays: number | null;
+  defaultMaxReminders: number;
+  defaultReminderIntervalDays: number;
 };
 
 export class CompanyMutationError extends Error {
@@ -172,6 +181,9 @@ export const createDepartmentSchema = z.object({
 export const updateDepartmentSchema = z
   .object({
     active: z.boolean().optional(),
+    defaultExpirationDays: z.number().int().min(1).max(365).nullable().optional(),
+    defaultMaxReminders: z.number().int().min(1).max(20).optional(),
+    defaultReminderIntervalDays: z.number().int().min(0).max(30).optional(),
     name: z
       .string()
       .trim()
@@ -179,9 +191,17 @@ export const updateDepartmentSchema = z
       .max(80, "O nome do departamento pode ter no máximo 80 caracteres.")
       .optional(),
   })
-  .refine((v) => v.active !== undefined || v.name !== undefined, {
-    message: "Informe o novo nome ou o novo status do departamento.",
-  });
+  .refine(
+    (v) =>
+      v.active !== undefined ||
+      v.name !== undefined ||
+      v.defaultExpirationDays !== undefined ||
+      v.defaultReminderIntervalDays !== undefined ||
+      v.defaultMaxReminders !== undefined,
+    {
+      message: "Informe pelo menos um campo para atualizar o departamento.",
+    },
+  );
 
 type CompanyRow = {
   active: boolean;
@@ -570,6 +590,49 @@ export async function listCompaniesWithStatsForUser(
   }
 }
 
+export async function getWorkspaceDeliveryDefaults(
+  workspaceId: string | null | undefined,
+  database: DbExecutor = getDb(),
+): Promise<WorkspaceDeliveryDefaults> {
+  if (!workspaceId) {
+    return {
+      defaultExpirationDays: null,
+      defaultMaxReminders: 3,
+      defaultReminderIntervalDays: 0,
+    };
+  }
+  try {
+    const row = await queryOne<{
+      defaultExpirationDays: number | null;
+      defaultMaxReminders: number | null;
+      defaultReminderIntervalDays: number | null;
+    }>(
+      database,
+      `
+        SELECT
+          default_expiration_days AS "defaultExpirationDays",
+          COALESCE(default_reminder_interval_days, 0) AS "defaultReminderIntervalDays",
+          COALESCE(default_max_reminders, 3) AS "defaultMaxReminders"
+        FROM public.workspaces
+        WHERE id = $1
+        LIMIT 1
+      `,
+      [workspaceId],
+    );
+    return {
+      defaultExpirationDays: row?.defaultExpirationDays ?? null,
+      defaultMaxReminders: row?.defaultMaxReminders ?? 3,
+      defaultReminderIntervalDays: row?.defaultReminderIntervalDays ?? 0,
+    };
+  } catch {
+    return {
+      defaultExpirationDays: null,
+      defaultMaxReminders: 3,
+      defaultReminderIntervalDays: 0,
+    };
+  }
+}
+
 export async function listCompanyDepartments(
   companyId: string,
   database: DbExecutor = getDb(),
@@ -578,6 +641,9 @@ export async function listCompanyDepartments(
     active: boolean;
     companyId: string;
     createdAt: number | string;
+    defaultExpirationDays: number | null;
+    defaultMaxReminders: number | null;
+    defaultReminderIntervalDays: number | null;
     envelopeCount: number | string;
     id: string;
     name: string;
@@ -591,6 +657,9 @@ export async function listCompanyDepartments(
         w.name,
         w.slug,
         COALESCE(w.active, true) AS active,
+        w.default_expiration_days AS "defaultExpirationDays",
+        COALESCE(w.default_reminder_interval_days, 0) AS "defaultReminderIntervalDays",
+        COALESCE(w.default_max_reminders, 3) AS "defaultMaxReminders",
         w.created_at AS "createdAt",
         (
           SELECT COUNT(*)::int
@@ -608,6 +677,9 @@ export async function listCompanyDepartments(
     active: Boolean(row.active),
     companyId: row.companyId,
     createdAt: Number(row.createdAt),
+    defaultExpirationDays: row.defaultExpirationDays ?? null,
+    defaultMaxReminders: Number(row.defaultMaxReminders) || 3,
+    defaultReminderIntervalDays: Number(row.defaultReminderIntervalDays) || 0,
     envelopeCount: Number(row.envelopeCount) || 0,
     id: row.id,
     name: row.name,
@@ -677,6 +749,9 @@ export async function createCompanyDepartment(
     active: Boolean(created.active),
     companyId: created.companyId,
     createdAt: Number(created.createdAt),
+    defaultExpirationDays: null,
+    defaultMaxReminders: 3,
+    defaultReminderIntervalDays: 0,
     envelopeCount: 0,
     id: created.id,
     name: created.name,
@@ -694,6 +769,9 @@ export async function updateCompanyDepartment(
     active: boolean;
     companyId: string;
     createdAt: number | string;
+    defaultExpirationDays: number | null;
+    defaultMaxReminders: number | null;
+    defaultReminderIntervalDays: number | null;
     id: string;
     name: string;
     slug: string;
@@ -706,6 +784,9 @@ export async function updateCompanyDepartment(
         name,
         slug,
         COALESCE(active, true) AS active,
+        default_expiration_days AS "defaultExpirationDays",
+        COALESCE(default_reminder_interval_days, 0) AS "defaultReminderIntervalDays",
+        COALESCE(default_max_reminders, 3) AS "defaultMaxReminders",
         created_at AS "createdAt"
       FROM public.workspaces
       WHERE id = $1 AND company_id = $2
@@ -721,6 +802,18 @@ export async function updateCompanyDepartment(
   const nextName = input.name?.trim() ?? existing.name;
   const nextActive =
     input.active !== undefined ? input.active : Boolean(existing.active);
+  const nextExpirationDays =
+    input.defaultExpirationDays !== undefined
+      ? input.defaultExpirationDays
+      : (existing.defaultExpirationDays ?? null);
+  const nextReminderInterval =
+    input.defaultReminderIntervalDays !== undefined
+      ? input.defaultReminderIntervalDays
+      : (Number(existing.defaultReminderIntervalDays) || 0);
+  const nextMaxReminders =
+    input.defaultMaxReminders !== undefined
+      ? input.defaultMaxReminders
+      : (Number(existing.defaultMaxReminders) || 3);
 
   if (nextName.toLowerCase() !== existing.name.trim().toLowerCase()) {
     const duplicate = await queryOne<{ id: string }>(
@@ -747,6 +840,9 @@ export async function updateCompanyDepartment(
     active: boolean;
     companyId: string;
     createdAt: number | string;
+    defaultExpirationDays: number | null;
+    defaultMaxReminders: number | null;
+    defaultReminderIntervalDays: number | null;
     envelopeCount: number | string;
     id: string;
     name: string;
@@ -755,14 +851,22 @@ export async function updateCompanyDepartment(
     database,
     `
       UPDATE public.workspaces
-      SET name = $1, active = $2
-      WHERE id = $3 AND company_id = $4
+      SET
+        name = $1,
+        active = $2,
+        default_expiration_days = $3,
+        default_reminder_interval_days = $4,
+        default_max_reminders = $5
+      WHERE id = $6 AND company_id = $7
       RETURNING
         id,
         company_id AS "companyId",
         name,
         slug,
         COALESCE(active, true) AS active,
+        default_expiration_days AS "defaultExpirationDays",
+        COALESCE(default_reminder_interval_days, 0) AS "defaultReminderIntervalDays",
+        COALESCE(default_max_reminders, 3) AS "defaultMaxReminders",
         created_at AS "createdAt",
         (
           SELECT COUNT(*)::int
@@ -770,7 +874,15 @@ export async function updateCompanyDepartment(
           WHERE e.workspace_id = public.workspaces.id
         ) AS "envelopeCount"
     `,
-    [nextName, nextActive, departmentId, companyId],
+    [
+      nextName,
+      nextActive,
+      nextExpirationDays,
+      nextReminderInterval,
+      nextMaxReminders,
+      departmentId,
+      companyId,
+    ],
   );
 
   if (!updated) {
@@ -781,6 +893,9 @@ export async function updateCompanyDepartment(
     active: Boolean(updated.active),
     companyId: updated.companyId,
     createdAt: Number(updated.createdAt),
+    defaultExpirationDays: updated.defaultExpirationDays ?? null,
+    defaultMaxReminders: Number(updated.defaultMaxReminders) || 3,
+    defaultReminderIntervalDays: Number(updated.defaultReminderIntervalDays) || 0,
     envelopeCount: Number(updated.envelopeCount) || 0,
     id: updated.id,
     name: updated.name,

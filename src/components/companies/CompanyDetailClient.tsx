@@ -78,6 +78,12 @@ export function CompanyDetailClient({
   const [editingDeptId, setEditingDeptId] = useState<string | null>(null);
   const [editingDeptName, setEditingDeptName] = useState("");
   const [busyDeptId, setBusyDeptId] = useState<string | null>(null);
+  const [defaultsModalDept, setDefaultsModalDept] =
+    useState<CompanyDepartmentRecord | null>(null);
+  const [defaultExpDays, setDefaultExpDays] = useState<string>("");
+  const [defaultRemInterval, setDefaultRemInterval] = useState<string>("0");
+  const [defaultMaxRem, setDefaultMaxRem] = useState<string>("3");
+  const [savingDefaults, setSavingDefaults] = useState(false);
 
   const [toast, setToast] = useState<{
     message: string;
@@ -315,6 +321,60 @@ export function CompanyDetailClient({
       );
     } finally {
       setBusyDeptId(null);
+    }
+  };
+
+  const handleOpenDeptDefaults = (dept: CompanyDepartmentRecord) => {
+    setDefaultsModalDept(dept);
+    setDefaultExpDays(
+      dept.defaultExpirationDays !== null
+        ? String(dept.defaultExpirationDays)
+        : "",
+    );
+    setDefaultRemInterval(String(dept.defaultReminderIntervalDays ?? 0));
+    setDefaultMaxRem(String(dept.defaultMaxReminders ?? 3));
+  };
+
+  const handleSaveDeptDefaults = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!defaultsModalDept || savingDefaults) return;
+    setSavingDefaults(true);
+    try {
+      const res = await fetch(
+        `/api/companies/${encodeURIComponent(company.id)}/departments/${encodeURIComponent(defaultsModalDept.id)}`,
+        {
+          body: JSON.stringify({
+            defaultExpirationDays: defaultExpDays ? Number(defaultExpDays) : null,
+            defaultMaxReminders: Number(defaultMaxRem) || 3,
+            defaultReminderIntervalDays: Number(defaultRemInterval) || 0,
+          }),
+          headers: { "content-type": "application/json" },
+          method: "PATCH",
+        },
+      );
+      const json = (await res.json()) as {
+        department?: CompanyDepartmentRecord;
+        error?: string;
+      };
+      if (!res.ok || !json.department) {
+        throw new Error(json.error ?? "Não foi possível salvar os padrões.");
+      }
+      setDepartments((prev) =>
+        prev.map((d) => (d.id === defaultsModalDept.id ? json.department! : d)),
+      );
+      setDefaultsModalDept(null);
+      showToast(
+        "success",
+        `Padrões de prazo e lembretes salvos para "${json.department.name}".`,
+      );
+      router.refresh();
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error ? err.message : "Erro ao salvar padrões.",
+      );
+    } finally {
+      setSavingDefaults(false);
     }
   };
 
@@ -741,6 +801,15 @@ export function CompanyDetailClient({
                             <button
                               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                               disabled={isBusy}
+                              onClick={() => handleOpenDeptDefaults(dept)}
+                              title="Configurar prazo de expiração e lembretes automáticos padrão"
+                              type="button"
+                            >
+                              Padrões
+                            </button>
+                            <button
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                              disabled={isBusy}
                               onClick={() => {
                                 setEditingDeptId(dept.id);
                                 setEditingDeptName(dept.name);
@@ -771,6 +840,108 @@ export function CompanyDetailClient({
               </tbody>
             </table>
           </div>
+        </div>
+      ) : null}
+
+      {/* Modal Padrões de Expiração e Lembretes do Departamento */}
+      {defaultsModalDept ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <form
+            className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+            onSubmit={handleSaveDeptDefaults}
+          >
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Padrões — {defaultsModalDept.name}
+              </h3>
+              <p className="mt-1 text-xs text-slate-600">
+                Novos envelopes criados neste departamento herdam estes padrões
+                automaticamente quando nenhum prazo for informado.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                  htmlFor="dept-default-exp"
+                >
+                  Prazo de expiração padrão
+                </label>
+                <select
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none"
+                  id="dept-default-exp"
+                  onChange={(e) => setDefaultExpDays(e.target.value)}
+                  value={defaultExpDays}
+                >
+                  <option value="">Sem expiração automática</option>
+                  <option value="7">7 dias após o envio</option>
+                  <option value="15">15 dias após o envio</option>
+                  <option value="30">30 dias após o envio</option>
+                  <option value="60">60 dias após o envio</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                  htmlFor="dept-default-rem"
+                >
+                  Lembrete automático
+                </label>
+                <select
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none"
+                  id="dept-default-rem"
+                  onChange={(e) => setDefaultRemInterval(e.target.value)}
+                  value={defaultRemInterval}
+                >
+                  <option value="0">Desligado</option>
+                  <option value="2">A cada 2 dias</option>
+                  <option value="3">A cada 3 dias</option>
+                  <option value="5">A cada 5 dias</option>
+                  <option value="7">A cada 7 dias</option>
+                </select>
+              </div>
+
+              {Number(defaultRemInterval) > 0 ? (
+                <div>
+                  <label
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                    htmlFor="dept-default-max-rem"
+                  >
+                    Máximo de lembretes por envelope
+                  </label>
+                  <input
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                    id="dept-default-max-rem"
+                    max={20}
+                    min={1}
+                    onChange={(e) => setDefaultMaxRem(e.target.value)}
+                    type="number"
+                    value={defaultMaxRem}
+                  />
+                </div>
+              ) : null}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                disabled={savingDefaults}
+                onClick={() => setDefaultsModalDept(null)}
+                type="button"
+              >
+                Cancelar
+              </button>
+              <button
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
+                disabled={savingDefaults}
+                type="submit"
+              >
+                {savingDefaults ? "Salvando..." : "Salvar padrões"}
+              </button>
+            </div>
+          </form>
         </div>
       ) : null}
 

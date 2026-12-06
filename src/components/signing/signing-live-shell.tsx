@@ -1587,6 +1587,46 @@ export function SigningLiveShell({
               </div>
             ) : null}
 
+            {record.documents && record.documents.length > 1 ? (
+              <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Kit de documentos ({record.documents.length} arquivos neste envelope)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {record.documents.map((doc) => (
+                    <button
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                      key={doc.id}
+                      onClick={() => {
+                        const pageEl =
+                          document.querySelector(
+                            `[data-page-number="${doc.pageStart}"]`,
+                          ) ??
+                          document.querySelector(
+                            `[data-pdf-page="${doc.pageStart}"]`,
+                          );
+                        if (pageEl) {
+                          pageEl.scrollIntoView({
+                            behavior: "smooth",
+                            block: "start",
+                          });
+                        }
+                      }}
+                      type="button"
+                    >
+                      <span className="flex size-5 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-700">
+                        {doc.position}
+                      </span>
+                      <span className="max-w-[200px] truncate">{doc.title}</span>
+                      <span className="text-[11px] font-normal text-slate-500">
+                        (pág. {doc.pageStart === doc.pageEnd ? doc.pageStart : `${doc.pageStart}–${doc.pageEnd}`})
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
             <PdfContinuousViewer
               documentUrl={record.documentUrl}
               onDocumentStateChange={setPdfRenderState}
@@ -1888,17 +1928,31 @@ export function SigningLiveShell({
         >
           <label className="grid gap-1.5">
             <span className="text-[0.8125rem] font-semibold text-(--secondary)">
-              Motivo (opcional)
+              Motivo da recusa <span className="text-rose-600">*</span>{" "}
+              <span className="font-normal text-(--tertiary)">
+                (mínimo 10 caracteres)
+              </span>
             </span>
             <Textarea
               autoFocus
               className="min-h-28"
               id="signing-decline-reason"
               name="signing-decline-reason"
-              onChange={(event) => setDeclineReason(event.target.value)}
-              placeholder="Gostaria de discutir alguns termos antes..."
+              onChange={(event) => {
+                setDeclineReason(event.target.value);
+                if (declineError) setDeclineError(null);
+              }}
+              placeholder="Explique brevemente o motivo da recusa (ex.: dados incorretos na cláusula 2)..."
+              required
               value={declineReason}
             />
+            {declineReason.trim().length > 0 &&
+            declineReason.trim().length < 10 ? (
+              <span className="text-xs text-amber-700">
+                Faltam {10 - declineReason.trim().length} caractere(s) para
+                confirmar a recusa.
+              </span>
+            ) : null}
           </label>
           {declineError ? (
             <div className="notice notice-danger" role="alert">
@@ -1917,6 +1971,7 @@ export function SigningLiveShell({
               Cancelar
             </ShellButton>
             <ShellButton
+              disabled={declineReason.trim().length < 10}
               loading={isDeclining}
               onClick={handleDeclineSigning}
               variant="danger"

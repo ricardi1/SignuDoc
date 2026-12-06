@@ -253,6 +253,9 @@ async function listSignersDueForReminder(
         -- batch limit, so they cannot fill every batch.
         AND e.delivery = 'email'
         AND e.reminder_interval_days IS NOT NULL
+        AND e.reminder_interval_days > 0
+        AND COALESCE(e.reminders_sent_count, 0) < COALESCE(e.max_reminders, 3)
+        AND s.role <> 'cc'
         AND (e.expires_at IS NULL OR e.expires_at > $1)
         AND GREATEST(
           COALESCE(s.last_notified_at, 0),
