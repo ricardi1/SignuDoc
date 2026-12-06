@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { apiError } from "@/lib/api/http";
 import { handleApi } from "@/lib/api/route";
 import { getDb, queryOne } from "@/lib/db/connection";
+import { logRouteError } from "@/lib/security/logging";
+import { getRequestPathname } from "@/lib/security/request";
 import { applyPendingWatermark } from "@/lib/services/pdf-watermark";
 import {
   buildContentDisposition,
@@ -91,7 +93,14 @@ export async function GET(request: Request, context: DownloadRouteContext) {
           },
           status: 200,
         });
-      } catch {
+      } catch (error) {
+        logRouteError(error, {
+          category: "api_v1",
+          message: "Failed to load envelope PDF for API download.",
+          metadata: { envelopeId: id, isCompleted },
+          path: getRequestPathname(request),
+        });
+
         return apiError(
           500,
           "internal_error",

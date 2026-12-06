@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { getDb, queryOne } from "@/lib/db/connection";
 import { deadlineFromDays } from "@/lib/envelope-deadline";
+import { logRouteError } from "@/lib/security/logging";
+import { getRequestPathname } from "@/lib/security/request";
 import { issueSigningLink } from "@/lib/services/signing-links";
 import {
   buildVerificationCookieValue,
@@ -188,7 +190,15 @@ export async function POST(request: Request, context: InPersonStartContext) {
     );
 
     return response;
-  } catch {
+  } catch (error) {
+    logRouteError(error, {
+      category: "signing",
+      message: "Failed to start in-person signing session.",
+      metadata: { envelopeId, signerId },
+      path: getRequestPathname(request),
+      userId: session.user.id,
+    });
+
     return NextResponse.json(
       { error: "Não foi possível iniciar a assinatura presencial agora." },
       { headers: NO_STORE, status: 500 },

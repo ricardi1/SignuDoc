@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { getDb } from "@/lib/db/connection";
 import { buildReportsCsv, getReportsDataForUser } from "@/lib/reports";
+import { logRouteError } from "@/lib/security/logging";
+import { getRequestPathname } from "@/lib/security/request";
 import { resolveActiveWorkspaceFromRequest } from "@/lib/workspace-context";
 
 const noStore = { "cache-control": "private, no-store" };
@@ -47,7 +49,14 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json(report, { headers: noStore, status: 200 });
-  } catch {
+  } catch (error) {
+    logRouteError(error, {
+      category: "reports",
+      message: "Failed to generate envelopes report.",
+      path: getRequestPathname(request),
+      userId: session.user.id,
+    });
+
     return NextResponse.json(
       { error: "Não foi possível gerar o relatório." },
       { headers: noStore, status: 500 },

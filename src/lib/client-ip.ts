@@ -1,5 +1,29 @@
 import { isIP } from "node:net";
 
+type IpEnv = Record<string, string | undefined>;
+
+let warnedMissingTrustedProxyHeader = false;
+
+export function getTrustedProxyHeader(env: IpEnv = process.env): string | null {
+  const raw = env.TRUSTED_PROXY_HEADER?.trim().toLowerCase();
+  return raw ? raw : null;
+}
+
+export function warnMissingTrustedProxyHeaderOnce(env: IpEnv = process.env): void {
+  if (warnedMissingTrustedProxyHeader) {
+    return;
+  }
+  if (env.NODE_ENV !== "production") {
+    return;
+  }
+  warnedMissingTrustedProxyHeader = true;
+  console.warn(
+    "[SignuDoc Security] TRUSTED_PROXY_HEADER não está configurada em produção. " +
+      "Defina TRUSTED_PROXY_HEADER=cf-connecting-ip (ou o cabeçalho injetado pelo seu proxy reverso confiável) " +
+      "para impedir spoofing de IP em certificados PDF e rate limits.",
+  );
+}
+
 /**
  * Strips quotes, brackets, ports, and IPv4-mapped IPv6 prefix (`::ffff:`),
  * returning a validated IP string or `null` if invalid.
@@ -125,18 +149,51 @@ function resolveHeaders(reqOrHeaders: Request | Headers): Headers {
 }
 
 /**
- * Extracts the real client IP behind reverse proxies (Traefik/Coolify/Nginx/Cloudflare),
- * ignoring Docker/internal private IPs whenever a valid public IP is available.
+ * Extracts the real client IP behind reverse proxies (Traefik/Coolify/Nginx/Cloudflare).
  *
- * Precedence:
+ * When `TRUSTED_PROXY_HEADER` is configured (e.g. `cf-connecting-ip`), ONLY that header is
+ * inspected — `x-forwarded-for`, `x-real-ip`, and `forwarded` are ignored to prevent IP spoofing.
+ *
+ * Fallback precedence (when `TRUSTED_PROXY_HEADER` is unset):
  * 1. `cf-connecting-ip`
  * 2. `x-forwarded-for` (first valid non-private IP; falls back to first valid IP)
  * 3. `x-real-ip`
  * 4. `forwarded` (`for=` per RFC 7239)
  * 5. `req.ip` (if present) or `'unknown'`
  */
-export function extractClientIp(reqOrHeaders: Request | Headers): string {
+export function extractClientIp(
+  reqOrHeaders: Request | Headers,
+  env: IpEnv = process.env,
+): string {
   const headers = resolveHeaders(reqOrHeaders);
+  const trustedHeader = getTrustedProxyHeader(env);
+
+  if (trustedHeader) {
+    const rawValue = headers.get(trustedHeader);
+    if (!rawValue) {
+      return "unknown";
+    }
+
+    if (trustedHeader === "x-forwarded-for") {
+      for (const part of rawValue.split(",")) {
+        const candidate = normalizeIpCandidate(part);
+        if (candidate) {
+          return candidate;
+        }
+      }
+      return "unknown";
+    }
+
+    if (trustedHeader === "forwarded") {
+      const forwardedCandidates = parseForwardedHeader(rawValue);
+      return forwardedCandidates[0] ?? "unknown";
+    }
+
+    return normalizeIpCandidate(rawValue) ?? "unknown";
+  }
+
+  warnMissingTrustedProxyHeaderOnce(env);
+
   let firstPrivateFallback: string | null = null;
 
   const rememberFallback = (ip: string) => {

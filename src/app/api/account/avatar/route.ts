@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
+import { logRouteError } from "@/lib/security/logging";
+import { getRequestPathname } from "@/lib/security/request";
 import {
   MAX_AVATAR_BYTES,
   removeUserAvatar,
@@ -49,6 +51,13 @@ export async function POST(request: Request) {
       );
     }
 
+    logRouteError(error, {
+      category: "account",
+      message: "Failed to save account avatar.",
+      path: getRequestPathname(request),
+      userId: sessionResult.user.id,
+    });
+
     return NextResponse.json(
       { error: "Não foi possível salvar a foto de perfil." },
       { headers: NO_STORE, status: 500 },
@@ -68,7 +77,14 @@ export async function DELETE(request: Request) {
       { avatarUrl: null },
       { headers: NO_STORE, status: 200 },
     );
-  } catch {
+  } catch (error) {
+    logRouteError(error, {
+      category: "account",
+      message: "Failed to remove account avatar.",
+      path: getRequestPathname(request),
+      userId: sessionResult.user.id,
+    });
+
     return NextResponse.json(
       { error: "Não foi possível remover a foto de perfil." },
       { headers: NO_STORE, status: 500 },

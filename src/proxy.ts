@@ -88,7 +88,7 @@ function buildContentSecurityPolicy(frameAncestors: string) {
       [
         "'self'",
         "'unsafe-inline'",
-        "'unsafe-eval'",
+        !isProductionEnvironment() && "'unsafe-eval'",
         "blob:",
         "https://static.cloudflareinsights.com",
         preview && "https://vercel.live",

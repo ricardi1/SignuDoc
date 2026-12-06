@@ -1,8 +1,12 @@
-import { extractClientIp } from "../client-ip.ts";
+import { extractClientIp, getTrustedProxyHeader } from "../client-ip.ts";
 
 type IpEnv = Record<string, string | undefined>;
 
 export function getClientIpHeaderNames(env: IpEnv = process.env): string[] {
+  const trustedHeader = getTrustedProxyHeader(env);
+  if (trustedHeader) {
+    return [trustedHeader];
+  }
   return env.VERCEL === "1"
     ? ["cf-connecting-ip", "x-vercel-forwarded-for", "x-forwarded-for", "x-real-ip", "forwarded"]
     : ["cf-connecting-ip", "x-forwarded-for", "x-real-ip", "forwarded"];
@@ -10,9 +14,9 @@ export function getClientIpHeaderNames(env: IpEnv = process.env): string[] {
 
 export function getClientIpAddress(
   headers: Headers,
-  _env: IpEnv = process.env,
+  env: IpEnv = process.env,
 ): string | null {
-  const ip = extractClientIp(headers);
+  const ip = extractClientIp(headers, env);
   return ip === "unknown" ? null : ip;
 }
 

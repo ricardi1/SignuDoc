@@ -17,6 +17,7 @@ import {
 } from "./branding.ts";
 import { getDb, queryOne, type DbExecutor } from "./db/connection.ts";
 import { standardDisclosureTemplate } from "./electronic-records-disclosure.ts";
+import { logRouteError } from "./security/logging.ts";
 import {
   decryptPrivateKey,
   encryptPrivateKey,
@@ -138,7 +139,11 @@ function openEvolutionApiKey(
       encrypted,
       secretKeyFor(EVOLUTION_KEY_CONTEXT, env),
     );
-  } catch {
+  } catch (error) {
+    logRouteError(error, {
+      category: "workspace_settings",
+      message: "Failed to decrypt workspace integration secret.",
+    });
     return null;
   }
 }

@@ -113,6 +113,7 @@ export function PdfContinuousViewer({
       try {
         const pdfjs = await loadPdfJsModule();
         loadingTask = pdfjs.getDocument({
+          isEvalSupported: false,
           standardFontDataUrl: PDF_JS_STANDARD_FONT_DATA_URL,
           url: documentUrl,
         });

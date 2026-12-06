@@ -1,6 +1,8 @@
 import { isAdminUser } from "@/lib/auth/admin";
 import { getAuthSessionFromHeaders } from "@/lib/auth/server";
 import { getDb, queryOne } from "@/lib/db/connection";
+import { logRouteError } from "@/lib/security/logging";
+import { getRequestPathname } from "@/lib/security/request";
 import { readUserAvatar } from "@/lib/user-avatar";
 
 type Context = { params: Promise<{ id: string }> };
@@ -74,7 +76,15 @@ export async function GET(request: Request, context: Context) {
       },
       status: 200,
     });
-  } catch {
+  } catch (error) {
+    logRouteError(error, {
+      category: "account",
+      message: "Failed to load user avatar.",
+      metadata: { targetUserId: id },
+      path: getRequestPathname(request),
+      userId: session.user.id,
+    });
+
     return new Response(null, {
       headers: { "cache-control": "no-store" },
       status: 500,

@@ -1,5 +1,6 @@
 import { getDb, queryMany, queryOne, type DbExecutor } from "./db/connection.ts";
 import { createRecipientDownloadLink } from "./downloads.ts";
+import { logRouteError } from "./security/logging.ts";
 import { hashOpaqueToken } from "./services/opaque-tokens.ts";
 import type { PublicSignerSummary } from "./signing-format.ts";
 
@@ -109,7 +110,12 @@ export async function getPublicSigningContext(
           { database },
         );
         downloadUrl = `/api/download/${encodeURIComponent(issued.token)}`;
-      } catch {
+      } catch (error) {
+        logRouteError(error, {
+          category: "signing",
+          message: "Failed to issue signed document download link.",
+          metadata: { envelopeId: row.envelopeId, signerId: row.signerId },
+        });
         downloadUrl = null;
       }
     }
@@ -132,7 +138,11 @@ export async function getPublicSigningContext(
       totalSigners: signers.length,
       workspaceId: row.workspaceId,
     };
-  } catch {
+  } catch (error) {
+    logRouteError(error, {
+      category: "signing",
+      message: "Failed to load public signing context.",
+    });
     return empty;
   }
 }

@@ -1,3 +1,4 @@
+import { logRouteError } from "./security/logging.ts";
 import { ServiceConfigurationError } from "./services/service-config.ts";
 import { getSettings, type ResolvedSettings } from "./settings.ts";
 import { getEnv, type EnvSource } from "./utils/env.ts";
@@ -31,7 +32,11 @@ export async function findPublicSupportAddress(
     const { supportAddress } = await loadSettings(env);
 
     return supportAddress?.trim() || null;
-  } catch {
+  } catch (error) {
+    logRouteError(error, {
+      category: "settings",
+      message: "Failed to load public support contact address from settings.",
+    });
     return null;
   }
 }

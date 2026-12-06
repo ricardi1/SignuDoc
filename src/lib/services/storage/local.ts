@@ -12,6 +12,7 @@ import {
 import path from "node:path";
 import { Readable } from "node:stream";
 
+import { logRouteError } from "../../security/logging.ts";
 import { type EnvSource, readEnv } from "../../utils/env.ts";
 import {
   normalizeStorageKey,
@@ -130,7 +131,13 @@ export function createLocalStorageService({
       return JSON.parse(
         await readFile(`${objectPath}${METADATA_SUFFIX}`, "utf8"),
       ) as LocalObjectMetadata;
-    } catch {
+    } catch (error) {
+      if (!isMissingFileError(error)) {
+        logRouteError(error, {
+          category: "storage",
+          message: "Failed to read local storage metadata sidecar.",
+        });
+      }
       return {};
     }
   }

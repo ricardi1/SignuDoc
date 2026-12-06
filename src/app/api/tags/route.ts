@@ -8,6 +8,8 @@ import {
   listTags,
   OrganizationMutationError,
 } from "@/lib/folders-tags";
+import { logRouteError } from "@/lib/security/logging";
+import { getRequestPathname } from "@/lib/security/request";
 import { resolveActiveWorkspaceFromRequest } from "@/lib/workspace-context";
 
 const noStore = { "cache-control": "private, no-store" };
@@ -28,7 +30,14 @@ export async function GET(request: Request) {
     );
     const tags = await listTags(database, activeWorkspace.id);
     return NextResponse.json({ tags }, { headers: noStore, status: 200 });
-  } catch {
+  } catch (error) {
+    logRouteError(error, {
+      category: "tags",
+      message: "Failed to list workspace tags.",
+      path: getRequestPathname(request),
+      userId: sessionResult.user.id,
+    });
+
     return NextResponse.json(
       { error: "Não foi possível carregar as etiquetas." },
       { headers: noStore, status: 500 },

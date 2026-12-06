@@ -118,6 +118,7 @@ export function decryptPrivateKey(value: string, key: Buffer): string | null {
       decipher.final(),
     ]).toString("utf8");
   } catch {
+    // Expected when ciphertext is corrupted, key rotated, or caller probes legacy plaintext.
     return null;
   }
 }

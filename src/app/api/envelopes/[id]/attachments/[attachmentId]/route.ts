@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import { getDb } from "@/lib/db/connection";
 import { resolveEnvelopeViewerAccess } from "@/lib/envelope-access";
+import { logRouteError } from "@/lib/security/logging";
+import { getRequestPathname } from "@/lib/security/request";
 import { getAttachmentForEnvelope } from "@/lib/signer-attachments";
 import {
   buildContentDisposition,
@@ -75,7 +77,15 @@ export async function GET(
       },
       status: 200,
     });
-  } catch {
+  } catch (error) {
+    logRouteError(error, {
+      category: "envelope",
+      message: "Failed to download envelope attachment.",
+      metadata: { attachmentId, envelopeId: id },
+      path: getRequestPathname(request),
+      userId: session.user.id,
+    });
+
     return NextResponse.json(
       { error: "Não foi possível baixar o anexo agora." },
       { headers: NO_STORE, status: 500 },

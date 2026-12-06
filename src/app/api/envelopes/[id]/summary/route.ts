@@ -173,7 +173,15 @@ export async function GET(
         statusCode: row.statusCode !== null ? Number(row.statusCode) : null,
         success: Boolean(row.success),
       }));
-    } catch {
+    } catch (error) {
+      logRouteError(error, {
+        category: "webhook",
+        ipAddress: getClientIpAddress(request.headers),
+        message: "Failed to load webhook deliveries for envelope summary.",
+        metadata: { envelopeId: id },
+        path: getRequestPathname(request),
+        userId: sessionResult.user.id,
+      });
       webhookDeliveries = [];
     }
 

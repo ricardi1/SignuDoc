@@ -22,6 +22,7 @@ import {
   scheduleAccountClosure,
 } from "./retention.ts";
 import { resolvePublicSupportAddress } from "./public-contact.ts";
+import { logRouteError } from "./security/logging.ts";
 import type { RequestClient } from "./security/request.ts";
 import { createEmailService } from "./services/email.ts";
 import { recordSystemAuditEvent } from "./services/system-audit.ts";
@@ -170,7 +171,12 @@ export async function updateSenderProfile(
     if (result.rowCount !== 1) {
       throw new Error("Profile update affected an unexpected number of rows.");
     }
-  } catch {
+  } catch (error) {
+    logRouteError(error, {
+      category: "account",
+      message: "Failed to update sender profile.",
+      userId,
+    });
     throw new AccountMutationError("Não foi possível atualizar seu perfil.", 500);
   }
 

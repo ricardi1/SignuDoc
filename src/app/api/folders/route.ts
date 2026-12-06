@@ -8,6 +8,8 @@ import {
   listFolders,
   OrganizationMutationError,
 } from "@/lib/folders-tags";
+import { logRouteError } from "@/lib/security/logging";
+import { getRequestPathname } from "@/lib/security/request";
 import { resolveActiveWorkspaceFromRequest } from "@/lib/workspace-context";
 
 const noStore = { "cache-control": "private, no-store" };
@@ -28,7 +30,14 @@ export async function GET(request: Request) {
     );
     const folders = await listFolders(database, activeWorkspace.id);
     return NextResponse.json({ folders }, { headers: noStore, status: 200 });
-  } catch {
+  } catch (error) {
+    logRouteError(error, {
+      category: "folders",
+      message: "Failed to list workspace folders.",
+      path: getRequestPathname(request),
+      userId: sessionResult.user.id,
+    });
+
     return NextResponse.json(
       { error: "Não foi possível carregar as pastas." },
       { headers: noStore, status: 500 },

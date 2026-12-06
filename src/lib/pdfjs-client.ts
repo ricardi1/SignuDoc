@@ -68,6 +68,7 @@ export async function assertPdfPreviewRenderable(
   try {
     loadingTask = pdfjs.getDocument({
       data: pdfBytes,
+      isEvalSupported: false,
       standardFontDataUrl: PDF_JS_STANDARD_FONT_DATA_URL,
     });
     documentProxy = await loadingTask.promise;

@@ -25,9 +25,11 @@ export async function renderPdfThumbnail(
       ? {
           // pdf.js takes ownership of the buffer it is given.
           data: source.slice(),
+          isEvalSupported: false,
           standardFontDataUrl: PDF_JS_STANDARD_FONT_DATA_URL,
         }
       : {
+          isEvalSupported: false,
           standardFontDataUrl: PDF_JS_STANDARD_FONT_DATA_URL,
           url: source.url,
         },

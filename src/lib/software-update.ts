@@ -5,6 +5,8 @@
 // per address, and a Vercel function shares its address with others, so the
 // answer is kept for a while and a failure is reported, never thrown.
 
+import { logRouteError } from "./security/logging.ts";
+
 export const UPSTREAM_OWNER = "NYLLON-SOFTWARE";
 export const UPSTREAM_REPO = "SignuDoc";
 export const UPSTREAM_SLUG = `${UPSTREAM_OWNER}/${UPSTREAM_REPO}`;
@@ -278,7 +280,11 @@ async function fetchLatest(
       },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-  } catch {
+  } catch (error) {
+    logRouteError(error, {
+      category: "updates",
+      message: "Failed to reach GitHub releases API during update check.",
+    });
     return fail(
       "Não foi possível conectar ao GitHub. Tente novamente em alguns minutos.",
     );
