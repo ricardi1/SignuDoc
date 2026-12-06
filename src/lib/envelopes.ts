@@ -312,6 +312,7 @@ type SignerRow = {
 };
 
 type FieldRow = {
+  autoFillSource?: string | null;
   checked: boolean | null;
   createdAt: number;
   envelopeId: string;
@@ -321,6 +322,7 @@ type FieldRow = {
   imageKey: string | null;
   inputMethod: FieldRecord["inputMethod"] | null;
   label: string | null;
+  maskBackground?: boolean | null;
   options: string[] | null;
   page: number;
   required: boolean;
@@ -1215,6 +1217,7 @@ function mapEnvelopePageRow(row: EnvelopePageRow): EnvelopePageRecord {
 
 function mapFieldRow(row: FieldRow): PersistedFieldRecord {
   return fieldRecordSchema.parse({
+    ...(row.autoFillSource ? { autoFillSource: row.autoFillSource } : {}),
     checked: row.checked,
     createdAt: row.createdAt,
     envelopeId: row.envelopeId,
@@ -1224,6 +1227,7 @@ function mapFieldRow(row: FieldRow): PersistedFieldRecord {
     imageKey: row.imageKey,
     inputMethod: row.inputMethod,
     label: row.label ?? undefined,
+    ...(row.maskBackground ? { maskBackground: true } : {}),
     options: row.options ?? undefined,
     page: row.page,
     required: row.required,
@@ -1540,6 +1544,8 @@ async function listFieldsForEnvelopeIds(
           options,
           group_id AS "groupId",
           replica_group_id AS "replicaGroupId",
+          mask_background AS "maskBackground",
+          auto_fill_source AS "autoFillSource",
           submitted_at AS "submittedAt",
           created_at AS "createdAt",
           updated_at AS "updatedAt"
@@ -1589,6 +1595,8 @@ async function listFieldsForEnvelopeIds(
           options,
           group_id AS "groupId",
           NULL::text AS "replicaGroupId",
+          false AS "maskBackground",
+          NULL::text AS "autoFillSource",
           submitted_at AS "submittedAt",
           created_at AS "createdAt",
           updated_at AS "updatedAt"
@@ -1665,6 +1673,7 @@ const dashboardStatusLabels: Record<EnvelopeRecord["status"], string> = {
   completed: "Concluído",
   declined: "Recusado",
   draft: "Rascunho",
+  queued: "Na fila",
   sent: "Enviado",
   voided: "Cancelado",
 };
@@ -2141,7 +2150,10 @@ export type DashboardEnvelopePage = {
 };
 
 export type DashboardEnvelopeFilters = Partial<EnvelopeListFilters> & {
+  batchKey?: string;
+  competencia?: string;
   statusChip?: DashboardStatusChip;
+  tipoDocumento?: string;
 };
 
 export async function listEnvelopesForUser(
@@ -2257,7 +2269,8 @@ async function listEnvelopes(
   filters: DashboardEnvelopeFilters,
   database: DbExecutor,
 ): Promise<DashboardEnvelopePage> {
-  const { statusChip, ...restFilters } = filters;
+  const { batchKey, competencia, statusChip, tipoDocumento, ...restFilters } =
+    filters;
   const parsedFilters = envelopeListFiltersSchema.parse(restFilters);
   // Lists of other people's envelopes name and search each sender.
   const showsSenders = scope !== "mine";
@@ -2268,6 +2281,24 @@ async function listEnvelopes(
   if (parsedFilters.workspaceId) {
     clauses.push(`workspace_id = $${String(nextParamIndex)}`);
     values.push(parsedFilters.workspaceId);
+    nextParamIndex += 1;
+  }
+
+  if (batchKey?.trim()) {
+    clauses.push(`batch_key = $${String(nextParamIndex)}`);
+    values.push(batchKey.trim());
+    nextParamIndex += 1;
+  }
+
+  if (tipoDocumento?.trim()) {
+    clauses.push(`metadata->>'tipo_documento' = $${String(nextParamIndex)}`);
+    values.push(tipoDocumento.trim());
+    nextParamIndex += 1;
+  }
+
+  if (competencia?.trim()) {
+    clauses.push(`metadata->>'competencia' = $${String(nextParamIndex)}`);
+    values.push(competencia.trim());
     nextParamIndex += 1;
   }
 
@@ -2305,12 +2336,14 @@ async function listEnvelopes(
     const searchPlaceholder = `$${String(nextParamIndex)}`;
     const digitsOnly = parsedFilters.search.replace(/\D/g, "");
     let digitsClause = "";
+    let metaDigitsClause = "";
     values.push(`%${escapeLike(parsedFilters.search.toLowerCase())}%`);
     nextParamIndex += 1;
 
     if (digitsOnly.length >= 3) {
       const digitsPlaceholder = `$${String(nextParamIndex)}`;
       digitsClause = ` OR regexp_replace(COALESCE(signers.tax_id, ''), '[^0-9]', '', 'g') LIKE ${digitsPlaceholder} ESCAPE '\\'`;
+      metaDigitsClause = ` OR regexp_replace(COALESCE(metadata->>'cpf', ''), '[^0-9]', '', 'g') LIKE ${digitsPlaceholder} ESCAPE '\\'`;
       values.push(`%${escapeLike(digitsOnly)}%`);
       nextParamIndex += 1;
     }
@@ -2318,6 +2351,13 @@ async function listEnvelopes(
     clauses.push(
       `(
         lower(title) LIKE ${searchPlaceholder} ESCAPE '\\'
+        OR lower(COALESCE(batch_key, '')) LIKE ${searchPlaceholder} ESCAPE '\\'
+        OR lower(COALESCE(batch_label, '')) LIKE ${searchPlaceholder} ESCAPE '\\'
+        OR lower(COALESCE(external_ref, '')) LIKE ${searchPlaceholder} ESCAPE '\\'
+        OR lower(COALESCE(metadata->>'chapa', '')) LIKE ${searchPlaceholder} ESCAPE '\\'
+        OR lower(COALESCE(metadata->>'coligada', '')) LIKE ${searchPlaceholder} ESCAPE '\\'
+        OR lower(COALESCE(metadata->>'tipo_documento', '')) LIKE ${searchPlaceholder} ESCAPE '\\'
+        OR lower(COALESCE(metadata->>'competencia', '')) LIKE ${searchPlaceholder} ESCAPE '\\'${metaDigitsClause}
         OR EXISTS (
           SELECT 1
           FROM signers
@@ -4920,9 +4960,11 @@ export async function replaceDraftEnvelopeFields(
             updated_at,
             options,
             group_id,
-            replica_group_id
+            replica_group_id,
+            mask_background,
+            auto_fill_source
           ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL, NULL, NULL, NULL, NULL, $12, $13, $14::jsonb, $15, $16
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL, NULL, NULL, NULL, NULL, $12, $13, $14::jsonb, $15, $16, $17, $18
           )
         `,
         [
@@ -4944,6 +4986,8 @@ export async function replaceDraftEnvelopeFields(
             : null,
           field.groupId ?? null,
           field.replicaGroupId ?? null,
+          Boolean(field.maskBackground),
+          field.autoFillSource ?? null,
         ],
       );
     }

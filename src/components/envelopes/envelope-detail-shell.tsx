@@ -75,7 +75,7 @@ type EnvelopeDetailShellProps = {
   scheduledDeletion?: EnvelopeDeletionNotice;
 };
 
-type EnvelopeStatus = "draft" | "sent" | "completed" | "declined" | "voided";
+type EnvelopeStatus = "draft" | "queued" | "sent" | "completed" | "declined" | "voided";
 
 type SignerStatus = "signed" | "waiting" | "declined" | "pending";
 
@@ -126,6 +126,7 @@ const statusPillClasses: Record<EnvelopeStatus, string> = {
   completed: "pill-success",
   declined: "pill-danger",
   draft: "pill-neutral",
+  queued: "pill-accent",
   sent: "pill-accent",
   voided: "pill-neutral",
 };
@@ -134,6 +135,7 @@ const statusLabelMap: Record<EnvelopeStatus, string> = {
   completed: "Concluído",
   declined: "Recusado",
   draft: "Rascunho",
+  queued: "Na fila",
   sent: "Enviado",
   voided: "Cancelado",
 };

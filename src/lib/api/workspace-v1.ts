@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import {
+  listEffectiveAnchorRulesForWorkspace,
+  type AnchorRuleRecord,
+} from "@/lib/anchor-rules";
 import { getDb, queryMany, queryOne } from "@/lib/db/connection";
 import {
   createDraftEnvelope,
@@ -14,14 +18,19 @@ import { setEnvelopeOrganization } from "@/lib/folders-tags";
 import {
   computeAnchorFieldRect,
   extractPdfAnchorMatches,
+  scanPdfDynamicAnchors,
   selectAnchorMatches,
+  type DynamicPdfAnchorMatch,
   type PdfAnchorMatch,
 } from "@/lib/pdf-anchors";
 import { normalizeBrazilPhone } from "@/lib/phone";
+import { logRouteError } from "@/lib/security/logging";
+import { recordAuditEvent } from "@/lib/services/audit";
 import { normalizeTaxId } from "@/lib/tax-id";
 import { MAX_UPLOAD_SIZE_BYTES } from "@/lib/types/domain";
 import { resolveAppUrl } from "@/lib/utils/env";
 import type { AuthenticatedWorkspaceApiKey } from "@/lib/workspace-api-keys";
+import { resolveWorkspaceBySlug } from "@/lib/workspaces";
 
 const NO_STORE = { "cache-control": "private, no-store" };
 
@@ -64,8 +73,18 @@ const rootAnchorFieldInputSchema = anchorFieldInputSchema.extend({
   signer_index: z.number().int().min(0).optional(),
 });
 
+const anchorRoleSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9_]{1,40}$/, "anchorRole deve conter apenas letras, números e underline.")
+  .nullable()
+  .optional();
+
 const signerInputSchema = z.object({
+  anchorRole: anchorRoleSchema,
   anchor_fields: z.array(anchorFieldInputSchema).optional(),
+  anchor_role: anchorRoleSchema,
   email: z.string().trim().email("E-mail do signatário inválido."),
   fields: z.array(fieldInputSchema).optional(),
   name: z.string().trim().min(1, "Nome do signatário é obrigatório.").max(160),
@@ -75,11 +94,24 @@ const signerInputSchema = z.object({
   tax_id: z.string().trim().max(32).nullable().optional(),
 });
 
+const envelopeMetadataSchema = z
+  .record(z.string().trim().min(1).max(64), z.union([z.string().max(240), z.number(), z.boolean(), z.null()]))
+  .optional();
+
 export const workspaceV1CreateEnvelopeSchema = z.object({
+  batchKey: z.string().trim().min(1).max(120).nullable().optional(),
+  batchLabel: z.string().trim().min(1).max(160).nullable().optional(),
+  batch_key: z.string().trim().min(1).max(120).nullable().optional(),
+  batch_label: z.string().trim().min(1).max(160).nullable().optional(),
+  dispatchMode: z.enum(["immediate", "queued"]).optional(),
+  dispatch_mode: z.enum(["immediate", "queued"]).optional(),
+  externalRef: z.string().trim().min(1).max(160).nullable().optional(),
   external_id: z.string().trim().min(1).max(160).nullable().optional(),
+  external_ref: z.string().trim().min(1).max(160).nullable().optional(),
   fields: z.array(rootAnchorFieldInputSchema).optional(),
   file_name: z.string().trim().min(1).max(255).optional().default("documento.pdf"),
   folder_id: z.string().trim().min(1).nullable().optional(),
+  metadata: envelopeMetadataSchema,
   pdf_base64: z.string().trim().min(1, "O campo pdf_base64 é obrigatório."),
   request_geolocation: z.boolean().optional().default(false),
   require_whatsapp_otp: z.boolean().optional().default(false),
@@ -93,6 +125,7 @@ export const workspaceV1CreateEnvelopeSchema = z.object({
     .trim()
     .min(1, "O campo title é obrigatório.")
     .max(160, "O título pode ter no máximo 160 caracteres."),
+  workspace: z.string().trim().toLowerCase().min(1).max(64).optional(),
 });
 
 function normalizeBaseUrl(): string {
@@ -310,6 +343,72 @@ export async function handleWorkspaceV1CreateEnvelope(
 
   const database = getDb();
 
+  // Enforce strict workspace isolation if caller explicitly named a workspace slug.
+  if (input.workspace) {
+    const requestedWs = await resolveWorkspaceBySlug(input.workspace, database);
+    if (!requestedWs) {
+      return NextResponse.json(
+        { error: `Workspace '${input.workspace}' não encontrado.` },
+        { headers: NO_STORE, status: 404 },
+      );
+    }
+    if (requestedWs.id !== auth.workspaceId) {
+      return NextResponse.json(
+        {
+          error:
+            "Esta chave de API não tem permissão para criar envelopes neste workspace.",
+        },
+        { headers: NO_STORE, status: 403 },
+      );
+    }
+  }
+
+  const batchKey = input.batchKey ?? input.batch_key ?? null;
+  const batchLabel = input.batchLabel ?? input.batch_label ?? null;
+  const externalRef = input.externalRef ?? input.external_ref ?? null;
+  const dispatchMode = input.dispatchMode ?? input.dispatch_mode ?? "immediate";
+  const metadataJson = input.metadata ?? {};
+
+  // Idempotency by (workspace_id, external_ref): return existing envelope without duplicating.
+  if (externalRef) {
+    const existingByRef = await queryOne<{
+      batchKey: string | null;
+      externalId: string | null;
+      externalRef: string | null;
+      id: string;
+      status: string;
+    }>(
+      database,
+      `
+        SELECT
+          id,
+          status,
+          external_id AS "externalId",
+          external_ref AS "externalRef",
+          batch_key AS "batchKey"
+        FROM public.envelopes
+        WHERE workspace_id = $1 AND external_ref = $2
+        LIMIT 1
+      `,
+      [auth.workspaceId, externalRef],
+    );
+
+    if (existingByRef) {
+      return NextResponse.json(
+        {
+          batchKey: existingByRef.batchKey,
+          externalRef: existingByRef.externalRef,
+          external_id: existingByRef.externalId,
+          id: existingByRef.id,
+          idempotent: true,
+          status: existingByRef.status,
+          workspace_id: auth.workspaceId,
+        },
+        { headers: NO_STORE, status: 200 },
+      );
+    }
+  }
+
   // Validate folder_id belongs to the API key's workspace if provided.
   if (input.folder_id) {
     const folder = await queryOne<{ id: string }>(
@@ -365,20 +464,30 @@ export async function handleWorkspaceV1CreateEnvelope(
   const envelopeId = draft.envelope.id;
 
   try {
-    // Persist external_id and security flags on the envelope.
+    // Persist external_id, batching, idempotency external_ref, metadata, dispatch_mode and security flags.
     await database.query(
       `
         UPDATE envelopes
         SET
           external_id = $1,
           require_whatsapp_otp = $2,
-          request_geolocation = $3
-        WHERE id = $4
+          request_geolocation = $3,
+          batch_key = $4,
+          batch_label = $5,
+          external_ref = $6,
+          metadata = $7::jsonb,
+          dispatch_mode = $8
+        WHERE id = $9
       `,
       [
         input.external_id ?? null,
         input.require_whatsapp_otp,
         input.request_geolocation,
+        batchKey,
+        batchLabel,
+        externalRef,
+        JSON.stringify(metadataJson),
+        dispatchMode,
         envelopeId,
       ],
     );
@@ -416,6 +525,47 @@ export async function handleWorkspaceV1CreateEnvelope(
       },
       database,
     );
+
+    // Persist optional anchor_role on each signer
+    for (let i = 0; i < savedSigners.signers.length; i += 1) {
+      const savedSigner = savedSigners.signers[i]!;
+      const sourceSigner = sortedSigners[i];
+      const resolvedAnchorRole =
+        sourceSigner?.anchorRole ?? sourceSigner?.anchor_role ?? null;
+      if (resolvedAnchorRole) {
+        await database.query(
+          `UPDATE public.signers SET anchor_role = $1 WHERE id = $2`,
+          [resolvedAnchorRole, savedSigner.id],
+        );
+      }
+    }
+
+    const hasRoleBasedAnchors = sortedSigners.some(
+      (s) => Boolean(s.anchorRole ?? s.anchor_role),
+    );
+    let dynamicMatches: DynamicPdfAnchorMatch[] = [];
+    let workspaceAnchorRules: AnchorRuleRecord[] = [];
+    if (hasRoleBasedAnchors) {
+      try {
+        [workspaceAnchorRules, dynamicMatches] = await Promise.all([
+          listEffectiveAnchorRulesForWorkspace(auth.workspaceId, database),
+          scanPdfDynamicAnchors(pdfBytes),
+        ]);
+      } catch (scanError) {
+        logRouteError(scanError, {
+          category: "anchor_engine",
+          message: "Failed to scan dynamic [[PREFIXO_PAPEL]] anchors from PDF.",
+          metadata: { envelopeId, workspaceId: auth.workspaceId },
+          path: "/api/v1/envelopes",
+        });
+      }
+    }
+    const activeRulesByPrefix = new Map<string, AnchorRuleRecord>();
+    for (const rule of workspaceAnchorRules) {
+      if (rule.active) {
+        activeRulesByPrefix.set(rule.prefix.toUpperCase(), rule);
+      }
+    }
 
     // Collect all requested anchor_fields (signer-level + root-level)
     const rootAnchorFieldsBySignerIndex = new Map<
@@ -492,8 +642,10 @@ export async function handleWorkspaceV1CreateEnvelope(
     // per signer/witness when send_immediately is true so integrations don't fail.
     const maxPage = Math.max(1, draft.envelope.pageCount || 1);
     const fieldsToSave: Array<{
+      autoFillSource?: string | null;
       height: number;
       label?: string;
+      maskBackground?: boolean;
       page: number;
       required: boolean;
       signerId: string;
@@ -503,6 +655,8 @@ export async function handleWorkspaceV1CreateEnvelope(
       y: number;
     }> = [];
 
+    let totalDynamicAnchorMatched = 0;
+
     savedSigners.signers.forEach((savedSigner, index) => {
       const sourceSigner = sortedSigners[index];
       const explicitFields = sourceSigner?.fields ?? [];
@@ -510,7 +664,70 @@ export async function handleWorkspaceV1CreateEnvelope(
         ...(sourceSigner?.anchor_fields ?? []),
         ...(rootAnchorFieldsBySignerIndex.get(index) ?? []),
       ];
+      const signerAnchorRole = (
+        sourceSigner?.anchorRole ??
+        sourceSigner?.anchor_role ??
+        ""
+      )
+        .trim()
+        .toUpperCase();
       let placedForSigner = 0;
+
+      // 1) Configurable Anchor Engine: match [[PREFIXO_PAPEL]] against signer's anchorRole
+      if (signerAnchorRole && dynamicMatches.length > 0) {
+        const matchesForRole = dynamicMatches.filter(
+          (m) => m.role === signerAnchorRole,
+        );
+        const matchesByPrefix = new Map<string, DynamicPdfAnchorMatch[]>();
+        for (const m of matchesForRole) {
+          const list = matchesByPrefix.get(m.prefix) ?? [];
+          list.push(m);
+          matchesByPrefix.set(m.prefix, list);
+        }
+
+        for (const [prefix, prefixMatches] of matchesByPrefix.entries()) {
+          const rule = activeRulesByPrefix.get(prefix);
+          if (!rule) {
+            continue;
+          }
+          const selectedMatches = rule.applyAllOccurrences
+            ? prefixMatches
+            : [prefixMatches[prefixMatches.length - 1]!];
+
+          for (const match of selectedMatches) {
+            const rect = computeAnchorFieldRect(match, {
+              height: rule.height,
+              width: rule.width,
+              xOffset: rule.offsetX,
+              yOffset: rule.offsetY,
+            });
+            const mappedType =
+              rule.fieldType === "cpf" ? "text" : rule.fieldType;
+            fieldsToSave.push({
+              ...(rule.fieldType === "cpf" ? { autoFillSource: "cpf", label: "CPF" } : {}),
+              height: rect.height,
+              maskBackground: rule.maskBackground,
+              page: Math.min(Math.max(1, rect.pageNumber), maxPage),
+              required: rule.required,
+              signerId: savedSigner.id,
+              type: mappedType,
+              width: rect.width,
+              x: rect.x,
+              y: rect.y,
+            });
+            placedForSigner += 1;
+            totalDynamicAnchorMatched += 1;
+            anchorResolution.matched.push({
+              anchor_tag: match.tag,
+              page: rect.pageNumber,
+              signer_email: savedSigner.email,
+              type: rule.fieldType,
+              x: Number(rect.x.toFixed(4)),
+              y: Number(rect.y.toFixed(4)),
+            });
+          }
+        }
+      }
 
       for (const af of signerAnchorFields) {
         const selected = selectAnchorMatches(
@@ -608,7 +825,7 @@ export async function handleWorkspaceV1CreateEnvelope(
 
       if (
         placedForSigner === 0 &&
-        input.send_immediately &&
+        (input.send_immediately || dispatchMode === "queued") &&
         savedSigner.role !== "approver"
       ) {
         // Place default signature box near the bottom of the last page.
@@ -636,10 +853,38 @@ export async function handleWorkspaceV1CreateEnvelope(
       );
     }
 
+    // Safe fallback warning recorded in audit history when anchorRole was requested but no anchor matched
+    if (hasRoleBasedAnchors && totalDynamicAnchorMatched === 0) {
+      await recordAuditEvent(
+        {
+          actorType: "system",
+          envelopeId,
+          event: "created",
+          metadata: {
+            anchorFallback: true,
+            warning:
+              "Nenhuma âncora [[PREFIXO_PAPEL]] encontrada no PDF; aplicado posicionamento fallback.",
+          },
+        },
+        database,
+      ).catch(() => undefined);
+    }
+
     const issuedSigningUrls = new Map<string, string>();
     let finalStatus: string = "draft";
 
-    if (input.send_immediately) {
+    if (dispatchMode === "queued") {
+      const queuedAt = Math.floor(Date.now() / 1000);
+      await database.query(
+        `
+          UPDATE public.envelopes
+          SET status = 'queued', queued_at = $1, updated_at = $1
+          WHERE id = $2
+        `,
+        [queuedAt, envelopeId],
+      );
+      finalStatus = "queued";
+    } else if (input.send_immediately) {
       const senderUser = await queryOne<{ email: string; name: string }>(
         database,
         `SELECT email, name FROM public."user" WHERE id = $1 LIMIT 1`,
@@ -669,10 +914,21 @@ export async function handleWorkspaceV1CreateEnvelope(
 
     return NextResponse.json(
       {
-        ...(hasAnchorRequests ? { anchor_resolution: anchorResolution } : {}),
+        ...(hasAnchorRequests || hasRoleBasedAnchors
+          ? { anchor_resolution: anchorResolution }
+          : {}),
+        batchKey,
+        batchLabel,
+        dispatchMode,
+        externalRef,
         external_id: input.external_id ?? null,
         id: envelopeId,
-        signers: savedSigners.signers.map((signer) => ({
+        metadata: metadataJson,
+        signers: savedSigners.signers.map((signer, idx) => ({
+          anchorRole:
+            sortedSigners[idx]?.anchorRole ??
+            sortedSigners[idx]?.anchor_role ??
+            null,
           email: signer.email,
           id: signer.id,
           name: signer.name,

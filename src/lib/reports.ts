@@ -56,6 +56,7 @@ const STATUS_LABELS: Record<EnvelopeStatus, string> = {
   completed: "Concluído",
   declined: "Recusado",
   draft: "Rascunho",
+  queued: "Na fila",
   sent: "Enviado",
   voided: "Cancelado",
 };

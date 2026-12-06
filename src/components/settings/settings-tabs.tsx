@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Anchor,
   Bell,
   Building2,
   KeyRound,
@@ -13,6 +14,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { AnchorRulesPanel } from "@/components/settings/AnchorRulesPanel";
 import { CompaniesPanel } from "@/components/settings/CompaniesPanel";
 import { IntegrationsPanel } from "@/components/settings/integrations-panel";
 import { OrganizationSettings, type DirtyOrganizationSection } from "@/components/settings/organization-settings";
@@ -126,6 +128,12 @@ export function SettingsTabs({
 
     if (canManageDevelopers) {
       list.push(
+        {
+          group: "developers",
+          icon: Anchor,
+          id: "ancoras",
+          label: "Motor de Âncoras",
+        },
         {
           group: "developers",
           icon: KeyRound,
@@ -513,6 +521,14 @@ export function SettingsTabs({
                 <WorkspacesPanel isGlobalAdmin={isAdmin} />
               ) : null}
             </div>
+          ) : null}
+
+          {/* DESENVOLVEDORES: Motor de Âncoras */}
+          {activeSection === "ancoras" && canManageDevelopers ? (
+            <AnchorRulesPanel
+              workspaceId={workspaceId}
+              workspaceName={workspaceName}
+            />
           ) : null}
 
           {/* DESENVOLVEDORES: Chaves de API */}

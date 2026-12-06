@@ -229,6 +229,7 @@ type SigningSignerRow = {
 };
 
 type SigningFieldRow = {
+  autoFillSource?: string | null;
   checked: boolean | null;
   createdAt: number;
   envelopeId: string;
@@ -238,6 +239,7 @@ type SigningFieldRow = {
   imageKey: string | null;
   inputMethod: "auto" | "drawn" | "typed" | null;
   label: string | null;
+  maskBackground?: boolean | null;
   options: string[] | null;
   page: number;
   required: boolean;
@@ -580,6 +582,7 @@ function mapSignerRow(row: SigningSignerRow) {
 
 function mapFieldRow(row: SigningFieldRow) {
   return fieldRecordSchema.parse({
+    ...(row.autoFillSource ? { autoFillSource: row.autoFillSource } : {}),
     checked: row.checked,
     createdAt: row.createdAt,
     envelopeId: row.envelopeId,
@@ -589,6 +592,7 @@ function mapFieldRow(row: SigningFieldRow) {
     imageKey: row.imageKey,
     inputMethod: row.inputMethod,
     label: row.label ?? undefined,
+    ...(row.maskBackground ? { maskBackground: true } : {}),
     options: row.options ?? undefined,
     page: row.page,
     required: row.required,
@@ -775,6 +779,8 @@ async function listFieldRows(
         options,
         group_id AS "groupId",
         replica_group_id AS "replicaGroupId",
+        mask_background AS "maskBackground",
+        auto_fill_source AS "autoFillSource",
         submitted_at AS "submittedAt",
         created_at AS "createdAt",
         updated_at AS "updatedAt"
@@ -3026,6 +3032,29 @@ function buildSignerSubmission(
         inputMethod: "auto",
         submittedAt,
         value: context.signer.name,
+      });
+      continue;
+    }
+
+    // Auto-fill CPF/documento from signer's taxId when created via [[CPF_PAPEL]] anchor rule.
+    if (field.autoFillSource === "cpf") {
+      const submittedCpf =
+        submission?.type === "text" ? submission.value.trim() : "";
+      const rawTaxId = context.signer.taxId?.replace(/\D/g, "") ?? "";
+      const formattedCpf =
+        rawTaxId.length === 11
+          ? `${rawTaxId.slice(0, 3)}.${rawTaxId.slice(3, 6)}.${rawTaxId.slice(6, 9)}-${rawTaxId.slice(9)}`
+          : rawTaxId.length === 14
+            ? `${rawTaxId.slice(0, 2)}.${rawTaxId.slice(2, 5)}.${rawTaxId.slice(5, 8)}/${rawTaxId.slice(8, 12)}-${rawTaxId.slice(12)}`
+            : (context.signer.taxId?.trim() ?? "");
+
+      fieldUpdates.set(field.id, {
+        checked: null,
+        fieldId: field.id,
+        imageKey: null,
+        inputMethod: "auto",
+        submittedAt,
+        value: submittedCpf || formattedCpf || null,
       });
       continue;
     }

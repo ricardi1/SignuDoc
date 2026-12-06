@@ -14,8 +14,8 @@ import {
 } from "./db/connection.ts";
 
 export const ACTIVE_WORKSPACE_COOKIE = "signudoc_workspace_id";
-export const DEFAULT_WORKSPACE_SLUG = "geral";
-export const DEFAULT_WORKSPACE_ID = "ws_geral";
+export const DEFAULT_WORKSPACE_SLUG = "educacional";
+export const DEFAULT_WORKSPACE_ID = "ws_educacional";
 
 export type WorkspaceRole = "admin" | "member";
 
@@ -183,7 +183,8 @@ export async function ensureDefaultWorkspace(
         description,
         NULL::text AS "memberRole"
       FROM workspaces
-      WHERE slug = $1
+      WHERE slug IN ($1, 'geral')
+      ORDER BY (slug = $1) DESC
       LIMIT 1
     `,
     [DEFAULT_WORKSPACE_SLUG],
@@ -197,7 +198,7 @@ export async function ensureDefaultWorkspace(
     database,
     `
       INSERT INTO workspaces (id, name, slug, description)
-      VALUES ($1, 'Geral', $2, 'Departamento padrão do sistema')
+      VALUES ($1, 'Educacional', $2, 'Workspace padrão educacional (retrocompatível)')
       ON CONFLICT (slug) DO UPDATE SET name = workspaces.name
       RETURNING id, name, slug, description, NULL::text AS "memberRole"
     `,
@@ -212,6 +213,40 @@ export async function ensureDefaultWorkspace(
   }
 
   return created;
+}
+
+export async function resolveDefaultWorkspaceId(
+  database: DbExecutor = getDb(),
+): Promise<string> {
+  const ws = await ensureDefaultWorkspace(database);
+  return ws.id;
+}
+
+export async function resolveWorkspaceBySlug(
+  slug: string,
+  database: DbExecutor = getDb(),
+): Promise<WorkspaceSummary | null> {
+  const normalized = slug.trim().toLowerCase();
+  if (!normalized) {
+    return null;
+  }
+  return (
+    (await queryOne<WorkspaceSummary>(
+      database,
+      `
+        SELECT
+          id,
+          name,
+          slug,
+          description,
+          NULL::text AS "memberRole"
+        FROM workspaces
+        WHERE slug = $1
+        LIMIT 1
+      `,
+      [normalized],
+    )) ?? null
+  );
 }
 
 export async function ensureUserWorkspaceMembership(

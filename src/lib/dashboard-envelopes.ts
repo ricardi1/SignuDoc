@@ -31,7 +31,7 @@ export type DashboardEnvelopeSummaryItem = {
   id: string;
   sentAt?: number | null;
   signers?: readonly DashboardSignerSummary[];
-  status: "completed" | "declined" | "draft" | "sent" | "voided";
+  status: "completed" | "declined" | "draft" | "queued" | "sent" | "voided";
   title: string;
 };
 
@@ -151,6 +151,8 @@ export function formatEnvelopeStatusPtBr(envelope: {
       return "Recusado";
     case "draft":
       return "Rascunho";
+    case "queued":
+      return "Na fila";
     case "sent":
       return "Aguardando";
     case "voided":

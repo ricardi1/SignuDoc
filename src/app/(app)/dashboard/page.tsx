@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 
+import { BatchesArchiveBar } from "@/components/dashboard/BatchesArchiveBar";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import {
   parseDashboardView,
@@ -88,6 +89,9 @@ export default async function DashboardPage({
   const requestedView = parseDashboardView(firstValue(params.view));
   const statusChip = parseDashboardStatusChip(firstValue(params.status));
   const search = firstValue(params.q).trim().slice(0, 160);
+  const batchKey = firstValue(params.batchKey).trim().slice(0, 120);
+  const tipoDocumento = firstValue(params.tipoDocumento).trim().slice(0, 120);
+  const competencia = firstValue(params.competencia).trim().slice(0, 40);
   const requestedPage = Number.parseInt(firstValue(params.page), 10);
   const page =
     Number.isSafeInteger(requestedPage) && requestedPage > 1
@@ -156,10 +160,13 @@ export default async function DashboardPage({
     }
 
     const filters = {
+      ...(batchKey ? { batchKey } : {}),
+      ...(competencia ? { competencia } : {}),
       limit: DASHBOARD_PAGE_SIZE,
       page,
       ...(search ? { search } : {}),
       statusChip,
+      ...(tipoDocumento ? { tipoDocumento } : {}),
       ...(activeWorkspaceId ? { workspaceId: activeWorkspaceId } : {}),
     };
 
@@ -205,6 +212,7 @@ export default async function DashboardPage({
 
   return (
     <Suspense fallback={null}>
+      <BatchesArchiveBar />
       <DashboardShell
         canEdit={canEdit}
         canInPerson={canInPerson}

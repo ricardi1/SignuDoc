@@ -66,6 +66,10 @@ export const fieldPlacementSchema = z
     groupId: z.string().trim().min(1).max(64).optional(),
     // Shared identifier for fields replicated across multiple pages.
     replicaGroupId: z.string().trim().min(1).max(64).optional(),
+    // When true, draws a white rectangle behind the stamped field to mask anchor tag text.
+    maskBackground: z.boolean().optional(),
+    // Optional auto-fill source for dynamic anchor rules (e.g. 'cpf').
+    autoFillSource: z.string().trim().min(1).max(32).nullable().optional(),
   })
   .superRefine((field, ctx) => {
     if (field.label !== undefined && !isWellFormedUnicode(field.label)) {

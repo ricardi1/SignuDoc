@@ -16,6 +16,7 @@ export function describeCopyRecipientDelivery(status: EnvelopeStatus): string {
     case "declined":
       return "Nenhuma cópia foi enviada porque este envelope foi recusado.";
     case "draft":
+    case "queued":
     case "sent":
       return "Recebe o documento finalizado assim que todos assinarem.";
   }

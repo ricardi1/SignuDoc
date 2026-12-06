@@ -25,6 +25,15 @@ export type PdfAnchorMatch = {
   yPt: number;
 };
 
+export type DynamicPdfAnchorMatch = PdfAnchorMatch & {
+  /** Uppercase prefix before the first `_` (e.g. `ASS`, `RUB`, `DAT`, `NOM`, `CPF`, `TXT`, `CHK`). */
+  prefix: string;
+  /** Uppercase signer role after the first `_` (e.g. `COLABORADOR`, `RH`, `GESTOR`). */
+  role: string;
+};
+
+const DYNAMIC_ANCHOR_REGEX = /\[\[([A-Z0-9]+)_([A-Z0-9_]+)\]\]/gi;
+
 export type ExtractPdfAnchorOptions = {
   /** Default: true (case-insensitive search with trim). */
   caseInsensitive?: boolean;
@@ -261,6 +270,160 @@ export async function extractPdfAnchorMatches(
             }
 
             searchFrom = foundIdx + needle.length;
+          }
+        }
+      }
+    }
+  } finally {
+    await pdfDoc.destroy().catch(() => undefined);
+  }
+
+  return matches;
+}
+
+/**
+ * Scans every page of a PDF buffer using `pdfjs-dist` (`isEvalSupported: false`),
+ * grouping fragmented TextItems on the same baseline within `lineTolerancePt`
+ * and matching dynamic anchor tags `[[PREFIXO_PAPEL]]` via regex.
+ */
+export async function scanPdfDynamicAnchors(
+  pdfBuffer: Buffer | Uint8Array,
+  options: ExtractPdfAnchorOptions = {},
+): Promise<DynamicPdfAnchorMatch[]> {
+  const lineTolerancePt = options.lineTolerancePt ?? 3;
+  const pdfjs = await loadPdfJsServer();
+  const data = new Uint8Array(pdfBuffer);
+  const loadingTask = pdfjs.getDocument({
+    data,
+    isEvalSupported: false,
+    useSystemFonts: false,
+    verbosity: 0,
+  });
+
+  const pdfDoc = await loadingTask.promise;
+  const matches: DynamicPdfAnchorMatch[] = [];
+
+  try {
+    for (let pageNumber = 1; pageNumber <= pdfDoc.numPages; pageNumber += 1) {
+      const page = await pdfDoc.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: 1 });
+      const pageWidth = viewport.width;
+      const pageHeight = viewport.height;
+
+      if (pageWidth <= 0 || pageHeight <= 0) {
+        continue;
+      }
+
+      const textContent = await page.getTextContent();
+      const visualItems: VisualTextItem[] = [];
+
+      for (const rawItem of textContent.items) {
+        if (!("str" in rawItem) || typeof rawItem.str !== "string" || !rawItem.str) {
+          continue;
+        }
+        const tx = pdfjs.Util.transform(viewport.transform, rawItem.transform);
+        const vx = tx[4] ?? 0;
+        const vy = tx[5] ?? 0;
+        const fontHeight = Math.hypot(tx[2] ?? 0, tx[3] ?? 0) || rawItem.height || 10;
+        const itemWidth =
+          typeof rawItem.width === "number" && rawItem.width > 0
+            ? rawItem.width
+            : Math.max(1, rawItem.str.length * fontHeight * 0.5);
+
+        visualItems.push({
+          height: fontHeight,
+          str: rawItem.str,
+          vx,
+          vy,
+          width: itemWidth,
+        });
+      }
+
+      const lines: VisualLine[] = [];
+      for (const item of visualItems) {
+        let targetLine: VisualLine | undefined;
+        for (const line of lines) {
+          if (Math.abs(line.vy - item.vy) <= lineTolerancePt) {
+            targetLine = line;
+            break;
+          }
+        }
+        if (targetLine) {
+          targetLine.items.push(item);
+        } else {
+          lines.push({ items: [item], vy: item.vy });
+        }
+      }
+
+      for (const line of lines) {
+        line.items.sort((a, b) => a.vx - b.vx);
+
+        let fullText = "";
+        const charMap: CharSourceMap[] = [];
+
+        for (const item of line.items) {
+          for (let ci = 0; ci < item.str.length; ci += 1) {
+            const ch = item.str[ci]!;
+            if (/\s/.test(ch)) {
+              continue;
+            }
+            fullText += ch;
+            charMap.push({ charIndex: ci, item });
+          }
+        }
+
+        if (!fullText) {
+          continue;
+        }
+
+        DYNAMIC_ANCHOR_REGEX.lastIndex = 0;
+        let execMatch: RegExpExecArray | null;
+        while ((execMatch = DYNAMIC_ANCHOR_REGEX.exec(fullText)) !== null) {
+          const fullTag = execMatch[0];
+          const prefix = (execMatch[1] ?? "").toUpperCase();
+          const role = (execMatch[2] ?? "").toUpperCase();
+          const startIdx = execMatch.index;
+          const endIdx = startIdx + fullTag.length - 1;
+          const startEntry = charMap[startIdx];
+          const endEntry = charMap[endIdx];
+
+          if (startEntry && endEntry && prefix && role) {
+            const startFraction =
+              startEntry.item.str.length > 0
+                ? startEntry.charIndex / startEntry.item.str.length
+                : 0;
+            const endFraction =
+              endEntry.item.str.length > 0
+                ? (endEntry.charIndex + 1) / endEntry.item.str.length
+                : 1;
+
+            const startXPt =
+              startEntry.item.vx + startFraction * startEntry.item.width;
+            const endXPt =
+              endEntry.item.vx + endFraction * endEntry.item.width;
+            const anchorWidthPt = Math.max(1, endXPt - startXPt);
+            const anchorHeightPt = Math.max(
+              startEntry.item.height,
+              endEntry.item.height,
+              10,
+            );
+            const baselineYPt = startEntry.item.vy;
+            const topYPt = Math.max(0, baselineYPt - anchorHeightPt);
+
+            matches.push({
+              anchorHeightPt,
+              anchorWidthPt,
+              pageHeight,
+              pageNumber,
+              pageWidth,
+              prefix,
+              role,
+              tag: fullTag.toUpperCase(),
+              x: Math.min(1, Math.max(0, startXPt / pageWidth)),
+              xPt: startXPt,
+              y: Math.min(1, Math.max(0, topYPt / pageHeight)),
+              yPt: baselineYPt,
+            });
           }
         }
       }

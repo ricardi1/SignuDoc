@@ -138,6 +138,10 @@ const STATUS_BADGE: Record<
     className: "bg-slate-100 text-slate-700",
     label: "Rascunho",
   },
+  queued: {
+    className: "bg-indigo-100 text-indigo-800",
+    label: "Na fila",
+  },
   sent: {
     className: "bg-amber-100 text-amber-800",
     label: "Aguardando assinatura",

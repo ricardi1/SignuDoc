@@ -39,6 +39,7 @@ export const DEFAULT_ENVELOPE_REMINDER_DAYS: number | null = null;
 
 export const envelopeStatuses = [
   "draft",
+  "queued",
   "sent",
   "completed",
   "declined",

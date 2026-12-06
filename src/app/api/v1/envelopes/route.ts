@@ -29,7 +29,7 @@ import {
   handleWorkspaceV1CreateEnvelope,
   handleWorkspaceV1ListEnvelopes,
 } from "@/lib/api/workspace-v1";
-import { DEFAULT_WORKSPACE_ID } from "@/lib/workspaces";
+import { resolveDefaultWorkspaceId } from "@/lib/workspaces";
 
 // GET lists the key's envelopes, newest first. POST creates one from a PDF
 // with its signers and fields, and sends it too if asked. See docs/api.md.
@@ -43,13 +43,15 @@ export async function GET(request: Request) {
       const url = new URL(request.url);
 
       if (apiKey.workspaceId || url.searchParams.has("external_id")) {
+        const resolvedWorkspaceId =
+          apiKey.workspaceId ?? (await resolveDefaultWorkspaceId());
         return handleWorkspaceV1ListEnvelopes(request, {
           apiKeyId: apiKey.id,
           createdBy: actor.userId,
           keyPrefix: "",
           name: apiKey.name,
           userId: actor.userId,
-          workspaceId: apiKey.workspaceId ?? DEFAULT_WORKSPACE_ID,
+          workspaceId: resolvedWorkspaceId,
         });
       }
 
@@ -129,6 +131,9 @@ export async function POST(request: Request) {
             );
           }
 
+          const resolvedWorkspaceId =
+            context.apiKey.workspaceId ?? (await resolveDefaultWorkspaceId());
+
           return handleWorkspaceV1CreateEnvelope(
             {
               apiKeyId: context.apiKey.id,
@@ -136,7 +141,7 @@ export async function POST(request: Request) {
               keyPrefix: "",
               name: context.apiKey.name,
               userId: context.actor.userId,
-              workspaceId: context.apiKey.workspaceId ?? DEFAULT_WORKSPACE_ID,
+              workspaceId: resolvedWorkspaceId,
             },
             parsedBody,
           );

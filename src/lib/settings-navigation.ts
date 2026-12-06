@@ -1,4 +1,5 @@
 export type SettingsSectionId =
+  | "ancoras"
   | "api-keys"
   | "canais"
   | "empresas"
@@ -30,6 +31,8 @@ const GLOBAL_ALIASES = new Set([
 ]);
 
 const SECTION_ALIASES: Record<string, SettingsSectionId> = {
+  ancoras: "ancoras",
+  anchors: "ancoras",
   "api-keys": "api-keys",
   assinatura: "sistema",
   canais: "canais",
@@ -44,6 +47,7 @@ const SECTION_ALIASES: Record<string, SettingsSectionId> = {
   integracoes: "api-keys",
   marca: "identidade",
   membros: "membros",
+  "motor-ancoras": "ancoras",
   notificacoes: "canais",
   organizacao: "identidade",
   "padroes-globais": "sistema",

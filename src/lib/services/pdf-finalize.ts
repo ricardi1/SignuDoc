@@ -744,6 +744,16 @@ async function drawFieldValue(
   const rect = normalizedRectToPdfRect(field, geometry);
   const padding = getFieldPadding(rect.widthPt, rect.heightPt);
 
+  if (field.maskBackground) {
+    page.drawRectangle({
+      color: rgb(1, 1, 1),
+      height: rect.heightPt,
+      width: rect.widthPt,
+      x: rect.xPt,
+      y: rect.yPt,
+    });
+  }
+
   switch (field.type) {
     case "signature":
     case "initials": {

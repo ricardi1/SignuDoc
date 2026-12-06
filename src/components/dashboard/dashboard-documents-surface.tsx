@@ -48,7 +48,7 @@ export type DashboardPagination = {
 export type DashboardFilter =
   "All" | "Draft" | "Sent" | "Completed" | "Declined" | "Voided";
 
-type EnvelopeStatus = "draft" | "sent" | "completed" | "declined" | "voided";
+type EnvelopeStatus = "draft" | "queued" | "sent" | "completed" | "declined" | "voided";
 
 export const filterOptions: readonly DashboardFilter[] = [
   "All",
@@ -86,6 +86,7 @@ const statusLabelMap: Record<EnvelopeStatus, string> = {
   completed: "Concluído",
   declined: "Recusado",
   draft: "Rascunho",
+  queued: "Na fila",
   sent: "Enviado",
   voided: "Cancelado",
 };
@@ -94,6 +95,7 @@ const statusPillClasses: Record<EnvelopeStatus, string> = {
   completed: "pill-success",
   declined: "pill-danger",
   draft: "pill-neutral",
+  queued: "pill-accent",
   sent: "pill-accent",
   voided: "pill-neutral",
 };

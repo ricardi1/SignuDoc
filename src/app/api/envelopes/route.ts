@@ -47,6 +47,13 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const statusChip = parseDashboardStatusChip(url.searchParams.get("status"));
   const search = (url.searchParams.get("q") ?? "").trim().slice(0, 160);
+  const batchKey = (url.searchParams.get("batchKey") ?? "").trim().slice(0, 120);
+  const tipoDocumento = (url.searchParams.get("tipoDocumento") ?? "")
+    .trim()
+    .slice(0, 120);
+  const competencia = (url.searchParams.get("competencia") ?? "")
+    .trim()
+    .slice(0, 40);
   const rawView = (url.searchParams.get("view") ?? "mine").trim().toLowerCase();
   const parsedPage = Number.parseInt(url.searchParams.get("page") ?? "1", 10);
   const page = Number.isSafeInteger(parsedPage) && parsedPage > 1 ? parsedPage : 1;
@@ -66,10 +73,13 @@ export async function GET(request: Request) {
           : "mine";
 
     const filters = {
+      ...(batchKey ? { batchKey } : {}),
+      ...(competencia ? { competencia } : {}),
       limit: 48,
       page,
       ...(search ? { search } : {}),
       statusChip,
+      ...(tipoDocumento ? { tipoDocumento } : {}),
       workspaceId: activeWorkspace.id,
     };
 
