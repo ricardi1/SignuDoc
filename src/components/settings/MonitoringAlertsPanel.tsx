@@ -62,7 +62,7 @@ function statusBadgeMeta(
     default:
       return {
         className: "bg-rose-50 text-rose-700 ring-1 ring-rose-200",
-        label: "Dead-Letter",
+        label: "Falha definitiva",
       };
   }
 }
@@ -87,7 +87,7 @@ const CRON_JOB_LABELS: Record<
   },
   webhook_retries: {
     description:
-      "Reenvia entregas de webhook com backoff exponencial até Dead-Letter.",
+      "Reenvia entregas de webhook com retentativa escalonada em caso de falha.",
     title: "Retentativa de Webhooks",
   },
 };
@@ -426,7 +426,7 @@ export function MonitoringAlertsPanel({
             </div>
             <div className="rounded-2xl border border-rose-200 bg-rose-50/50 p-4">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-rose-700">
-                Falhas definitivas (Dead-Letter)
+                Falhas definitivas
               </p>
               <p className="mt-2 text-2xl font-bold text-rose-800">
                 {kpis.deadLetterCount}
@@ -454,7 +454,7 @@ export function MonitoringAlertsPanel({
                 <option value="ALL">Todos os status</option>
                 <option value="delivered">Entregues</option>
                 <option value="retrying">Em retentativa</option>
-                <option value="dead_letter">Dead-Letter (Falha)</option>
+                <option value="dead_letter">Falha definitiva</option>
               </select>
 
               {companies.length > 0 ? (
@@ -557,7 +557,7 @@ export function MonitoringAlertsPanel({
                                   </span>
                                 </p>
                                 <p>
-                                  <strong>Delivery ID:</strong>{" "}
+                                  <strong>Código da entrega:</strong>{" "}
                                   <span className="font-mono">{d.id}</span>
                                 </p>
                                 {d.lastErrorSummary ? (
@@ -788,7 +788,7 @@ export function MonitoringAlertsPanel({
               <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-(--border) bg-(--surface)/50 px-4 py-3">
                 <div>
                   <span className="block text-sm font-semibold text-(--fg)">
-                    Webhook movido para Dead-Letter
+                    Webhook com falha definitiva após retentativas
                   </span>
                   <span className="block text-xs text-(--secondary)">
                     Avisa quando uma entrega esgota todas as 6 tentativas de
@@ -838,8 +838,8 @@ export function MonitoringAlertsPanel({
                       Fila de disparo represada
                     </span>
                     <span className="block text-xs text-(--secondary)">
-                      Alerta se envelopes ficarem aguardando em{" "}
-                      <code>queued</code> além do limite configurado.
+                      Alerta se envelopes ficarem aguardando &ldquo;Na fila&rdquo; além
+                      do limite configurado.
                     </span>
                   </div>
                   <input

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { recordAdminAuditLog } from "@/lib/admin-audit";
 import { requireVerifiedSenderSession } from "@/lib/auth/route-session";
 import {
+  CompanyMutationError,
   getCompanyById,
   isCompanyAdmin,
   updateCompany,
@@ -98,7 +99,7 @@ export async function PATCH(request: Request, context: Context) {
       );
     }
 
-    await recordAdminAuditLog({
+    void recordAdminAuditLog({
       action: company.active ? "company.updated" : "company.deactivated",
       actorUserId: sessionResult.user.id,
       category: "companies",
@@ -108,10 +109,31 @@ export async function PATCH(request: Request, context: Context) {
       resourceId: company.id,
       resourceLabel: company.name,
       resourceType: "company",
-    });
+    }).catch(() => {});
 
     return NextResponse.json({ company }, { headers: NO_STORE, status: 200 });
   } catch (error) {
+    if (error instanceof CompanyMutationError) {
+      return NextResponse.json(
+        { error: error.message },
+        { headers: NO_STORE, status: error.statusCode },
+      );
+    }
+
+    const pgCode = (error as { code?: string })?.code;
+    if (pgCode === "23505") {
+      return NextResponse.json(
+        { error: "Já existe outra empresa cadastrada com esses dados." },
+        { headers: NO_STORE, status: 409 },
+      );
+    }
+    if (pgCode === "22001") {
+      return NextResponse.json(
+        { error: "Um dos campos preenchidos excedeu o tamanho máximo permitido." },
+        { headers: NO_STORE, status: 400 },
+      );
+    }
+
     logRouteError(error, {
       category: "companies",
       ipAddress: getClientIpAddress(request.headers),
@@ -125,4 +147,8 @@ export async function PATCH(request: Request, context: Context) {
       { headers: NO_STORE, status: 500 },
     );
   }
+}
+
+export async function PUT(request: Request, context: Context) {
+  return PATCH(request, context);
 }

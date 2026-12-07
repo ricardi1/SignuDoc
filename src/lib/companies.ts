@@ -98,33 +98,70 @@ export function formatCnpjDisplay(
   return trimmed;
 }
 
-const optionalCnpjSchema = z
-  .string()
-  .trim()
-  .max(24)
-  .nullable()
-  .optional()
-  .refine((val) => {
-    if (!val) return true;
-    const digits = val.replace(/\D/g, "");
-    return digits.length === 0 || digits.length === 14;
-  }, "Informe um CNPJ válido com 14 dígitos.");
+const emptyStringToNull = (val: unknown) => {
+  if (val === undefined) return undefined;
+  if (val === null) return null;
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  return val;
+};
 
-const optionalLogoUrlSchema = z
-  .string()
-  .trim()
-  .max(400_000, "O arquivo de logotipo é muito grande (máximo ~280 KB em data URL).")
-  .nullable()
-  .optional()
-  .refine((val) => {
-    if (!val) return true;
-    return (
-      val.startsWith("https://") ||
-      val.startsWith("http://") ||
-      val.startsWith("/") ||
-      /^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,/i.test(val)
-    );
-  }, "Informe uma URL válida (https://...) ou envie uma imagem PNG, JPG, WebP ou SVG.");
+const emptyStringToUndefined = (val: unknown) => {
+  if (val === undefined || val === null) return undefined;
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  }
+  return val;
+};
+
+const optionalCnpjSchema = z.preprocess(
+  emptyStringToNull,
+  z
+    .string()
+    .trim()
+    .max(32, "CNPJ muito longo.")
+    .nullable()
+    .optional()
+    .refine((val) => {
+      if (!val) return true;
+      const digits = val.replace(/\D/g, "");
+      if (digits.length === 0) return true;
+      if (digits.length !== 14) return false;
+      if (/^(\d)\1{13}$/.test(digits)) return false;
+      return true;
+    }, "Informe um CNPJ válido com 14 dígitos ou deixe em branco."),
+);
+
+const optionalLogoUrlSchema = z.preprocess(
+  emptyStringToNull,
+  z
+    .string()
+    .trim()
+    .max(
+      1_500_000,
+      "O arquivo de logotipo é muito grande (máximo ~1 MB).",
+    )
+    .nullable()
+    .optional()
+    .refine((val) => {
+      if (!val) return true;
+      return (
+        val.startsWith("https://") ||
+        val.startsWith("http://") ||
+        val.startsWith("/") ||
+        /^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,/i.test(val)
+      );
+    }, "Informe uma URL válida (https://...) ou envie uma imagem PNG, JPG, WebP ou SVG."),
+);
+
+const optionalShortTextSchema = (maxLen: number) =>
+  z.preprocess(
+    emptyStringToNull,
+    z.string().trim().max(maxLen).nullable().optional(),
+  );
 
 const companySlugSchema = z
   .string()
@@ -140,7 +177,7 @@ const companySlugSchema = z
 export const createCompanySchema = z.object({
   active: z.boolean().optional().default(true),
   cnpj: optionalCnpjSchema,
-  externalCode: z.string().trim().max(40).nullable().optional(),
+  externalCode: optionalShortTextSchema(40),
   initialDepartments: z
     .array(z.string().trim().min(2).max(80))
     .max(20)
@@ -151,14 +188,14 @@ export const createCompanySchema = z.object({
     .trim()
     .min(2, "Informe o nome da empresa (mínimo 2 caracteres).")
     .max(120, "O nome da empresa pode ter no máximo 120 caracteres."),
-  senderName: z.string().trim().max(120).nullable().optional(),
-  slug: companySlugSchema.optional().or(z.literal("")),
+  senderName: optionalShortTextSchema(120),
+  slug: z.preprocess(emptyStringToUndefined, companySlugSchema.optional()),
 });
 
 export const updateCompanySchema = z.object({
   active: z.boolean().optional(),
   cnpj: optionalCnpjSchema,
-  externalCode: z.string().trim().max(40).nullable().optional(),
+  externalCode: optionalShortTextSchema(40),
   logoUrl: optionalLogoUrlSchema,
   name: z
     .string()
@@ -166,8 +203,8 @@ export const updateCompanySchema = z.object({
     .min(2, "Informe o nome da empresa (mínimo 2 caracteres).")
     .max(120, "O nome da empresa pode ter no máximo 120 caracteres.")
     .optional(),
-  senderName: z.string().trim().max(120).nullable().optional(),
-  slug: companySlugSchema.optional(),
+  senderName: optionalShortTextSchema(120),
+  slug: z.preprocess(emptyStringToUndefined, companySlugSchema.optional()),
 });
 
 export const createDepartmentSchema = z.object({
@@ -360,7 +397,7 @@ export async function getCompanyById(
           created_at AS "createdAt",
           updated_at AS "updatedAt"
         FROM public.companies
-        WHERE id = $1
+        WHERE id = $1 OR slug = $1
         LIMIT 1
       `,
       [companyId],
@@ -452,9 +489,10 @@ export async function isCompanyAdmin(
     const row = await queryOne<{ role: string }>(
       database,
       `
-        SELECT role
-        FROM public.company_members
-        WHERE company_id = $1 AND user_id = $2
+        SELECT cm.role
+        FROM public.company_members cm
+        JOIN public.companies c ON c.id = cm.company_id
+        WHERE (cm.company_id = $1 OR c.slug = $1) AND cm.user_id = $2
         LIMIT 1
       `,
       [companyId, userId],
@@ -981,6 +1019,42 @@ export async function updateCompany(
   const existing = await getCompanyById(companyId, database);
   if (!existing) return null;
 
+  const targetId = existing.id;
+  const nextSlug = input.slug ? input.slug.trim().toLowerCase() : existing.slug;
+
+  // Verifica unicidade de slug ignorando o registro atual
+  if (nextSlug !== existing.slug) {
+    const slugConflict = await queryOne<{ id: string }>(
+      database,
+      `SELECT id FROM public.companies WHERE slug = $1 AND id <> $2 LIMIT 1`,
+      [nextSlug, targetId],
+    );
+    if (slugConflict) {
+      throw new CompanyMutationError(
+        "Já existe outra empresa cadastrada com este identificador.",
+        409,
+      );
+    }
+  }
+
+  const nextCnpj =
+    input.cnpj !== undefined ? normalizeCnpjDigits(input.cnpj) : existing.cnpj;
+
+  // Verifica duplicidade de CNPJ somente quando preenchido, ignorando o registro atual
+  if (nextCnpj && nextCnpj !== existing.cnpj) {
+    const cnpjConflict = await queryOne<{ id: string; name: string }>(
+      database,
+      `SELECT id, name FROM public.companies WHERE cnpj = $1 AND id <> $2 LIMIT 1`,
+      [nextCnpj, targetId],
+    );
+    if (cnpjConflict) {
+      throw new CompanyMutationError(
+        `Este CNPJ já está cadastrado na empresa "${cnpjConflict.name}".`,
+        409,
+      );
+    }
+  }
+
   const now = Math.floor(Date.now() / 1000);
   const updated = await queryOne<CompanyRow>(
     database,
@@ -1006,9 +1080,9 @@ export async function updateCompany(
         updated_at AS "updatedAt"
     `,
     [
-      input.slug ?? existing.slug,
+      nextSlug,
       input.name?.trim() ?? existing.name,
-      input.cnpj !== undefined ? normalizeCnpjDigits(input.cnpj) : existing.cnpj,
+      nextCnpj,
       input.externalCode !== undefined
         ? input.externalCode?.trim() || null
         : existing.externalCode,
@@ -1020,7 +1094,7 @@ export async function updateCompany(
         : existing.senderName,
       input.active ?? existing.active,
       now,
-      companyId,
+      targetId,
     ],
   );
   return updated ? mapCompanyRow(updated) : null;

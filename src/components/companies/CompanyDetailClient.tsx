@@ -100,11 +100,24 @@ export function CompanyDetailClient({
     setToast({ message, tone });
   };
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (confirmToggleOpen && !togglingCompany) {
+        setConfirmToggleOpen(false);
+      } else if (defaultsModalDept && !savingDefaults) {
+        setDefaultsModalDept(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmToggleOpen, togglingCompany, defaultsModalDept, savingDefaults]);
+
   const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 250 * 1024) {
-      showToast("error", "A imagem do logotipo deve ter no máximo 250 KB.");
+    if (file.size > 800 * 1024) {
+      showToast("error", "A imagem do logotipo deve ter no máximo 800 KB.");
       return;
     }
     const reader = new FileReader();
@@ -131,18 +144,24 @@ export function CompanyDetailClient({
 
     setSavingCompany(true);
     try {
+      const nextLogoUrl = logoUrl.trim() || null;
+      const currentLogoUrl = (company.logoUrl ?? "").trim() || null;
+      const payload: Record<string, unknown> = {
+        cnpj: cnpjDigits || null,
+        externalCode: externalCode.trim() || null,
+        name: name.trim(),
+        senderName: senderName.trim() || null,
+      };
+      if (nextLogoUrl !== currentLogoUrl) {
+        payload.logoUrl = nextLogoUrl;
+      }
+
       const res = await fetch(`/api/companies/${encodeURIComponent(company.id)}`, {
-        body: JSON.stringify({
-          cnpj: cnpjDigits || null,
-          externalCode: externalCode.trim() || null,
-          logoUrl: logoUrl.trim() || null,
-          name: name.trim(),
-          senderName: senderName.trim() || null,
-        }),
+        body: JSON.stringify(payload),
         headers: { "content-type": "application/json" },
         method: "PATCH",
       });
-      const json = (await res.json()) as {
+      const json = (await res.json().catch(() => ({}))) as {
         company?: CompanyRecord;
         error?: string;
       };
@@ -151,6 +170,7 @@ export function CompanyDetailClient({
       }
 
       setCompany(json.company);
+      setLogoUrl(json.company.logoUrl ?? "");
       showToast("success", "Empresa salva com sucesso.");
       router.refresh();
     } catch (err) {

@@ -358,7 +358,7 @@ export function WorkspaceSettingsPanel({
       }
     >
       <div className="space-y-2">
-        <p className="section-eyebrow">Empresa / Workspace: {workspaceName}</p>
+        <p className="section-eyebrow">Departamento: {workspaceName}</p>
         <h2 className="text-2xl font-extrabold tracking-[-0.03em] text-(--fg)">
           {activeSection === "identidade"
             ? "Identidade & Marca"

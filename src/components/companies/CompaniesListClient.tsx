@@ -71,10 +71,16 @@ export function CompaniesListClient({
   const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (modalOpen) {
-      setTimeout(() => nameInputRef.current?.focus(), 40);
-    }
-  }, [modalOpen]);
+    if (!modalOpen) return;
+    setTimeout(() => nameInputRef.current?.focus(), 40);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !saving) {
+        setModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [modalOpen, saving]);
 
   useEffect(() => {
     if (!toast) return;
@@ -111,8 +117,8 @@ export function CompaniesListClient({
   const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 250 * 1024) {
-      setFormError("A imagem do logotipo deve ter no máximo 250 KB.");
+    if (file.size > 800 * 1024) {
+      setFormError("A imagem do logotipo deve ter no máximo 800 KB.");
       return;
     }
     const reader = new FileReader();

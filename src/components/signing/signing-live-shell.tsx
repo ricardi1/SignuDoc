@@ -1592,10 +1592,10 @@ export function SigningLiveShell({
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Kit de documentos ({record.documents.length} arquivos neste envelope)
                 </p>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
                   {record.documents.map((doc) => (
                     <button
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                      className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
                       key={doc.id}
                       onClick={() => {
                         const pageEl =

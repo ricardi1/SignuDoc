@@ -37,6 +37,28 @@ const CATEGORY_META: Record<
   },
 };
 
+function formatActorRolePtBr(role: string): string {
+  switch (role) {
+    case "admin_global":
+    case "admin":
+      return "Administrador Geral";
+    case "company_admin":
+      return "Administrador de Empresa";
+    case "workspace_admin":
+    case "owner":
+      return "Gestor de Departamento";
+    case "member":
+    case "user":
+      return "Operador";
+    case "system":
+      return "Sistema";
+    case "anonymous":
+      return "Visitante";
+    default:
+      return role;
+  }
+}
+
 function formatDateTimePtBr(epoch: number): string {
   if (!epoch) return "—";
   return new Date(epoch * 1000).toLocaleString("pt-BR", {
@@ -275,7 +297,7 @@ export function AuditLogsPanel({ companies }: AuditLogsPanelProps) {
                           {item.actorName}
                         </p>
                         <p className="text-[11px] text-(--secondary)">
-                          {item.actorRole}
+                          {formatActorRolePtBr(item.actorRole)}
                         </p>
                       </td>
                       <td className="px-4 py-3">
