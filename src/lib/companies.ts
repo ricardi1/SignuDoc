@@ -675,54 +675,104 @@ export async function listCompanyDepartments(
   companyId: string,
   database: DbExecutor = getDb(),
 ): Promise<CompanyDepartmentRecord[]> {
-  const rows = await queryMany<{
-    active: boolean;
-    companyId: string;
-    createdAt: number | string;
-    defaultExpirationDays: number | null;
-    defaultMaxReminders: number | null;
-    defaultReminderIntervalDays: number | null;
-    envelopeCount: number | string;
-    id: string;
-    name: string;
-    slug: string;
-  }>(
-    database,
-    `
-      SELECT
-        w.id,
-        w.company_id AS "companyId",
-        w.name,
-        w.slug,
-        COALESCE(w.active, true) AS active,
-        w.default_expiration_days AS "defaultExpirationDays",
-        COALESCE(w.default_reminder_interval_days, 0) AS "defaultReminderIntervalDays",
-        COALESCE(w.default_max_reminders, 3) AS "defaultMaxReminders",
-        w.created_at AS "createdAt",
-        (
-          SELECT COUNT(*)::int
-          FROM public.envelopes e
-          WHERE e.workspace_id = w.id
-        ) AS "envelopeCount"
-      FROM public.workspaces w
-      WHERE w.company_id = $1
-      ORDER BY COALESCE(w.active, true) DESC, lower(w.name) ASC
-    `,
-    [companyId],
-  );
+  try {
+    const rows = await queryMany<{
+      active: boolean;
+      companyId: string;
+      createdAt: number | string;
+      defaultExpirationDays: number | null;
+      defaultMaxReminders: number | null;
+      defaultReminderIntervalDays: number | null;
+      envelopeCount: number | string;
+      id: string;
+      name: string;
+      slug: string;
+    }>(
+      database,
+      `
+        SELECT
+          w.id,
+          w.company_id AS "companyId",
+          w.name,
+          w.slug,
+          COALESCE(w.active, true) AS active,
+          w.default_expiration_days AS "defaultExpirationDays",
+          COALESCE(w.default_reminder_interval_days, 0) AS "defaultReminderIntervalDays",
+          COALESCE(w.default_max_reminders, 3) AS "defaultMaxReminders",
+          w.created_at AS "createdAt",
+          (
+            SELECT COUNT(*)::int
+            FROM public.envelopes e
+            WHERE e.workspace_id = w.id
+          ) AS "envelopeCount"
+        FROM public.workspaces w
+        WHERE w.company_id = $1
+        ORDER BY COALESCE(w.active, true) DESC, lower(w.name) ASC
+      `,
+      [companyId],
+    );
 
-  return rows.map((row) => ({
-    active: Boolean(row.active),
-    companyId: row.companyId,
-    createdAt: Number(row.createdAt),
-    defaultExpirationDays: row.defaultExpirationDays ?? null,
-    defaultMaxReminders: Number(row.defaultMaxReminders) || 3,
-    defaultReminderIntervalDays: Number(row.defaultReminderIntervalDays) || 0,
-    envelopeCount: Number(row.envelopeCount) || 0,
-    id: row.id,
-    name: row.name,
-    slug: row.slug,
-  }));
+    return rows.map((row) => ({
+      active: Boolean(row.active),
+      companyId: row.companyId,
+      createdAt: Number(row.createdAt),
+      defaultExpirationDays: row.defaultExpirationDays ?? null,
+      defaultMaxReminders: Number(row.defaultMaxReminders) || 3,
+      defaultReminderIntervalDays: Number(row.defaultReminderIntervalDays) || 0,
+      envelopeCount: Number(row.envelopeCount) || 0,
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+    }));
+  } catch (error) {
+    if (!isMissingSchemaError(error)) {
+      throw error;
+    }
+
+    // Fallback retrocompatível caso as colunas de padrões da Entrega 4 ainda não existam
+    const fallbackRows = await queryMany<{
+      active: boolean;
+      companyId: string;
+      createdAt: number | string;
+      envelopeCount: number | string;
+      id: string;
+      name: string;
+      slug: string;
+    }>(
+      database,
+      `
+        SELECT
+          w.id,
+          w.company_id AS "companyId",
+          w.name,
+          w.slug,
+          COALESCE(w.active, true) AS active,
+          w.created_at AS "createdAt",
+          (
+            SELECT COUNT(*)::int
+            FROM public.envelopes e
+            WHERE e.workspace_id = w.id
+          ) AS "envelopeCount"
+        FROM public.workspaces w
+        WHERE w.company_id = $1
+        ORDER BY COALESCE(w.active, true) DESC, lower(w.name) ASC
+      `,
+      [companyId],
+    ).catch(() => []);
+
+    return fallbackRows.map((row) => ({
+      active: Boolean(row.active),
+      companyId: row.companyId,
+      createdAt: Number(row.createdAt),
+      defaultExpirationDays: null,
+      defaultMaxReminders: 3,
+      defaultReminderIntervalDays: 0,
+      envelopeCount: Number(row.envelopeCount) || 0,
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+    }));
+  }
 }
 
 export async function createCompanyDepartment(

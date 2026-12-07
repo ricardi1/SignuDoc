@@ -45,6 +45,14 @@ function buildTrustedOrigins(request: Request): Set<string> {
     addOrigin(`${forwardedProto}://${forwardedHost}`);
   }
 
+  const directHost = request.headers.get("host")?.split(",")[0]?.trim();
+  if (directHost) {
+    addOrigin(`${forwardedProto}://${directHost}`);
+    if (forwardedProto !== "http") {
+      addOrigin(`http://${directHost}`);
+    }
+  }
+
   return origins;
 }
 
