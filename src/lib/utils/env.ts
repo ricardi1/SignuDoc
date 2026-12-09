@@ -272,6 +272,11 @@ export function getEnv(env: EnvSource = process.env) {
     },
     email: {
       apiKey: readEnv(env, "RESEND_API_KEY"),
+      msGraphClientId: readEnv(env, "MS_GRAPH_CLIENT_ID"),
+      msGraphClientSecret: readEnv(env, "MS_GRAPH_CLIENT_SECRET"),
+      msGraphDefaultSender: readEnv(env, "MS_GRAPH_DEFAULT_SENDER"),
+      msGraphTenantId: readEnv(env, "MS_GRAPH_TENANT_ID"),
+      provider: readEnv(env, "EMAIL_PROVIDER")?.toLowerCase(),
       senderAddress: readEnv(env, "RESEND_FROM_EMAIL"),
       supportAddress: readEnv(env, "SUPPORT_EMAIL"),
     },

@@ -15,7 +15,6 @@ import {
   type Branding,
   type LogoContentType,
 } from "./branding.ts";
-import { getCompanyForWorkspace } from "./companies.ts";
 import { getDb, queryOne, type DbExecutor } from "./db/connection.ts";
 import { standardDisclosureTemplate } from "./electronic-records-disclosure.ts";
 import { logRouteError } from "./security/logging.ts";
@@ -222,7 +221,11 @@ export async function getEffectiveWorkspaceSettings(
   const [storedGlobal, wsRow, company] = await Promise.all([
     readStoredSettings(database),
     workspaceId ? readWorkspaceSettingsRow(workspaceId, database) : null,
-    workspaceId ? getCompanyForWorkspace(workspaceId, database) : null,
+    workspaceId
+      ? import("./companies.ts").then((m) =>
+          m.getCompanyForWorkspace(workspaceId, database),
+        )
+      : null,
   ]);
   const globalSettings = resolveSettings(storedGlobal, env);
   const globalBranding = buildBranding(globalSettings);
@@ -244,9 +247,14 @@ export async function getEffectiveWorkspaceSettings(
           ? buildBrandLogoPath(globalSettings.logoVersion)
           : null);
   const senderAddress =
-    nonEmpty(wsRow?.sender_address) ?? nonEmpty(globalSettings.senderAddress);
+    nonEmpty(company?.senderEmail) ??
+    nonEmpty(wsRow?.sender_address) ??
+    nonEmpty(globalSettings.senderAddress) ??
+    nonEmpty(readEnv(env, "MS_GRAPH_DEFAULT_SENDER"));
   const supportAddress =
-    nonEmpty(wsRow?.support_address) ?? nonEmpty(globalSettings.supportAddress);
+    nonEmpty(company?.replyToEmail) ??
+    nonEmpty(wsRow?.support_address) ??
+    nonEmpty(globalSettings.supportAddress);
   const termsUrl =
     nonEmpty(wsRow?.terms_url) ?? nonEmpty(globalSettings.termsUrl);
   const privacyUrl =

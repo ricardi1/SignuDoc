@@ -19,7 +19,10 @@ import {
 import { type SignerRecord } from "./schemas/signer.ts";
 import { getBranding } from "./settings.ts";
 import { sendWhatsAppSigningReminder } from "./whatsapp.ts";
-import { getEffectiveWorkspaceSettingsForEnvelope } from "./workspace-settings.ts";
+import {
+  getEffectiveWorkspaceSettingsForEnvelope,
+  resolveEnvelopeWorkspaceId,
+} from "./workspace-settings.ts";
 import {
   lockEnvelopeAuditChain,
   recordAuditEvent,
@@ -750,7 +753,10 @@ export async function sendManualEnvelopeNudge(
   let service: EmailService;
 
   try {
-    service = emailService ?? createEmailService();
+    const workspaceId = emailService
+      ? null
+      : await resolveEnvelopeWorkspaceId(envelopeId, database).catch(() => null);
+    service = emailService ?? createEmailService({ workspaceId });
   } catch (error) {
     if (isEmailNotConnectedError(error)) {
       throw new ReminderMutationError(EMAIL_NOT_CONNECTED_MESSAGE, 503);
@@ -888,11 +894,14 @@ export async function sendAutomaticEnvelopeReminder(
       throw error;
     }
 
+    const workspaceId = emailService
+      ? null
+      : await resolveEnvelopeWorkspaceId(envelopeId, database).catch(() => null);
     await deliverReminder(
       persisted,
       "automatic",
       database,
-      emailService ?? createEmailService(),
+      emailService ?? createEmailService({ workspaceId }),
     );
 
     sent = true;

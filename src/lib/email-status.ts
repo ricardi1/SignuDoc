@@ -403,6 +403,61 @@ async function inspectEmail({
     };
   }
 
+  if (!domainsClient && resolveEmailDriver(env) === "microsoft_graph") {
+    const emailEnv = getEnv(env).email;
+    const hasGraphCreds = Boolean(
+      emailEnv.msGraphTenantId &&
+        emailEnv.msGraphClientId &&
+        emailEnv.msGraphClientSecret,
+    );
+    if (!hasGraphCreds) {
+      return {
+        client: null,
+        domainId: null,
+        markReady: noop,
+        status: {
+          onVercel: readEnv(env, "VERCEL") === "1",
+          state: "missing_key",
+        },
+      };
+    }
+
+    const resolvedSettings = settings ?? (await getSettings(env));
+    const markReady =
+      recordReady ??
+      ((ready: boolean) => defaultRecordReady(ready, resolvedSettings));
+    const senderAddress = extractEmailAddress(
+      buildEmailAddresses(
+        resolvedSettings,
+        emailEnv.msGraphDefaultSender ?? undefined,
+      ).senderAddress,
+    );
+    const domain = getAddressDomain(senderAddress);
+
+    if (!domain || isResendTestSender(senderAddress)) {
+      await markReady(false);
+      return {
+        client: null,
+        domainId: null,
+        markReady,
+        status: {
+          message:
+            "Defina MS_GRAPH_DEFAULT_SENDER ou o e-mail remetente da empresa para enviar via Microsoft Graph.",
+          senderAddress,
+          state: "error",
+        },
+      };
+    }
+
+    await markReady(true);
+    return {
+      client: null,
+      domainId: null,
+      markReady,
+      status: { domain, senderAddress, state: "ready" },
+    };
+  }
+
   const client = domainsClient ?? createDomainsClient(env);
 
   if (!client) {

@@ -62,6 +62,8 @@ export function CompaniesListClient({
   const [cnpj, setCnpj] = useState("");
   const [externalCode, setExternalCode] = useState("");
   const [senderName, setSenderName] = useState("");
+  const [senderEmail, setSenderEmail] = useState("");
+  const [replyToEmail, setReplyToEmail] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
   const [selectedDepts, setSelectedDepts] = useState<string[]>([
     "Educacional",
@@ -109,6 +111,8 @@ export function CompaniesListClient({
     setCnpj("");
     setExternalCode("");
     setSenderName("");
+    setSenderEmail("");
+    setReplyToEmail("");
     setLogoUrl("");
     setSelectedDepts(["Educacional", "RH"]);
     setFormError(null);
@@ -158,6 +162,8 @@ export function CompaniesListClient({
           initialDepartments: selectedDepts,
           logoUrl: logoUrl.trim() || null,
           name: name.trim(),
+          replyToEmail: replyToEmail.trim() || null,
+          senderEmail: senderEmail.trim() || null,
           senderName: senderName.trim() || null,
         }),
         headers: { "content-type": "application/json" },
@@ -485,6 +491,57 @@ export function CompaniesListClient({
                 <p className="mt-1 text-[11px] text-slate-500">
                   Se vazio, usa o nome da empresa
                 </p>
+              </div>
+
+              {/* Configuração de E-mail (Microsoft 365) */}
+              <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                <div>
+                  <p className="text-xs font-semibold text-slate-800">
+                    Configuração de E-mail (Microsoft 365)
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Opcional. Se vazio, será usado o remetente padrão do sistema.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      className="mb-1 block text-xs font-semibold text-slate-700"
+                      htmlFor="new-company-sender-email"
+                    >
+                      E-mail remetente{" "}
+                      <span className="font-normal text-slate-400">(opcional)</span>
+                    </label>
+                    <input
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      id="new-company-sender-email"
+                      onChange={(e) => setSenderEmail(e.target.value)}
+                      placeholder="assinatura@empresa.com.br"
+                      type="email"
+                      value={senderEmail}
+                    />
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Caixa compartilhada autorizada no grupo RBAC do Exchange Online.
+                    </p>
+                  </div>
+                  <div>
+                    <label
+                      className="mb-1 block text-xs font-semibold text-slate-700"
+                      htmlFor="new-company-reply-to-email"
+                    >
+                      E-mail de resposta (Reply-To){" "}
+                      <span className="font-normal text-slate-400">(opcional)</span>
+                    </label>
+                    <input
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      id="new-company-reply-to-email"
+                      onChange={(e) => setReplyToEmail(e.target.value)}
+                      placeholder="rh@empresa.com.br"
+                      type="email"
+                      value={replyToEmail}
+                    />
+                  </div>
+                </div>
               </div>
 
               {/* Logotipo com prévia instantânea */}

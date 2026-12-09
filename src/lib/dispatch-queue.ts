@@ -6,6 +6,7 @@ import {
 } from "./db/connection.ts";
 import { sendDraftEnvelope } from "./envelopes.ts";
 import { logRouteError } from "./security/logging.ts";
+import { EmailRateLimitError } from "./services/email.ts";
 import { isMissingSchemaError } from "./settings.ts";
 
 export const DEFAULT_DISPATCH_BATCH_SIZE = 15;
@@ -29,6 +30,8 @@ export type DispatchDrainSummary = {
   batchSize: number;
   failed: number;
   processed: number;
+  rateLimited?: boolean;
+  retryAfterSeconds?: number;
   sent: number;
 };
 
@@ -89,7 +92,11 @@ export async function drainQueuedEnvelopes(options: {
 
   let sent = 0;
   let failed = 0;
+  let rateLimited = false;
+  let retryAfterSeconds: number | undefined;
 
+  // Concorrência estritamente sequencial (1 envio por vez) para respeitar
+  // os limites do Exchange Online (30 msg/min por caixa e 4 req simultâneas/app).
   for (const row of queuedRows) {
     try {
       const senderUser = await queryOne<{ email: string; name: string }>(
@@ -147,6 +154,20 @@ export async function drainQueuedEnvelopes(options: {
         throw sendError;
       }
     } catch (error) {
+      if (error instanceof EmailRateLimitError) {
+        rateLimited = true;
+        retryAfterSeconds = error.retryAfterSeconds;
+        console.warn(
+          JSON.stringify({
+            envelopeId: row.id,
+            event: "dispatch_queue_rate_limited",
+            retryAfterSeconds: error.retryAfterSeconds,
+            workspaceId: row.workspaceId,
+          }),
+        );
+        break;
+      }
+
       failed += 1;
       logRouteError(error, {
         category: "dispatch_queue_failure",
@@ -164,6 +185,7 @@ export async function drainQueuedEnvelopes(options: {
     batchSize,
     failed,
     processed: queuedRows.length,
+    ...(rateLimited ? { rateLimited: true, retryAfterSeconds } : {}),
     sent,
   };
 }

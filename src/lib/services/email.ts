@@ -16,19 +16,36 @@ import { getEffectiveWorkspaceSettings } from "../workspace-settings.ts";
 import { buildEmailAddresses, type EmailAddresses } from "./email-addresses.ts";
 import { CAPTURED_MESSAGE_ID_PREFIX } from "./captured-email.ts";
 import {
+  EmailRateLimitError,
+  formatMicrosoftGraphErrorForUser,
+  MicrosoftGraphEmailError,
+  MS_GRAPH_ENV_KEYS,
+  MS_GRAPH_MAX_ATTACHMENT_BYTES,
+  sendViaMicrosoftGraph,
+} from "./microsoft-graph-email.ts";
+import {
   assertServiceConfig,
   ServiceConfigurationError,
 } from "./service-config.ts";
 
+export {
+  EmailRateLimitError,
+  formatMicrosoftGraphErrorForUser,
+  MicrosoftGraphEmailError,
+  MS_GRAPH_ENV_KEYS,
+  MS_GRAPH_MAX_ATTACHMENT_BYTES,
+};
+
 // The addresses mail is sent from and replied to are not needed here: they
-// come from RESEND_FROM_EMAIL and SUPPORT_EMAIL when those are set, and from
-// the install's settings otherwise, and are looked up when a message is sent.
+// come from RESEND_FROM_EMAIL / MS_GRAPH_DEFAULT_SENDER / SUPPORT_EMAIL or
+// company/install settings, and are looked up when a message is sent.
 const EMAIL_ENV_KEYS = ["RESEND_API_KEY"] as const;
 
 const DEFAULT_CAPTURE_DIR = ".data/outbox";
 const DEFAULT_CAPTURE_SENDER_ADDRESS = "dev@signudoc.localhost";
 
-export type EmailDriver = "capture" | "resend";
+export type EmailDriver = "capture" | "resend" | "microsoft_graph";
+export type EmailProvider = "microsoft_graph" | "resend";
 
 export type EmailAttachment = {
   content: Uint8Array;
@@ -74,13 +91,21 @@ export type EmailSendOptions = {
 };
 
 type CreateEmailServiceOptions = {
+  /** When set, sender/reply-to resolve from company (`companies.sender_email` / `reply_to_email`) first. */
+  companyId?: string | null;
   env?: EnvSource;
+  /** Replaced in tests for Microsoft Graph HTTP calls. */
+  fetchImpl?: typeof fetch;
+  /** Explicit Reply-To override (takes precedence over company/workspace/global). */
+  replyTo?: string | null;
   /** Replaced in tests, where there is no database to read settings from. */
   resolveAddresses?: () => Promise<EmailAddresses>;
   resendClient?: Resend;
+  /** Explicit sender email override (takes precedence over company/workspace/global). */
+  senderEmail?: string | null;
   /** Replaced in tests, so that they do not really wait. */
   wait?: (milliseconds: number) => Promise<void>;
-  /** When set, sender/support addresses resolve from workspace_settings first. */
+  /** When set, sender/support addresses resolve from company + workspace_settings first. */
   workspaceId?: string | null;
 };
 
@@ -194,19 +219,55 @@ export interface EmailService {
   ): Promise<EmailDeliveryResult[]>;
 }
 
+/**
+ * Resolves the active mail delivery provider controlled by `EMAIL_PROVIDER`:
+ * - Explicit `microsoft_graph` or `resend`
+ * - When unset: infers `microsoft_graph` if `MS_GRAPH_CLIENT_ID` is present,
+ *   otherwise `resend` (preserving existing Resend setups).
+ */
+export function resolveEmailProvider(
+  env: EnvSource = process.env,
+): EmailProvider {
+  const configured = readEnv(env, "EMAIL_PROVIDER")?.toLowerCase();
+
+  if (configured === "microsoft_graph" || configured === "resend") {
+    return configured;
+  }
+
+  if (configured) {
+    throw new Error(
+      `Unknown EMAIL_PROVIDER "${configured}". Use "microsoft_graph" or "resend".`,
+    );
+  }
+
+  if (readEnv(env, "MS_GRAPH_CLIENT_ID")) {
+    return "microsoft_graph";
+  }
+
+  if (readEnv(env, "RESEND_API_KEY")) {
+    return "resend";
+  }
+
+  return "resend";
+}
+
 export function resolveEmailDriver(env: EnvSource = process.env): EmailDriver {
   const configuredDriver = env.EMAIL_DRIVER?.trim().toLowerCase();
 
   if (!configuredDriver) {
-    return "resend";
+    return resolveEmailProvider(env);
   }
 
-  if (configuredDriver === "capture" || configuredDriver === "resend") {
+  if (
+    configuredDriver === "capture" ||
+    configuredDriver === "resend" ||
+    configuredDriver === "microsoft_graph"
+  ) {
     return configuredDriver;
   }
 
   throw new Error(
-    `Unknown EMAIL_DRIVER "${configuredDriver}". Use "resend" or "capture".`,
+    `Unknown EMAIL_DRIVER "${configuredDriver}". Use "microsoft_graph", "resend" or "capture".`,
   );
 }
 
@@ -320,31 +381,100 @@ function createCaptureEmailService(
   };
 }
 
-/** The addresses this install (or workspace) sends from, as configured right now. */
+/** The addresses this install (or company/workspace) sends from, as configured right now. */
 export async function resolveEmailAddresses(
   env: EnvSource = process.env,
   workspaceId?: string | null,
+  companyId?: string | null,
+  overrides?: {
+    replyTo?: string | null;
+    senderEmail?: string | null;
+  },
 ): Promise<EmailAddresses> {
-  const settings = workspaceId
-    ? await (async () => {
-        const effective = await getEffectiveWorkspaceSettings(
-          workspaceId,
-          undefined,
-          env,
-        );
-        return {
-          ...effective.globalSettings,
-          organizationName: effective.organizationName,
-          senderAddress: effective.senderAddress,
-          supportAddress: effective.supportAddress,
-        };
-      })()
-    : await getSettings(env);
+  const defaultGraphSender = readEnv(env, "MS_GRAPH_DEFAULT_SENDER") ?? null;
 
-  return resolveEmailDriver(env) === "capture" &&
-    isCaptureEmailDriverAllowed(env)
-    ? buildEmailAddresses(settings, DEFAULT_CAPTURE_SENDER_ADDRESS)
-    : buildEmailAddresses(settings);
+  let settings: {
+    hosted: boolean;
+    organizationName: string | null;
+    senderAddress: string | null;
+    supportAddress: string | null;
+  };
+
+  if (workspaceId) {
+    const effective = await getEffectiveWorkspaceSettings(
+      workspaceId,
+      undefined,
+      env,
+    );
+    const explicitCompany = companyId
+      ? await import("../companies.ts")
+          .then((m) => m.getCompanyById(companyId))
+          .catch(() => null)
+      : null;
+
+    settings = {
+      hosted: effective.globalSettings.hosted,
+      organizationName:
+        explicitCompany?.senderName?.trim() ||
+        explicitCompany?.name?.trim() ||
+        effective.organizationName,
+      senderAddress:
+        overrides?.senderEmail?.trim() ||
+        explicitCompany?.senderEmail?.trim() ||
+        effective.senderAddress ||
+        defaultGraphSender,
+      supportAddress:
+        overrides?.replyTo?.trim() ||
+        explicitCompany?.replyToEmail?.trim() ||
+        effective.supportAddress,
+    };
+  } else if (companyId) {
+    const [globalSettings, company] = await Promise.all([
+      getSettings(env),
+      import("../companies.ts")
+        .then((m) => m.getCompanyById(companyId))
+        .catch(() => null),
+    ]);
+
+    settings = {
+      hosted: globalSettings.hosted,
+      organizationName:
+        company?.senderName?.trim() ||
+        company?.name?.trim() ||
+        globalSettings.organizationName,
+      senderAddress:
+        overrides?.senderEmail?.trim() ||
+        company?.senderEmail?.trim() ||
+        globalSettings.senderAddress ||
+        defaultGraphSender,
+      supportAddress:
+        overrides?.replyTo?.trim() ||
+        company?.replyToEmail?.trim() ||
+        globalSettings.supportAddress,
+    };
+  } else {
+    const globalSettings = await getSettings(env);
+    settings = {
+      hosted: globalSettings.hosted,
+      organizationName: globalSettings.organizationName,
+      senderAddress:
+        overrides?.senderEmail?.trim() ||
+        globalSettings.senderAddress ||
+        defaultGraphSender,
+      supportAddress:
+        overrides?.replyTo?.trim() || globalSettings.supportAddress,
+    };
+  }
+
+  const driver = resolveEmailDriver(env);
+  if (driver === "capture" && isCaptureEmailDriverAllowed(env)) {
+    return buildEmailAddresses(settings, DEFAULT_CAPTURE_SENDER_ADDRESS);
+  }
+
+  return buildEmailAddresses(
+    settings,
+    defaultGraphSender ?? undefined,
+  );
 }
 
 /** What a sender is told when an action needs email and none is connected. */
@@ -399,16 +529,65 @@ export function createLazyEmailService(
 }
 
 export function createEmailService({
+  companyId,
   env = process.env,
+  fetchImpl,
+  replyTo,
   resolveAddresses,
   resendClient,
+  senderEmail,
   wait = waitFor,
   workspaceId,
 }: CreateEmailServiceOptions = {}): EmailService {
   const resolvedAddressLookup =
-    resolveAddresses ?? (() => resolveEmailAddresses(env, workspaceId));
-  if (!resendClient && resolveEmailDriver(env) === "capture") {
+    resolveAddresses ??
+    (() =>
+      resolveEmailAddresses(env, workspaceId, companyId, {
+        replyTo,
+        senderEmail,
+      }));
+  const driver = !resendClient ? resolveEmailDriver(env) : "resend";
+
+  if (driver === "capture") {
     return createCaptureEmailService(env, resolvedAddressLookup);
+  }
+
+  if (driver === "microsoft_graph") {
+    assertServiceConfig("email", MS_GRAPH_ENV_KEYS, env);
+
+    return {
+      async send(message) {
+        const config = await resolvedAddressLookup();
+        return sendViaMicrosoftGraph({
+          config,
+          env,
+          fetchImpl,
+          message,
+        });
+      },
+
+      // Exchange Online limits concurrent requests (4/app) and 30 msg/min per
+      // mailbox, so batch sends run sequentially one message at a time.
+      async sendBatch(messages) {
+        if (messages.length === 0) {
+          return [];
+        }
+
+        const config = await resolvedAddressLookup();
+        const results: EmailDeliveryResult[] = [];
+        for (const message of messages) {
+          results.push(
+            await sendViaMicrosoftGraph({
+              config,
+              env,
+              fetchImpl,
+              message,
+            }),
+          );
+        }
+        return results;
+      },
+    };
   }
 
   if (!resendClient) {

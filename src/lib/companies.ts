@@ -21,6 +21,8 @@ export type CompanyRecord = {
   id: string;
   logoUrl: string | null;
   name: string;
+  replyToEmail: string | null;
+  senderEmail: string | null;
   senderName: string | null;
   slug: string;
   updatedAt: number;
@@ -163,6 +165,18 @@ const optionalShortTextSchema = (maxLen: number) =>
     z.string().trim().max(maxLen).nullable().optional(),
   );
 
+const optionalEmailSchema = z.preprocess(
+  emptyStringToNull,
+  z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(255, "O e-mail pode ter no máximo 255 caracteres.")
+    .email("Informe um endereço de e-mail válido.")
+    .nullable()
+    .optional(),
+);
+
 const companySlugSchema = z
   .string()
   .trim()
@@ -188,6 +202,8 @@ export const createCompanySchema = z.object({
     .trim()
     .min(2, "Informe o nome da empresa (mínimo 2 caracteres).")
     .max(120, "O nome da empresa pode ter no máximo 120 caracteres."),
+  replyToEmail: optionalEmailSchema,
+  senderEmail: optionalEmailSchema,
   senderName: optionalShortTextSchema(120),
   slug: z.preprocess(emptyStringToUndefined, companySlugSchema.optional()),
 });
@@ -203,6 +219,8 @@ export const updateCompanySchema = z.object({
     .min(2, "Informe o nome da empresa (mínimo 2 caracteres).")
     .max(120, "O nome da empresa pode ter no máximo 120 caracteres.")
     .optional(),
+  replyToEmail: optionalEmailSchema,
+  senderEmail: optionalEmailSchema,
   senderName: optionalShortTextSchema(120),
   slug: z.preprocess(emptyStringToUndefined, companySlugSchema.optional()),
 });
@@ -248,6 +266,8 @@ type CompanyRow = {
   id: string;
   logoUrl: string | null;
   name: string;
+  replyToEmail?: string | null;
+  senderEmail?: string | null;
   senderName: string | null;
   slug: string;
   updatedAt: number | string;
@@ -268,6 +288,8 @@ function mapCompanyRow(row: CompanyRow): CompanyRecord {
     id: row.id,
     logoUrl: row.logoUrl?.trim() || null,
     name: row.name,
+    replyToEmail: row.replyToEmail?.trim().toLowerCase() || null,
+    senderEmail: row.senderEmail?.trim().toLowerCase() || null,
     senderName: row.senderName?.trim() || null,
     slug: row.slug,
     updatedAt: Number(row.updatedAt),
@@ -339,6 +361,8 @@ export async function ensureDefaultCompany(
         external_code AS "externalCode",
         logo_url AS "logoUrl",
         sender_name AS "senderName",
+        sender_email AS "senderEmail",
+        reply_to_email AS "replyToEmail",
         active,
         created_at AS "createdAt",
         updated_at AS "updatedAt"
@@ -364,6 +388,8 @@ export async function ensureDefaultCompany(
         external_code AS "externalCode",
         logo_url AS "logoUrl",
         sender_name AS "senderName",
+        sender_email AS "senderEmail",
+        reply_to_email AS "replyToEmail",
         active,
         created_at AS "createdAt",
         updated_at AS "updatedAt"
@@ -393,6 +419,8 @@ export async function getCompanyById(
           external_code AS "externalCode",
           logo_url AS "logoUrl",
           sender_name AS "senderName",
+          sender_email AS "senderEmail",
+          reply_to_email AS "replyToEmail",
           active,
           created_at AS "createdAt",
           updated_at AS "updatedAt"
@@ -426,6 +454,8 @@ export async function getCompanyBySlug(
           external_code AS "externalCode",
           logo_url AS "logoUrl",
           sender_name AS "senderName",
+          sender_email AS "senderEmail",
+          reply_to_email AS "replyToEmail",
           active,
           created_at AS "createdAt",
           updated_at AS "updatedAt"
@@ -458,6 +488,8 @@ export async function getCompanyForWorkspace(
           c.external_code AS "externalCode",
           c.logo_url AS "logoUrl",
           c.sender_name AS "senderName",
+          c.sender_email AS "senderEmail",
+          c.reply_to_email AS "replyToEmail",
           c.active,
           c.created_at AS "createdAt",
           c.updated_at AS "updatedAt"
@@ -556,6 +588,8 @@ export async function listCompaniesWithStatsForUser(
               c.external_code AS "externalCode",
               c.logo_url AS "logoUrl",
               c.sender_name AS "senderName",
+              c.sender_email AS "senderEmail",
+              c.reply_to_email AS "replyToEmail",
               c.active,
               c.created_at AS "createdAt",
               c.updated_at AS "updatedAt",
@@ -587,6 +621,8 @@ export async function listCompaniesWithStatsForUser(
               c.external_code AS "externalCode",
               c.logo_url AS "logoUrl",
               c.sender_name AS "senderName",
+              c.sender_email AS "senderEmail",
+              c.reply_to_email AS "replyToEmail",
               c.active,
               c.created_at AS "createdAt",
               c.updated_at AS "updatedAt",
@@ -1007,14 +1043,16 @@ export async function createCompany(
     database,
     `
       INSERT INTO public.companies (
-        id, slug, name, cnpj, external_code, logo_url, sender_name, active, created_at, updated_at
+        id, slug, name, cnpj, external_code, logo_url, sender_name, sender_email, reply_to_email, active, created_at, updated_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)
       RETURNING
         id, slug, name, cnpj,
         external_code AS "externalCode",
         logo_url AS "logoUrl",
         sender_name AS "senderName",
+        sender_email AS "senderEmail",
+        reply_to_email AS "replyToEmail",
         active,
         created_at AS "createdAt",
         updated_at AS "updatedAt"
@@ -1027,6 +1065,8 @@ export async function createCompany(
       input.externalCode?.trim() || null,
       input.logoUrl?.trim() || null,
       input.senderName?.trim() || null,
+      input.senderEmail?.trim().toLowerCase() || null,
+      input.replyToEmail?.trim().toLowerCase() || null,
       input.active,
       now,
     ],
@@ -1117,14 +1157,18 @@ export async function updateCompany(
         external_code = $4,
         logo_url = $5,
         sender_name = $6,
-        active = $7,
-        updated_at = $8
-      WHERE id = $9
+        sender_email = $7,
+        reply_to_email = $8,
+        active = $9,
+        updated_at = $10
+      WHERE id = $11
       RETURNING
         id, slug, name, cnpj,
         external_code AS "externalCode",
         logo_url AS "logoUrl",
         sender_name AS "senderName",
+        sender_email AS "senderEmail",
+        reply_to_email AS "replyToEmail",
         active,
         created_at AS "createdAt",
         updated_at AS "updatedAt"
@@ -1142,6 +1186,12 @@ export async function updateCompany(
       input.senderName !== undefined
         ? input.senderName?.trim() || null
         : existing.senderName,
+      input.senderEmail !== undefined
+        ? input.senderEmail?.trim().toLowerCase() || null
+        : existing.senderEmail,
+      input.replyToEmail !== undefined
+        ? input.replyToEmail?.trim().toLowerCase() || null
+        : existing.replyToEmail,
       input.active ?? existing.active,
       now,
       targetId,

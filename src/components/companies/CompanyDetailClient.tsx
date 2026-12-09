@@ -6,9 +6,11 @@ import {
   ChevronRight,
   FileCheck2,
   FolderKanban,
+  Mail,
   Pencil,
   Plus,
   Power,
+  Send,
   Upload,
 } from "lucide-react";
 import Link from "next/link";
@@ -38,6 +40,7 @@ const DEPT_CHIPS = ["RH", "Educacional", "Financeiro", "Jurídico", "Compras"];
 type CompanyDetailClientProps = {
   backHref?: string;
   canDeactivate?: boolean;
+  currentUserEmail?: string;
   initialCompany: CompanyRecord;
   initialDepartments: CompanyDepartmentRecord[];
 };
@@ -45,6 +48,7 @@ type CompanyDetailClientProps = {
 export function CompanyDetailClient({
   backHref = "/settings?section=empresas",
   canDeactivate = true,
+  currentUserEmail = "",
   initialCompany,
   initialDepartments,
 }: CompanyDetailClientProps) {
@@ -67,6 +71,18 @@ export function CompanyDetailClient({
   const [senderName, setSenderName] = useState(
     initialCompany.senderName ?? "",
   );
+  const [senderEmail, setSenderEmail] = useState(
+    initialCompany.senderEmail ?? "",
+  );
+  const [replyToEmail, setReplyToEmail] = useState(
+    initialCompany.replyToEmail ?? "",
+  );
+  const [testEmailTo, setTestEmailTo] = useState(currentUserEmail);
+  const [testingEmail, setTestingEmail] = useState(false);
+  const [testEmailResult, setTestEmailResult] = useState<{
+    message: string;
+    tone: "error" | "success";
+  } | null>(null);
   const [logoUrl, setLogoUrl] = useState(initialCompany.logoUrl ?? "");
   const [savingCompany, setSavingCompany] = useState(false);
   const [confirmToggleOpen, setConfirmToggleOpen] = useState(false);
@@ -150,6 +166,8 @@ export function CompanyDetailClient({
         cnpj: cnpjDigits || null,
         externalCode: externalCode.trim() || null,
         name: name.trim(),
+        replyToEmail: replyToEmail.trim() || null,
+        senderEmail: senderEmail.trim() || null,
         senderName: senderName.trim() || null,
       };
       if (nextLogoUrl !== currentLogoUrl) {
@@ -171,6 +189,8 @@ export function CompanyDetailClient({
 
       setCompany(json.company);
       setLogoUrl(json.company.logoUrl ?? "");
+      setSenderEmail(json.company.senderEmail ?? "");
+      setReplyToEmail(json.company.replyToEmail ?? "");
       showToast("success", "Empresa salva com sucesso.");
       router.refresh();
     } catch (err) {
@@ -182,6 +202,51 @@ export function CompanyDetailClient({
       );
     } finally {
       setSavingCompany(false);
+    }
+  };
+
+  const handleTestEmail = async () => {
+    if (testingEmail) return;
+    setTestingEmail(true);
+    setTestEmailResult(null);
+    try {
+      const res = await fetch(
+        `/api/companies/${encodeURIComponent(company.id)}/test-email`,
+        {
+          body: JSON.stringify({
+            replyToEmail: replyToEmail.trim() || null,
+            senderEmail: senderEmail.trim() || null,
+            to: testEmailTo.trim() || undefined,
+          }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        },
+      );
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        ok?: boolean;
+        sender?: string;
+        to?: string;
+      };
+      if (!res.ok || !json.ok) {
+        throw new Error(
+          json.error ?? "Não foi possível enviar o e-mail de teste.",
+        );
+      }
+      setTestEmailResult({
+        message: `E-mail de teste enviado para ${json.to ?? testEmailTo} usando ${json.sender ?? "o remetente configurado"}.`,
+        tone: "success",
+      });
+    } catch (err) {
+      setTestEmailResult({
+        message:
+          err instanceof Error
+            ? err.message
+            : "Não foi possível enviar o e-mail de teste.",
+        tone: "error",
+      });
+    } finally {
+      setTestingEmail(false);
     }
   };
 
@@ -564,6 +629,108 @@ export function CompanyDetailClient({
               <p className="mt-1 text-[11px] text-slate-500">
                 Se vazio, usa o nome da empresa
               </p>
+            </div>
+
+            <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+              <div className="flex items-center gap-2">
+                <Mail className="size-4 text-indigo-600" />
+                <div>
+                  <h3 className="text-xs font-semibold text-slate-800">
+                    Configuração de E-mail (Microsoft 365)
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Defina a caixa de correio compartilhada usada nos envios desta empresa.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                    htmlFor="edit-company-sender-email"
+                  >
+                    E-mail remetente{" "}
+                    <span className="font-normal text-slate-400">(opcional)</span>
+                  </label>
+                  <input
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    id="edit-company-sender-email"
+                    onChange={(e) => setSenderEmail(e.target.value)}
+                    placeholder="assinatura@empresa.com.br"
+                    type="email"
+                    value={senderEmail}
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Se vazio, será usado o remetente padrão do sistema. A caixa compartilhada deve estar incluída no grupo autorizado no Exchange Online.
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                    htmlFor="edit-company-reply-to-email"
+                  >
+                    E-mail de resposta (Reply-To){" "}
+                    <span className="font-normal text-slate-400">(opcional)</span>
+                  </label>
+                  <input
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    id="edit-company-reply-to-email"
+                    onChange={(e) => setReplyToEmail(e.target.value)}
+                    placeholder="rh@empresa.com.br"
+                    type="email"
+                    value={replyToEmail}
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Endereço que receberá as respostas dos signatários.
+                  </p>
+                </div>
+              </div>
+
+              <div className="border-t border-slate-200/80 pt-3">
+                <label
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                  htmlFor="test-company-email-to"
+                >
+                  Testar envio de e-mail
+                </label>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <input
+                    className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    id="test-company-email-to"
+                    onChange={(e) => setTestEmailTo(e.target.value)}
+                    placeholder="Destinatário do teste (padrão: seu e-mail)"
+                    type="email"
+                    value={testEmailTo}
+                  />
+                  <button
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3.5 py-2 text-xs font-semibold text-indigo-700 shadow-2xs transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={testingEmail}
+                    onClick={() => void handleTestEmail()}
+                    type="button"
+                  >
+                    <Send className="size-3.5" />
+                    {testingEmail ? "Enviando teste..." : "Testar envio"}
+                  </button>
+                </div>
+                {testEmailResult ? (
+                  <div
+                    className={`mt-2.5 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs ${
+                      testEmailResult.tone === "success"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : "border-rose-200 bg-rose-50 text-rose-800"
+                    }`}
+                  >
+                    {testEmailResult.tone === "success" ? (
+                      <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" />
+                    ) : (
+                      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                    )}
+                    <span>{testEmailResult.message}</span>
+                  </div>
+                ) : null}
+              </div>
             </div>
 
             <div>

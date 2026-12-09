@@ -53,6 +53,7 @@ export default async function SettingsCompanyDetailPage({ params }: Props) {
     <CompanyDetailClient
       backHref="/settings?section=empresas"
       canDeactivate={isAdmin}
+      currentUserEmail={session.user.email}
       initialCompany={company}
       initialDepartments={departments}
     />

@@ -9,6 +9,7 @@ import { createEmailService, type EmailService } from "./services/email.ts";
 import { withUserEmailLegalFooter } from "./services/email-legal-footer.ts";
 import { RECIPIENT_DOWNLOAD_LINK_TTL_SECONDS } from "./types/domain.ts";
 import { escapeHtml } from "./utils/html.ts";
+import { resolveEnvelopeWorkspaceId } from "./workspace-settings.ts";
 
 const TTL_DAYS = RECIPIENT_DOWNLOAD_LINK_TTL_SECONDS / (24 * 60 * 60);
 
@@ -17,7 +18,7 @@ export async function sendFreshDownloadLinks(
   token: string,
   {
     database = getDb(),
-    emailService = createEmailService(),
+    emailService,
   }: { database?: DbExecutor; emailService?: EmailService } = {},
 ): Promise<RenewedDownloadLinks> {
   const branding = await getBranding();
@@ -25,6 +26,13 @@ export async function sendFreshDownloadLinks(
   return renewRecipientDownloadLinks(token, {
     database,
     async sendLinks({ envelope, evidenceUrl, signedUrl, signer }) {
+      const workspaceId = emailService
+        ? null
+        : await resolveEnvelopeWorkspaceId(envelope.id, database).catch(
+            () => null,
+          );
+      const resolvedEmailService =
+        emailService ?? createEmailService({ workspaceId });
       const subject = `Novos links de download para "${envelope.title}"`;
       const textBody = [
         `Olá, ${signer.name},`,
@@ -47,7 +55,7 @@ export async function sendFreshDownloadLinks(
         "<p>Baixe e guarde os arquivos: eles são a sua cópia do registro.</p>",
       ].join("");
       const body = withUserEmailLegalFooter({ htmlBody, textBody }, branding);
-      const delivery = await emailService.send({
+      const delivery = await resolvedEmailService.send({
         htmlBody: body.htmlBody,
         subject,
         template: "download_links",

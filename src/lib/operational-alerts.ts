@@ -364,6 +364,7 @@ export async function triggerOperationalAlert(
     if (effectiveConfig.recipientEmails.length > 0) {
       try {
         const emailService = createEmailService({
+          companyId: input.companyId ?? null,
           workspaceId: input.workspaceId ?? null,
         });
         for (const recipient of effectiveConfig.recipientEmails) {
